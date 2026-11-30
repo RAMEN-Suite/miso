@@ -16,7 +16,7 @@ permissions: {}
 jobs:
   staging:
     name: Staging
-    uses: RAMEN-Suite/ramen-workflows/.github/workflows/promote.yml@3fef79e03598b698818270ed2eec99af952971f6 # v0.2.6
+    uses: RAMEN-Suite/ramen-workflows/.github/workflows/promote.yml@76f970ba6d65cb2fe80fc405240c414743784369 # v0.2.13
     with:
       services: server client
       sha: ${{ inputs.sha }}

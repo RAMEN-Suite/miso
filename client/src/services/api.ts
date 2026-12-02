@@ -17,14 +17,12 @@ import {
   ElementResponse,
   WriteResponse,
 } from "../models/types";
-import DatabaseConnectionError from "../utils/errors/databaseConnection.error";
-import ApiError from "../utils/errors/api.error";
-import NotFoundError from "../utils/errors/notFound.error";
-import ExternalServiceError from "../utils/errors/externalService.error";
+import NetworkError from "../errors/network.error";
 import { useConfigStore } from "../store/config";
 import { useAppStore } from "../store/app";
 import { toWritePayload } from "../utils/helper/writePayload";
 import { toAncestryPaths, toAnnotations, toEditGraph, toNode, toNodes } from "../utils/helper/readPayload";
+import { summarizeDiagnostics, toApiError } from "../utils/helper/error";
 
 /**
  * The ApiService class provides methods for making API requests to the backend server.
@@ -39,38 +37,6 @@ export default class ApiService {
   constructor() {
     this.baseUrl = "/api";
     this.hierarchyUrl = `${this.baseUrl}/hierarchy`;
-  }
-
-  /**
-   * Checks API response status  by throwing the appropriate error type if necessary.
-   * Currently handles 404 (NotFound), 500 (Internal Server Error), and 503 (Database Connection Error) status codes.
-   *
-   * @param {Response} response - The response object from the API request.
-   * @returns {Promise<void>} - A promise that resolves when the operation is complete.
-   * @throws {NotFoundError} - If the API returns a 404 status code.
-   * @throws {ApiError} - If the API returns a 500 status code.
-   * @throws {ExternalServiceError} - If the API returns a 502 status code.
-   * @throws {DatabaseConnectionError} - If the API returns a 503 status code.
-   */
-  private async assertResponseOk(response: Response): Promise<void> {
-    if (!response.ok) {
-      const body = await response.json().catch(() => null);
-
-      /* eslint-disable @typescript-eslint/prefer-nullish-coalescing -- empty message string should be handled */
-      switch (response.status) {
-        case 404:
-          throw new NotFoundError(response.status, body?.message || "Not found");
-        case 500:
-          throw new ApiError(response.status, body?.message || "Internal server error");
-        case 502:
-          throw new ExternalServiceError(response.status, body?.message || "External service error");
-        case 503:
-          throw new DatabaseConnectionError(response.status, body?.message || "Database connection error");
-        default:
-          throw new ApiError(response.status, body?.message || "API response was not ok");
-      }
-      /* eslint-enable*/
-    }
   }
 
   /**
@@ -101,23 +67,16 @@ export default class ApiService {
 
   /**
    * Checks the health of the database connection.
-   * Throws a DatabaseConnectionError if the API returns an error.
    *
    * @returns {Promise<void>} A promise that resolves when the operation is complete.
-   * @throws {DatabaseConnectionError} If the database connection is unhealthy.
+   * @throws {ApiError} With code `database-unavailable` if the database is unreachable.
    */
   public async checkDatabaseConnection(): Promise<void> {
-    try {
-      const url: string = `${this.baseUrl}/health`;
+    const url: string = `${this.baseUrl}/health`;
 
-      const response: Response = await fetch(url);
+    const response: Response = await this.request(url);
 
-      await this.assertResponseOk(response);
-
-      return await response.json();
-    } catch (error: unknown) {
-      this.handleApiError(error);
-    }
+    return await response.json();
   }
 
   /**
@@ -127,19 +86,13 @@ export default class ApiService {
    * @returns {Promise<string[]>} The UUIDs actually deleted, including Contents removed together with their Collection.
    */
   public async deleteHierarchyNodes(uuids: string[]): Promise<string[]> {
-    try {
-      const url: string = `${this.hierarchyUrl}/nodes/delete`;
+    const url: string = `${this.hierarchyUrl}/nodes/delete`;
 
-      const response: Response = await fetch(url, this.jsonBodyRequest({ uuids }));
+    const response: Response = await this.request(url, this.jsonBodyRequest({ uuids }));
 
-      await this.assertResponseOk(response);
+    const result: { deleted: string[] } = await response.json();
 
-      const result: { deleted: string[] } = await response.json();
-
-      return result.deleted;
-    } catch (error: unknown) {
-      this.handleApiError(error);
-    }
+    return result.deleted;
   }
 
   /**
@@ -153,25 +106,19 @@ export default class ApiService {
    * @returns {Promise<EditGraph>} The graph, everything `unchanged`.
    */
   public async getAnnotationGraph(nodeUuid: string, options: { shapes?: string[] } = {}): Promise<EditGraph> {
-    try {
-      const params: URLSearchParams = new URLSearchParams({ parent: nodeUuid });
+    const params: URLSearchParams = new URLSearchParams({ parent: nodeUuid });
 
-      if (options.shapes) {
-        params.set("shapes", options.shapes.join(","));
-      }
-
-      const response: Response = await fetch(`${this.baseUrl}/annotations?${params.toString()}`);
-
-      await this.assertResponseOk(response);
-
-      const elements: ElementResponse = await response.json();
-
-      this.reportReadDiagnostics(`Annotations of ${nodeUuid}`, elements.diagnostics);
-
-      return toEditGraph(elements);
-    } catch (error: unknown) {
-      this.handleApiError(error);
+    if (options.shapes) {
+      params.set("shapes", options.shapes.join(","));
     }
+
+    const response: Response = await this.request(`${this.baseUrl}/annotations?${params.toString()}`);
+
+    const elements: ElementResponse = await response.json();
+
+    this.reportReadDiagnostics(`Annotations of ${nodeUuid}`, elements.diagnostics);
+
+    return toEditGraph(elements);
   }
 
   /**
@@ -195,21 +142,15 @@ export default class ApiService {
    * @returns {Promise<CollectionNode>} The Collection node.
    */
   public async getCollection(collectionUuid: string): Promise<CollectionNode> {
-    try {
-      const url: string = `${this.baseUrl}/collections/${collectionUuid}`;
+    const url: string = `${this.baseUrl}/collections/${collectionUuid}`;
 
-      const response: Response = await fetch(url);
+    const response: Response = await this.request(url);
 
-      await this.assertResponseOk(response);
+    const elements: ElementResponse = await response.json();
 
-      const elements: ElementResponse = await response.json();
+    this.reportReadDiagnostics(`Collection ${collectionUuid}`, elements.diagnostics);
 
-      this.reportReadDiagnostics(`Collection ${collectionUuid}`, elements.diagnostics);
-
-      return toNode(elements, collectionUuid) as CollectionNode;
-    } catch (error: unknown) {
-      this.handleApiError(error);
-    }
+    return toNode(elements, collectionUuid) as CollectionNode;
   }
 
   /**
@@ -219,21 +160,15 @@ export default class ApiService {
    * @returns {Promise<NodeAncestry[]>} One path per ancestry, top-level Collection first, without the node itself.
    */
   public async getHierarchyNodeAncestry(nodeUuid: string): Promise<NodeAncestry[]> {
-    try {
-      const url: string = `${this.hierarchyUrl}/ancestry/${nodeUuid}`;
+    const url: string = `${this.hierarchyUrl}/ancestry/${nodeUuid}`;
 
-      const response: Response = await fetch(url);
+    const response: Response = await this.request(url);
 
-      await this.assertResponseOk(response);
+    const elements: ElementResponse = await response.json();
 
-      const elements: ElementResponse = await response.json();
+    this.reportReadDiagnostics(`Ancestry of ${nodeUuid}`, elements.diagnostics);
 
-      this.reportReadDiagnostics(`Ancestry of ${nodeUuid}`, elements.diagnostics);
-
-      return toAncestryPaths(elements, nodeUuid);
-    } catch (error: unknown) {
-      this.handleApiError(error);
-    }
+    return toAncestryPaths(elements, nodeUuid);
   }
 
   /**
@@ -268,19 +203,13 @@ export default class ApiService {
 
     const fetchUrl: string = `${path}?${urlParams.toString()}`;
 
-    try {
-      const response: Response = await fetch(fetchUrl);
+    const response: Response = await this.request(fetchUrl);
 
-      await this.assertResponseOk(response);
+    const result: PaginationResult<ElementResponse> = await response.json();
 
-      const result: PaginationResult<ElementResponse> = await response.json();
+    this.reportReadDiagnostics(`Search results (${classifierRef})`, result.data.diagnostics);
 
-      this.reportReadDiagnostics(`Search results (${classifierRef})`, result.data.diagnostics);
-
-      return { data: toNodes<CollectionNode | EntityNode | ContentNode>(result.data), pagination: result.pagination };
-    } catch (error: unknown) {
-      this.handleApiError(error);
-    }
+    return { data: toNodes<CollectionNode | EntityNode | ContentNode>(result.data), pagination: result.pagination };
   }
 
   /**
@@ -316,22 +245,16 @@ export default class ApiService {
       ...(cursor && { cursor }),
     };
 
-    try {
-      const response: Response = await fetch(url, this.jsonBodyRequest(payload));
+    const response: Response = await this.request(url, this.jsonBodyRequest(payload));
 
-      await this.assertResponseOk(response);
+    const result: PaginationResult<ElementResponse> = await response.json();
 
-      const result: PaginationResult<ElementResponse> = await response.json();
+    this.reportReadDiagnostics("Hierarchy listing", result.data.diagnostics);
 
-      this.reportReadDiagnostics("Hierarchy listing", result.data.diagnostics);
-
-      return {
-        data: toNodes<HierarchyNode>(result.data),
-        pagination: result.pagination,
-      };
-    } catch (error: unknown) {
-      this.handleApiError(error);
-    }
+    return {
+      data: toNodes<HierarchyNode>(result.data),
+      pagination: result.pagination,
+    };
   }
 
   /**
@@ -340,17 +263,11 @@ export default class ApiService {
    * @returns {Promise<unknown>} The parsed JSON response.
    */
   public async getConfig(): Promise<unknown> {
-    try {
-      const url: string = `${this.baseUrl}/config`;
+    const url: string = `${this.baseUrl}/config`;
 
-      const response: Response = await fetch(url);
+    const response: Response = await this.request(url);
 
-      await this.assertResponseOk(response);
-
-      return await response.json();
-    } catch (error: unknown) {
-      this.handleApiError(error);
-    }
+    return await response.json();
   }
 
   /**
@@ -360,21 +277,15 @@ export default class ApiService {
    * @returns {Promise<ContentNode>} The Content node.
    */
   public async getContent(contentUuid: string): Promise<ContentNode> {
-    try {
-      const url: string = `${this.baseUrl}/contents/${contentUuid}`;
+    const url: string = `${this.baseUrl}/contents/${contentUuid}`;
 
-      const response: Response = await fetch(url);
+    const response: Response = await this.request(url);
 
-      await this.assertResponseOk(response);
+    const elements: ElementResponse = await response.json();
 
-      const elements: ElementResponse = await response.json();
+    this.reportReadDiagnostics(`Content ${contentUuid}`, elements.diagnostics);
 
-      this.reportReadDiagnostics(`Content ${contentUuid}`, elements.diagnostics);
-
-      return toNode(elements, contentUuid) as ContentNode;
-    } catch (error: unknown) {
-      this.handleApiError(error);
-    }
+    return toNode(elements, contentUuid) as ContentNode;
   }
 
   /**
@@ -403,38 +314,39 @@ export default class ApiService {
       return;
     }
 
-    const shownCount: number = 3;
-    const lines: string[] = diagnostics.slice(0, shownCount).map((diagnostic) => diagnostic.message);
-
-    if (diagnostics.length > shownCount) {
-      lines.push(`... and ${diagnostics.length - shownCount} more`);
-    }
-
     console.warn("The saved data has problems:", diagnostics);
 
     useAppStore().addToastMessage({
       severity: "warn",
       summary: "Saved, but some data has problems",
-      detail: lines.join(" · "),
+      detail: summarizeDiagnostics(diagnostics),
       life: 8000,
     });
   }
 
   /**
-   * Handles an API error by logging it to the console and rethrowing it.
+   * Sends a request and returns its response if it is ok.
    *
-   * Called in every `catch` block of the `ApiService` methods. The rethrowing allows the error
-   * to propagate up the call stack and be caught by a higher-level error handler.
-   *
-   * @param {unknown} error - The error object to handle.
-   * @returns {void} This function does not return any value.
-   *
-   * @throws {ApiError} - The API error (either the original or a subclass of it).
+   * @param {string} url - The URL.
+   * @param {RequestInit} [init] - The `fetch` options.
+   * @returns {Promise<Response>} The ok response.
+   * @throws {NetworkError} If there is no response (server unreachable, aborted, timed out).
+   * @throws {ApiError} If the response is an error, with its Problem Details.
    */
-  private handleApiError(error: unknown): never {
-    console.error(error);
+  private async request(url: string, init?: RequestInit): Promise<Response> {
+    let response: Response;
 
-    throw error;
+    try {
+      response = await fetch(url, init);
+    } catch (error: unknown) {
+      throw new NetworkError(error);
+    }
+
+    if (!response.ok) {
+      throw await toApiError(response);
+    }
+
+    return response;
   }
 
   /**
@@ -453,17 +365,11 @@ export default class ApiService {
     const uuid: string = collection.properties.uuid;
     const url: string = `${this.baseUrl}/collections/${uuid}`;
 
-    try {
-      const response: Response = await fetch(url, this.jsonBodyRequest({ properties }, { signal, method: "PATCH" }));
+    const response: Response = await this.request(url, this.jsonBodyRequest({ properties }, { signal, method: "PATCH" }));
 
-      await this.assertResponseOk(response);
+    const updated: ElementResponse = await response.json();
 
-      const updated: ElementResponse = await response.json();
-
-      return toNode(updated, uuid) as CollectionNode;
-    } catch (error: unknown) {
-      this.handleApiError(error);
-    }
+    return toNode(updated, uuid) as CollectionNode;
   }
 
   /**
@@ -474,21 +380,15 @@ export default class ApiService {
    * @returns {Promise<WriteResponse>} The findings of the server's validation and the deleted orphans.
    */
   public async saveGraph(graph: EditGraph, signal?: AbortSignal): Promise<WriteResponse> {
-    try {
-      const url: string = `${this.baseUrl}/elements`;
-      const payload: ElementGraph = toWritePayload(useConfigStore().getModelContext(), graph);
+    const url: string = `${this.baseUrl}/elements`;
+    const payload: ElementGraph = toWritePayload(useConfigStore().getModelContext(), graph);
 
-      const response: Response = await fetch(url, this.jsonBodyRequest(payload, { signal }));
+    const response: Response = await this.request(url, this.jsonBodyRequest(payload, { signal }));
 
-      await this.assertResponseOk(response);
+    const result: WriteResponse = await response.json();
 
-      const result: WriteResponse = await response.json();
+    this.reportWriteDiagnostics(result.diagnostics);
 
-      this.reportWriteDiagnostics(result.diagnostics);
-
-      return result;
-    } catch (error: unknown) {
-      this.handleApiError(error);
-    }
+    return result;
   }
 }

@@ -1,17 +1,13 @@
 <script setup lang="ts">
-import { computed, inject, watch, toValue, Ref } from "vue";
+import { computed, inject, ref, watch, Ref } from "vue";
 import Button from "primevue/button";
 import Divider from "primevue/divider";
-import { PickedNode, useAddNode } from "../composables/useAddNode";
 import { RouteLocationNormalizedLoaded, useRoute } from "vue-router";
-import { CollectionNode, ContentNode, EntityNode, NodeTypeOption, ReferenceNodeLabel } from "../models/types";
+import { DynamicDialogInstance } from "primevue/dynamicdialogoptions";
+import { CollectionNode, ContentNode, EntityNode, NodeTypeOption, PickedNode, ReferenceNodeLabel } from "../models/types";
 import NodeSearchbar from "./NodeSearchbar.vue";
-import CollectionCard from "./CollectionCard.vue";
-import TextCard from "./TextCard.vue";
-import EntityCard from "./EntityCard.vue";
 import ContentCreateForm from "./ContentCreateForm.vue";
 import EntityCreateForm from "./EntityCreateForm.vue";
-import { DynamicDialogInstance } from "primevue/dynamicdialogoptions";
 
 const dialogRef = inject<Ref<DynamicDialogInstance>>("dialogRef");
 
@@ -20,8 +16,6 @@ if (!dialogRef) {
 }
 
 const route: RouteLocationNormalizedLoaded = useRoute();
-
-const { currentStep, node: nodeToAdd, setPipelineStep, setNode, finish: finishProcess } = useAddNode();
 
 const baseNodeLabel: ReferenceNodeLabel = dialogRef.value.data.baseNodeLabel;
 const nodeType: NodeTypeOption = dialogRef.value.data.nodeType;
@@ -35,29 +29,15 @@ const emit = defineEmits<{
   (e: "submit", node: PickedNode): void;
 }>();
 
-const nodeAsCollection = computed(() => nodeToAdd.value?.node as CollectionNode | undefined);
-const nodeAsText = computed(() => nodeToAdd.value?.node as ContentNode | undefined);
-const nodeAsEntity = computed(() => nodeToAdd.value?.node as EntityNode | undefined);
-
 const canCreateNode = computed<boolean>(() => baseNodeLabel === "Content" || baseNodeLabel === "Entity");
+
+/** Whether the create form is shown instead of the search */
+const isCreating = ref<boolean>(false);
 
 watch(() => route.path, closeModal);
 
-function handleFinishClick(): void {
-  if (!nodeToAdd.value) {
-    return;
-  }
-
-  emit("submit", toValue(nodeToAdd.value));
-
-  finishProcess();
-  closeModal();
-}
-
-function handleSearchItemSelected(item: CollectionNode | ContentNode | EntityNode) {
-  setNode({ node: item, isNew: false });
-
-  setPipelineStep("finishing");
+function closeModal(): void {
+  dialogRef?.value?.close();
 }
 
 /**
@@ -67,25 +47,35 @@ function handleSearchItemSelected(item: CollectionNode | ContentNode | EntityNod
  * @returns {void} This function does not return any value.
  */
 function handleNodeCreated(newNode: ContentNode | EntityNode): void {
-  emit("submit", { node: newNode, isNew: true });
+  submitNode({ node: newNode, isNew: true });
+}
 
-  finishProcess();
+/**
+ * Adds the node picked in the search right away.
+ *
+ * @param {CollectionNode | ContentNode | EntityNode} item - The picked node.
+ * @returns {void} This function does not return any value.
+ */
+function handleSearchItemSelected(item: CollectionNode | ContentNode | EntityNode): void {
+  submitNode({ node: item, isNew: false });
+}
+
+/**
+ * Hands the picked node over as the new reference and closes the modal.
+ *
+ * @param {PickedNode} picked - The picked node.
+ * @returns {void} This function does not return any value.
+ */
+function submitNode(picked: PickedNode): void {
+  emit("submit", picked);
+
   closeModal();
-}
-
-function handleGoBack(): void {
-  setNode(null);
-  setPipelineStep("choosing");
-}
-
-function closeModal(): void {
-  dialogRef?.value?.close();
 }
 </script>
 
 <template>
   <div class="modal-container">
-    <template v-if="currentStep === 'choosing'">
+    <template v-if="!isCreating">
       <NodeSearchbar :classifier-ref="nodeType.classifierRef" @item-selected="handleSearchItemSelected" />
 
       <template v-if="canCreateNode">
@@ -99,39 +89,25 @@ function closeModal(): void {
           severity="secondary"
           class="w-full"
           :title="`Create a new ${nodeType.name} node`"
-          @click="setPipelineStep('creating')"
+          @click="isCreating = true"
         />
       </template>
     </template>
-    <template v-if="currentStep === 'creating'">
+    <template v-else>
       <ContentCreateForm
         v-if="baseNodeLabel === 'Content'"
         :node-type="nodeType"
         submit-label="Add"
         cancelable
         @submit="handleNodeCreated"
-        @cancel="setPipelineStep('choosing')"
+        @cancel="isCreating = false"
       />
       <EntityCreateForm
         v-else-if="baseNodeLabel === 'Entity'"
         :node-type="nodeType"
         @submit="handleNodeCreated"
-        @cancel="setPipelineStep('choosing')"
+        @cancel="isCreating = false"
       />
-    </template>
-    <template v-if="currentStep === 'finishing'">
-      <CollectionCard
-        v-if="baseNodeLabel === 'Collection' && nodeAsCollection"
-        :node="nodeAsCollection"
-        mode="view"
-        :show-badge="false"
-      />
-      <TextCard v-if="baseNodeLabel === 'Content' && nodeAsText" :node="nodeAsText" mode="view" :show-badge="false" />
-      <EntityCard v-if="baseNodeLabel === 'Entity' && nodeAsEntity" :node="nodeAsEntity" mode="view" :show-badge="false" />
-      <div class="flex justify-center gap-2 mt-6 w-full">
-        <Button label="Add" icon="icon-plus" @click="handleFinishClick" />
-        <Button label="Go back" icon="icon-arrow-left" severity="secondary" @click="handleGoBack" />
-      </div>
     </template>
   </div>
 </template>

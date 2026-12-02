@@ -35,7 +35,7 @@ export type ProblemCode = (typeof PROBLEM_CODES)[number];
 
 /**
  * Neo4j status codes the app maps to its own errors, by their official names. The connection codes are the driver's own
- * constants; the others are from the Neo4j status code reference (https://neo4j.com/docs/status-codes/current/).
+ * constants; the others are from the {@link https://neo4j.com/docs/status-codes/5/errors/all-errors/ | Neo4j status code reference}.
  */
 export const NEO4J_STATUS_CODES = {
   /** The database can't be reached */

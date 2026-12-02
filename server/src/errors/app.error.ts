@@ -1,4 +1,4 @@
-import type { ProblemCode } from "../models/types.js";
+import type { ProblemCode } from "../constants.js";
 
 /** Options of an `AppError` */
 export interface AppErrorOptions {

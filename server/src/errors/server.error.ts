@@ -1,5 +1,5 @@
 import AppError, { type AppErrorOptions } from "./app.error.js";
-import type { ProblemCode } from "../models/types.js";
+import type { ProblemCode } from "../constants.js";
 
 /** Problem codes of a 500 */
 type InternalProblemCode = Extract<ProblemCode, "internal" | "database-query-failed" | "config-unavailable">;

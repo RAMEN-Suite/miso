@@ -1,94 +1,27 @@
 import neo4j, { Driver, ManagedTransaction, Neo4jError, QueryResult, ServerInfo, Session } from "neo4j-driver";
 import AppError from "../errors/app.error.js";
+import ConflictError from "../errors/conflict.error.js";
 import DatabaseConnectionError from "../errors/databaseConnection.error.js";
 import InternalServerError from "../errors/server.error.js";
 import { env } from "../env.js";
+import { NEO4J_STATUS_CODES } from "../constants.js";
+import logger from "../logger.js";
+import { describeErrorChain } from "../utils/error.js";
 
 export default class Neo4jDriver {
   public static instance: Driver;
 
   /**
-   * Checks the health of the database connection and returns a ServerInfo object if healthy.
-   * Throws a DatabaseConnectionError if the API returns an error.
+   * Checks the health of the database connection.
    *
-   * @returns {Promise<ServerInfo | undefined>} A promise that resolves to the server information if the connection is healthy, or undefined if the connection is unhealthy.
-   * @throws {DatabaseConnectionError} If the database connection is unhealthy.
+   * @returns {Promise<ServerInfo>} The server information of the database.
+   * @throws {AppError} A `DatabaseConnectionError` if the database is unreachable, see {@linkcode toAppError}.
    */
-  public static async checkDatabaseConnection(): Promise<ServerInfo | undefined> {
+  public static async checkDatabaseConnection(): Promise<ServerInfo> {
     try {
-      const serverInfo: ServerInfo = await this.instance.getServerInfo();
-
-      return serverInfo;
-    } catch (err: unknown) {
-      this.handleNeo4jError(err);
-    }
-  }
-
-  /**
-   * Initializes the driver by creating a connection to the Neo4j database.
-   *
-   * @return {Promise<Driver>} A promise that resolves to the Neo4j driver instance.
-   */
-  public static async createDatabaseConnection(): Promise<Driver> {
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment -- neo4j-driver declares `Config` as a class, but its API takes a plain object
-      this.instance = neo4j.driver(env.NEO4J_URI, neo4j.auth.basic(env.NEO4J_USER, env.NEO4J_PW), {
-        disableLosslessIntegers: true,
-      });
-
-      const serverInfo: ServerInfo | undefined = await this.checkDatabaseConnection();
-      console.log(`Connection established: ${JSON.stringify(serverInfo)}`);
-    } catch (err: unknown) {
-      console.log(`Connection error\n${err}\nCause: ${err}`);
-    }
-
-    return this.instance;
-  }
-
-  /**
-   * Handles Neo4j errors by throwing more specific errors.
-   *
-   * @returns {never} This function never returns, it always throws.
-   * @throws {AppError} - An App Error (either the original or a subclass of it).
-   */
-  private static handleNeo4jError(err: unknown): never {
-    // Fallback error throwing
-    if (!(err instanceof Neo4jError)) {
-      throw new InternalServerError("An error occurred while connecting to the database.");
-    }
-
-    // More errors could be added, but this is enough for now
-    if (err.code === "ServiceUnavailable") {
-      throw new DatabaseConnectionError("Unable to connect to the database.");
-    } else {
-      throw new InternalServerError("An error occurred while connecting to the database.");
-    }
-  }
-
-  /**
-   * Runs a query using the provided parameters and returns the result.
-   *
-   * @param {string} query The query to run.
-   * @param {Record<string, unknown>} [params] The parameters to pass to the query.
-   * @return {Promise<QueryResult>} A promise that resolves to the query result.
-   */
-  public static async runQuery(query: string, params?: Record<string, unknown>): Promise<QueryResult> {
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment -- neo4j-driver declares `SessionConfig` as a class, but its API takes a plain object
-      const session: Session = this.instance.session({
-        database: env.DATABASE_NAME,
-      });
-
-      // TODO: This should ideally be split up in "exectuteWrite" and "executeRead"
-      const result: QueryResult = await session.executeWrite((tx) => {
-        return tx.run(query, params);
-      });
-
-      await session.close();
-
-      return result;
-    } catch (err: unknown) {
-      return this.handleNeo4jError(err);
+      return await this.instance.getServerInfo();
+    } catch (error: unknown) {
+      throw this.toAppError(error);
     }
   }
 
@@ -107,14 +40,90 @@ export default class Neo4jDriver {
 
     try {
       return await session.executeWrite(work);
-    } catch (err: unknown) {
-      if (err instanceof AppError) {
-        throw err;
-      }
-
-      return this.handleNeo4jError(err);
+    } catch (error: unknown) {
+      throw this.toAppError(error);
     } finally {
       await session.close();
+    }
+  }
+
+  /**
+   * Initializes the driver and logs whether the database is reachable. An unreachable database is not fatal: requests
+   * answer with a `database-unavailable` error until it is reachable.
+   *
+   * @return {Promise<Driver>} A promise that resolves to the Neo4j driver instance.
+   */
+  public static async createDatabaseConnection(): Promise<Driver> {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment -- neo4j-driver declares `Config` as a class, but its API takes a plain object
+    this.instance = neo4j.driver(env.NEO4J_URI, neo4j.auth.basic(env.NEO4J_USER, env.NEO4J_PW), {
+      disableLosslessIntegers: true,
+    });
+
+    try {
+      const serverInfo: ServerInfo = await this.checkDatabaseConnection();
+
+      logger.info(`Database connection established: ${JSON.stringify(serverInfo)}`);
+    } catch (error: unknown) {
+      logger.error(`Database connection failed\n${describeErrorChain(error)}`);
+    }
+
+    return this.instance;
+  }
+
+  /**
+   * Runs a query in its own write transaction and returns the result.
+   *
+   * @param {string} query The query to run.
+   * @param {Record<string, unknown>} [params] The parameters to pass to the query.
+   * @return {Promise<QueryResult>} A promise that resolves to the query result.
+   * @throws {AppError} A database error, see {@linkcode toAppError}.
+   */
+  public static async runQuery(query: string, params?: Record<string, unknown>): Promise<QueryResult> {
+    // TODO: This should ideally be split up in "exectuteWrite" and "executeRead"
+    return this.commitOrRollback((tx) => tx.run(query, params));
+  }
+
+  /**
+   * Turns the error of a database call into an `AppError` that keeps it as `cause`, by the Neo4j code and
+   * classification. An `AppError` (e.g. thrown by the work of a transaction) is returned as is.
+   * - Unreachable database (`ServiceUnavailable`, `SessionExpired`, transient errors after the driver's retries): 503
+   * - Database rejects the app's settings (credentials, permissions, unknown database): 503
+   * - Violated constraint: 409 `database-constraint`
+   * - Error of one of our queries (syntax, types, parameters): 500 `database-query-failed`
+   * - Anything else: 500 `internal`
+   *
+   * @param {unknown} error - The error of the database call.
+   * @returns {AppError} The error to throw.
+   */
+  private static toAppError(error: unknown): AppError {
+    if (error instanceof AppError) {
+      return error;
+    }
+
+    if (!(error instanceof Neo4jError)) {
+      return new InternalServerError("An unexpected error occurred in a database call.", { cause: error });
+    }
+
+    if (
+      error.code === NEO4J_STATUS_CODES.serviceUnavailable ||
+      error.code === NEO4J_STATUS_CODES.sessionExpired ||
+      error.classification === "TRANSIENT_ERROR"
+    ) {
+      return new DatabaseConnectionError("The database is not reachable.", { cause: error });
+    } else if (
+      error.code === NEO4J_STATUS_CODES.databaseNotFound ||
+      error.code.startsWith(NEO4J_STATUS_CODES.securityErrorPrefix)
+    ) {
+      return new DatabaseConnectionError("The database rejects the app's connection settings.", { cause: error });
+    } else if (error.code === NEO4J_STATUS_CODES.constraintValidationFailed) {
+      return new ConflictError("The data conflicts with a database constraint.", {
+        code: "database-constraint",
+        cause: error,
+      });
+    } else if (error.code.startsWith(NEO4J_STATUS_CODES.statementErrorPrefix)) {
+      return new InternalServerError("A database query failed.", { code: "database-query-failed", cause: error });
+    } else {
+      return new InternalServerError("The database reported an error.", { cause: error });
     }
   }
 }

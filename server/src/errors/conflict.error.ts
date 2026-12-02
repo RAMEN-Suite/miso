@@ -1,5 +1,5 @@
 import AppError, { type AppErrorOptions } from "./app.error.js";
-import type { ProblemCode } from "../models/types.js";
+import type { ProblemCode } from "../constants.js";
 
 /** Problem codes of a 409 */
 type ConflictProblemCode = Extract<ProblemCode, "conflict" | "database-constraint">;

@@ -5,6 +5,7 @@ import logger from "../logger.js";
 const loggerMiddleware = morgan(
   function (tokens, req: Request, res: Response) {
     return JSON.stringify({
+      request_id: res.locals.requestId as unknown,
       method: tokens.method(req, res),
       url: tokens.url(req, res),
       status: Number.parseFloat(tokens.status(req, res) ?? ""),

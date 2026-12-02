@@ -4,6 +4,7 @@ import { IEntity } from "./IEntity.js";
 import { IText } from "./IText.js";
 import type { AnnotationShape, Attribute, Diagnostic, Node as RamenNode, Owned, RamenModel } from "@ramen-suite/core";
 import type { IMisoConfig } from "./IMisoConfig.js";
+import type { ProblemCode } from "../constants.js";
 
 /** The model and the config every model lookup works on */
 export interface ModelContext {
@@ -103,6 +104,56 @@ export interface ElementDiagnostic {
   /** Name of the property the finding belongs to */
   attribute?: string;
 }
+
+/**
+ * Something a config check found: a `problem` makes the config unusable, a `warning` doesn't.
+ * Mirrors `ConfigFinding` in `client/src/schemas/misoConfig.schema.ts`; keep them in sync.
+ */
+export interface ConfigFinding {
+  severity: "problem" | "warning";
+  /** Where in the config, e.g. `elements.annotations["<ref>"] ("name")`; empty for the config as a whole */
+  path: string;
+  message: string;
+  /** Qualified ref of the model element the finding concerns (an entry's element, a mapping's shape) */
+  ref?: string;
+  /** Attribute ref, for findings on an attribute entry */
+  attributeRef?: string;
+}
+
+/** An original error behind an error response, without its stack. Mirrored in `client/src/models/types.ts`. */
+export interface ProblemCause {
+  name: string;
+  /** The error's own code, e.g. a Neo4j status (`Neo.ClientError.Schema.ConstraintValidationFailed`) or `ENOENT` */
+  code?: string;
+  message: string;
+}
+
+/** The fields every error response has (RFC 9457 plus `code`, `requestId` and `causes`) */
+interface ProblemBase {
+  /** RFC 9457: URI of the error kind, `about:blank` until there is a page per `code` */
+  type: string;
+  /** RFC 9457: the HTTP reason phrase */
+  title: string;
+  /** RFC 9457: the HTTP status */
+  status: number;
+  /** RFC 9457: what went wrong in this occurrence */
+  detail: string;
+  /** RFC 9457: the request path */
+  instance: string;
+  /** Id of the request in the server log */
+  requestId: string;
+  /** The original errors, outermost first */
+  causes?: ProblemCause[];
+}
+
+/**
+ * The body of an error response (`application/problem+json`, RFC 9457). `issues` lists the independent problems with
+ * the input; its entries depend on `code`. Mirrored in `client/src/models/types.ts`; keep them in sync.
+ */
+export type ProblemDetails =
+  | (ProblemBase & { code: "config-invalid"; issues: ConfigFinding[] })
+  | (ProblemBase & { code: "validation-failed"; issues?: ElementDiagnostic[]; field?: string })
+  | (ProblemBase & { code: Exclude<ProblemCode, "config-invalid" | "validation-failed"> });
 
 /** The settings of an element or attribute (its entry in `elements`). The server passes them through, the client validates them. */
 export type ConfigBlock = Record<string, unknown> | undefined;

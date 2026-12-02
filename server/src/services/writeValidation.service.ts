@@ -1,4 +1,5 @@
 import { ManagedTransaction, QueryResult } from "neo4j-driver";
+import { describeErrorChain } from "../utils/error.js";
 import Neo4jDriver from "../database/neo4j.js";
 import NotFoundError from "../errors/notFound.error.js";
 import ValidationError from "../errors/validation.error.js";
@@ -87,16 +88,20 @@ export default class WriteValidationService {
    */
   private async validate(tx: ManagedTransaction, context: ModelContext, touched: Set<string>): Promise<ElementDiagnostic[]> {
     const mode: "report" | "enforce" = VALIDATION_MODE;
+    const neighbourhood: StoredGraph = await this.loadNeighbourhood(tx, [...touched]);
     let diagnostics: ElementDiagnostic[];
 
     try {
-      diagnostics = this.validateGraph(context, await this.loadNeighbourhood(tx, [...touched]), touched);
+      diagnostics = this.validateGraph(context, neighbourhood, touched);
     } catch (error: unknown) {
       if (mode === "enforce") {
         throw error;
       }
 
-      logger.error("Write validation failed, the write is saved without validation", error);
+      logger.error(
+        `Write validation failed for ${touched.size} touched node(s), the write is saved without validation\n${describeErrorChain(error)}`,
+        { touched: [...touched] },
+      );
 
       return [];
     }
@@ -109,7 +114,7 @@ export default class WriteValidationService {
     }
 
     if (mode === "enforce" && diagnostics.some((diagnostic) => diagnostic.severity === "error")) {
-      throw new ValidationError("The data doesn't match the model.", diagnostics);
+      throw new ValidationError("The data doesn't match the model.", { diagnostics });
     }
 
     return diagnostics;

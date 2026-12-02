@@ -1,3 +1,4 @@
+import { error as neo4jError } from "neo4j-driver";
 import type { Env } from "./schemas/env.schema.js";
 
 /**
@@ -14,3 +15,39 @@ export const TOOL_URL_MAPPING: Readonly<Record<string, keyof Env & `${string}_UR
   tori: "TORI_URL",
   shoyu: "SHOYU_URL",
 };
+
+/** The kinds of error responses, stable for clients to branch on. Mirrored in `client/src/config/errors.ts`. */
+export const PROBLEM_CODES = [
+  "validation-failed",
+  "not-found",
+  "conflict",
+  "database-constraint",
+  "database-unavailable",
+  "database-query-failed",
+  "config-invalid",
+  "config-unavailable",
+  "upstream-failed",
+  "internal",
+] as const;
+
+/** The kind of an error response, see {@linkcode PROBLEM_CODES} */
+export type ProblemCode = (typeof PROBLEM_CODES)[number];
+
+/**
+ * Neo4j status codes the app maps to its own errors, by their official names. The connection codes are the driver's own
+ * constants; the others are from the Neo4j status code reference (https://neo4j.com/docs/status-codes/current/).
+ */
+export const NEO4J_STATUS_CODES = {
+  /** The database can't be reached */
+  serviceUnavailable: neo4jError.SERVICE_UNAVAILABLE,
+  /** The session's connection was lost */
+  sessionExpired: neo4jError.SESSION_EXPIRED,
+  /** A uniqueness or existence constraint was violated */
+  constraintValidationFailed: "Neo.ClientError.Schema.ConstraintValidationFailed",
+  /** The configured database (`DATABASE_NAME`) doesn't exist */
+  databaseNotFound: "Neo.ClientError.Database.DatabaseNotFound",
+  /** Prefix of the errors of a query itself: syntax, types, parameters */
+  statementErrorPrefix: "Neo.ClientError.Statement.",
+  /** Prefix of the errors of authentication and authorization, e.g. wrong credentials */
+  securityErrorPrefix: "Neo.ClientError.Security.",
+} as const;

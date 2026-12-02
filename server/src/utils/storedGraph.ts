@@ -1,3 +1,4 @@
+import InternalServerError from "../errors/server.error.js";
 import type {
   BaseNodeProperties,
   ElementDiagnostic,
@@ -176,7 +177,7 @@ export function toElementGraph(
     const node: StoredGraphNode | undefined = graph.nodes.get(uuid);
 
     if (!node) {
-      throw new Error(`The stored graph has no node ${uuid}`);
+      throw new InternalServerError(`The stored graph has no node ${uuid}.`);
     }
 
     const labelResolution: RefResolution = resolveClassifierRef(context, node.nodeLabels);

@@ -1,7 +1,7 @@
 import { ModelRef } from "@ramen-suite/core";
 import ValidationError from "../errors/validation.error.js";
+import type { WritePayload } from "../schemas/request.schema.js";
 import {
-  ElementGraph,
   ElementNode,
   ElementRelation,
   ModelAnnotationShape,
@@ -89,22 +89,18 @@ function toEdge(context: ModelContext, relation: ElementRelation): NodeUpdateObj
  * nodes come from their `classifierRef`, the relationship types from the `relationRef`s; the client sends no labels.
  *
  * @param {ModelContext} context - The model context.
- * @param {ElementGraph} payload - The nodes (`created`, `modified`, `deleted`) and relations (`added`, `removed`), as
- *   parsed by `parseWritePayload`.
+ * @param {WritePayload} payload - The nodes (`created`, `modified`, `deleted`) and relations (`added`, `removed`), as
+ *   parsed by `writePayloadSchema`.
  * @returns {NodeUpdateObject} The changes, grouped by operation.
- * @throws {ValidationError} If a node or relation is malformed or references unknown model elements.
+ * @throws {ValidationError} If a node or relation references unknown model elements.
  */
-export function toNodeChanges(context: ModelContext, payload: ElementGraph): NodeUpdateObject {
+export function toNodeChanges(context: ModelContext, payload: WritePayload): NodeUpdateObject {
   const changes: NodeUpdateObject = { create: [], update: [], delete: [], remove: [], attach: [] };
 
   for (const node of payload.nodes) {
-    if (typeof node?.properties?.uuid !== "string") {
-      throw new ValidationError("Every node needs `properties.uuid`.");
-    }
-
     if (node.status === "deleted") {
       changes.delete.push({ nodeLabels: [], properties: { uuid: node.properties.uuid } });
-    } else if (node.status === "created" || node.status === "modified") {
+    } else {
       const stored: Node<object> = {
         nodeLabels: nodeLabelsOf(context, node),
         classifierRef: node.classifierRef,
@@ -113,20 +109,14 @@ export function toNodeChanges(context: ModelContext, payload: ElementGraph): Nod
       };
 
       (node.status === "created" ? changes.create : changes.update).push(stored);
-    } else {
-      throw new ValidationError(
-        `Node ${node.properties.uuid} has the status "${String(node.status)}", expected created, modified or deleted.`,
-      );
     }
   }
 
   for (const relation of payload.relations) {
     if (relation.status === "added") {
       changes.attach.push(toEdge(context, relation));
-    } else if (relation.status === "removed") {
-      changes.remove.push(toEdge(context, relation));
     } else {
-      throw new ValidationError(`A relation has the status "${String(relation.status)}", expected added or removed.`);
+      changes.remove.push(toEdge(context, relation));
     }
   }
 

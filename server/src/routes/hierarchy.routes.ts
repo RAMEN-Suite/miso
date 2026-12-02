@@ -1,14 +1,19 @@
 import express, { Request, Response, Router } from "express";
+import { z } from "zod";
 import HierarchyService from "../services/hierarchy.service.js";
 import ConfigService from "../services/config.service.js";
 import { ElementResponse, PaginationResult, ModelAttribute, ModelContext } from "../models/types.js";
-import { parseHierarchyQuery, parseUuidFrom, parseUuidListFrom } from "../utils/helper.js";
+import { parseHierarchyQuery } from "../utils/helper.js";
 import { filterableProperties } from "../utils/filter.js";
 import { decodeCursor, HierarchyCursor, querySignature as createQuerySignature } from "../utils/cursor.js";
+import { parseRequest, uuidListSchema, uuidParamsSchema } from "../schemas/request.schema.js";
 
 const router: Router = express.Router();
 
 const hierarchyService: HierarchyService = new HierarchyService();
+
+/** The body of a delete: the uuids of the nodes */
+const deleteNodesBodySchema = z.object({ uuids: uuidListSchema });
 
 /**
  * The single hierarchy listing endpoint. What is listed is decided by the `scope` in the body —
@@ -42,7 +47,7 @@ router.post("/query", async (req: Request, res: Response) => {
 });
 
 router.get("/ancestry/:uuid", async (req: Request, res: Response) => {
-  const uuid: string = parseUuidFrom(req.params, ["uuid"]);
+  const { uuid } = parseRequest(uuidParamsSchema, req.params);
 
   const ancestry: ElementResponse = await hierarchyService.getAncestry(uuid);
 
@@ -53,7 +58,7 @@ router.get("/ancestry/:uuid", async (req: Request, res: Response) => {
  * Deletes one or several nodes, all or nothing. A POST, since a DELETE body is not reliably supported.
  */
 router.post("/nodes/delete", async (req: Request, res: Response) => {
-  const uuids: string[] = parseUuidListFrom((req.body ?? {}) as Record<string, unknown>, "uuids", 1000);
+  const { uuids } = parseRequest(deleteNodesBodySchema, req.body ?? {});
   const deleted: string[] = await hierarchyService.deleteNodes(uuids);
 
   res.status(200).json({ deleted });

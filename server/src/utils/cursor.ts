@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { z } from "zod";
 import ValidationError from "../errors/validation.error.js";
 import { FilterCondition, FilterRule, FilterSpec, FilterTarget, HierarchyScope } from "../models/types.js";
 
@@ -12,18 +13,24 @@ export const CURSOR_VERSION: number = 1;
  * it back verbatim (see {@link encodeCursor}). Keeping it opaque means the shape of the sort key
  * (`k`) can grow — a secondary sort, a per-type property — without any client or URL change.
  */
-export interface HierarchyCursor {
+export type HierarchyCursor = z.infer<typeof cursorSchema>;
+
+/**
+ * The shape of a decoded {@link HierarchyCursor}. Not strict, so a cursor of another version with more fields is
+ * reported as outdated, not as malformed.
+ */
+const cursorSchema = z.object({
   /** Format version. A mismatch on decode means a stale tab from before a deploy. Not necessary, but kept for safety.*/
-  v: number;
+  v: z.number(),
   /** Group rank of the last returned item (0 = Collection, 1 = Content). Leading sort component. */
-  g: number;
+  g: z.number().int(),
   /** Sort key values of the last returned item, in the order of the active sort spec. */
-  k: (string | number)[];
+  k: z.array(z.union([z.string(), z.number()])),
   /** UUID of the last returned item — the uniqueness tiebreaker if everything else is the same */
-  u: string;
+  u: z.string(),
   /** Signature of the sort + filter spec the cursor was produced under. */
-  s: string;
-}
+  s: z.string(),
+});
 
 /**
  * The parts of a request that a cursor is only valid for. If any of these change, the cursor's
@@ -56,13 +63,21 @@ export interface HierarchyQuerySpec {
  *   different sort + filter spec.
  */
 export function decodeCursor(raw: string, expectedSignature: string): HierarchyCursor {
-  let parsed: HierarchyCursor;
+  let json: unknown;
 
   try {
-    parsed = JSON.parse(Buffer.from(raw, "base64url").toString("utf8")) as HierarchyCursor;
-  } catch {
+    json = JSON.parse(Buffer.from(raw, "base64url").toString("utf8"));
+  } catch (error: unknown) {
+    throw new ValidationError("Malformed pagination cursor.", { cause: error });
+  }
+
+  const result = cursorSchema.safeParse(json);
+
+  if (!result.success) {
     throw new ValidationError("Malformed pagination cursor.");
   }
+
+  const parsed: HierarchyCursor = result.data;
 
   if (parsed.v !== CURSOR_VERSION) {
     throw new ValidationError("Outdated pagination cursor. Please reload.");

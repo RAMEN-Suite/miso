@@ -1,16 +1,8 @@
 import { Request } from "express";
-import logger from "../logger.js";
 import { isDuration, isInt, types } from "neo4j-driver";
-import {
-  FilterSpec,
-  FilterTarget,
-  HierarchyQuery,
-  HierarchyScope,
-  ElementGraph,
-  ModelAttribute,
-  ModelContext,
-} from "../models/types.js";
-import { parseFilterSpec, parseFilterTarget } from "./filter.js";
+import { FilterSpec, HierarchyQuery, ModelAttribute, ModelContext } from "../models/types.js";
+import { hierarchyQueryBodySchema, paginationLimitSchema, parseRequest } from "../schemas/request.schema.js";
+import { checkTargetField, coerceFilterSpec } from "./filter.js";
 import { getValueType, isList, isRequired } from "./modelHelper.js";
 import { isInteger, isObject } from "./propertyType.js";
 import NotFoundError from "../errors/notFound.error.js";
@@ -22,7 +14,7 @@ import { isPlainObject } from "./selector.js";
 
 /**
  * Parses the offset pagination of the node search from the request query. Missing or invalid values get their
- * defaults, see {@linkcode parsePaginationLimit} for the limit.
+ * defaults, see {@linkcode paginationLimitSchema} for the limit.
  *
  * @param {Request} req - The express request object.
  * @returns {{ limit: number; offset: number; order: string; search: string }} The search string, sort direction
@@ -42,156 +34,11 @@ export function getPagination(req: Request): {
   const offset: number = parseInt(req.query.offset as string);
 
   return {
-    limit: parsePaginationLimit(req.query.limit),
+    limit: paginationLimitSchema.parse(req.query.limit),
     offset: offset > 0 ? offset : 0,
     order,
     search,
   };
-}
-
-/**
- * Parses a uuid from the given request source, trying each key in order.
- *
- * Used as generic uuid parser to read from params, query and body.
- *
- * @param {Record<string, unknown>} source - The object to read the uuid from (`req.params`, `req.query` or `req.body`).
- * @param {string[]} keys - The keys to try, in order.
- * @returns {string} The parsed uuid.
- * @throws {ValidationError} If none of the keys yield a non-empty string.
- */
-export function parseUuidFrom(source: Record<string, unknown>, keys: string[]): string {
-  for (const key of keys) {
-    const value: unknown = source[key];
-
-    if (Array.isArray(value)) {
-      throw new ValidationError("`uuid` can not be an array");
-    }
-
-    if (typeof value === "string" && value !== "") {
-      return value;
-    }
-  }
-
-  throw new ValidationError("`uuid` is required.");
-}
-
-/**
- * Parses a non-empty list of UUIDs from a request body, e.g. for batch operations.
- *
- * @param {Record<string, unknown>} source - The request body.
- * @param {string} key - The key holding the list.
- * @param {number} maxLength - The maximum number of UUIDs accepted.
- * @returns {string[]} The de-duplicated UUIDs.
- * @throws {ValidationError} If the list is missing, empty, too long or contains non-strings.
- */
-export function parseUuidListFrom(source: Record<string, unknown>, key: string, maxLength: number): string[] {
-  const value: unknown = source[key];
-
-  if (!Array.isArray(value) || value.length === 0) {
-    throw new ValidationError(`\`${key}\` must be a non-empty array.`);
-  }
-
-  if (value.length > maxLength) {
-    throw new ValidationError(`\`${key}\` must not contain more than ${maxLength} entries.`);
-  }
-
-  if (!value.every((uuid: unknown) => typeof uuid === "string" && uuid !== "")) {
-    throw new ValidationError(`\`${key}\` must only contain UUID strings.`);
-  }
-
-  return [...new Set<string>(value as string[])];
-}
-
-/**
- * Parses a write payload: nodes and relations in the element format. Their content is checked by `toNodeChanges`.
- *
- * @param {unknown} raw - The payload.
- * @returns {ElementGraph} The payload.
- * @throws {ValidationError} If `nodes` or `relations` is missing.
- */
-export function parseWritePayload(raw: unknown): ElementGraph {
-  const payload = (raw ?? {}) as Partial<ElementGraph>;
-
-  if (!Array.isArray(payload.nodes) || !Array.isArray(payload.relations)) {
-    throw new ValidationError("The payload needs `nodes` and `relations` lists.");
-  }
-
-  return payload as ElementGraph;
-}
-
-/**
- * Parses and validates the `scope` of a hierarchy listing request — which set of nodes is being
- * listed.
- *
- * @param {unknown} raw - The `scope` member of the request body.
- * @returns {HierarchyScope} The validated scope.
- * @throws {ValidationError} If the scope is missing, of an unknown kind, or malformed.
- */
-function parseHierarchyScope(raw: unknown): HierarchyScope {
-  if (!raw || typeof raw !== "object") {
-    throw new ValidationError("`scope` is required.");
-  }
-
-  const maxScopeUuids: number = 10000;
-  const scope = raw as { kind?: unknown; parentUuid?: unknown; ancestorUuid?: unknown; uuids?: unknown };
-
-  switch (scope.kind) {
-    case "top": {
-      return { kind: "top" };
-    }
-    case "all": {
-      return { kind: "all" };
-    }
-    case "children": {
-      if (typeof scope.parentUuid !== "string" || scope.parentUuid === "") {
-        throw new ValidationError("A `children` scope needs a `parentUuid`.");
-      }
-
-      return { kind: "children", parentUuid: scope.parentUuid };
-    }
-    case "descendants": {
-      if (typeof scope.ancestorUuid !== "string" || scope.ancestorUuid === "") {
-        throw new ValidationError("A `descendants` scope needs an `ancestorUuid`.");
-      }
-
-      return { kind: "descendants", ancestorUuid: scope.ancestorUuid };
-    }
-    case "uuids": {
-      if (!Array.isArray(scope.uuids) || scope.uuids.some((uuid) => typeof uuid !== "string")) {
-        throw new ValidationError("A `uuids` scope needs `uuids` to be an array of strings.");
-      }
-
-      if (scope.uuids.length > maxScopeUuids) {
-        throw new ValidationError(`Too many uuids requested (max ${maxScopeUuids}).`);
-      }
-
-      return { kind: "uuids", uuids: scope.uuids as string[] };
-    }
-    default: {
-      throw new ValidationError(`Unknown scope kind "${String(scope.kind)}".`);
-    }
-  }
-}
-
-/**
- * Reads the sort direction out of a request.
- *
- * Deliberately forgiving: anything that is not explicitly `desc` falls back to `asc`, but is logged as a warning.
- * A wrong direction shows the same listing in the wrong order which the user sees immediately and fixes with one click.
- *
- * @param {unknown} order - The `order` value from the request body.
- * @returns {"asc" | "desc"} The normalized direction, defaulting to `asc`.
- */
-export function parseSortDirection(order: unknown): "asc" | "desc" {
-  if (typeof order !== "string" || order === "") {
-    logger.warn(`Invalid sort direction "${String(order)}", sorted ascending`);
-  }
-
-  if (order === "desc" || order === "DESC") {
-    return "desc";
-  } else {
-    return "asc";
-  }
 }
 
 /**
@@ -209,7 +56,8 @@ export function parseSortDirection(order: unknown): "asc" | "desc" {
  * @param {ModelContext} context - The model context, for the value types of the properties.
  * @param {Map<string, ModelAttribute>} properties - Filterable properties, from `filterableProperties`.
  * @returns {HierarchyQuery} The parsed hierarchy query.
- * @throws {ValidationError} If the scope, a filter rule or the sort target is missing or malformed.
+ * @throws {ValidationError} If the body doesn't match {@linkcode hierarchyQueryBodySchema}, or a comparator or a filter
+ *   value doesn't fit the datatype of its property.
  * @throws {UnknownFilterFieldError} If a filter or the sort names a property the model does not define.
  */
 export function parseHierarchyQuery(
@@ -217,37 +65,20 @@ export function parseHierarchyQuery(
   context: ModelContext,
   properties: Map<string, ModelAttribute>,
 ): HierarchyQuery {
-  const body: Record<string, unknown> = (req.body ?? {}) as Record<string, unknown>;
+  const body = parseRequest(hierarchyQueryBodySchema, req.body ?? {});
+  const filters: FilterSpec = coerceFilterSpec(context, body.filters, properties);
 
-  const scope: HierarchyScope = parseHierarchyScope(body.scope);
-  const filters: FilterSpec = parseFilterSpec(context, body.filters, properties);
-  const sort: FilterTarget = parseFilterTarget(body.sort ?? { kind: "distinct" }, properties, true);
-  const order: "asc" | "desc" = parseSortDirection(body.order);
-  const limit: number = parsePaginationLimit(body.limit);
+  checkTargetField(body.sort, properties);
 
-  const cursor: string | null = (body.cursor as string) || null;
-
-  return { scope, filters, sort, order, limit, cursor, properties };
-}
-
-/**
- * Parses the pagination limit from the request body or query.
- *
- * @param {unknown} rawLimit - The `limit` value from the request. Typed as `unknown` to be forgiving, but very likely string
- * @returns {number} The normalized limit, defaulting to 50 and capped to 1000.
- */
-function parsePaginationLimit(rawLimit: unknown): number {
-  const DEFAULT_LIMIT: number = 50;
-  const MAX_LIMIT: number = 1000;
-
-  if (!rawLimit || typeof rawLimit !== "string") {
-    return DEFAULT_LIMIT;
-  }
-
-  const parsedLimit: number = parseInt(rawLimit);
-  const limit: number = Math.min(Number.isNaN(parsedLimit) ? DEFAULT_LIMIT : parsedLimit, MAX_LIMIT);
-
-  return limit;
+  return {
+    scope: body.scope,
+    filters,
+    sort: body.sort,
+    order: body.order,
+    limit: body.limit,
+    cursor: body.cursor ?? null,
+    properties,
+  };
 }
 
 /**

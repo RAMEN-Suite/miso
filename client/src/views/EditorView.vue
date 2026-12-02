@@ -16,7 +16,7 @@ import EditorResizer from "../components/EditorResizer.vue";
 import BlockClassificationLines from "../components/BlockClassificationLines.vue";
 import EditorMetadata from "../components/EditorMetadata.vue";
 import LoadingSpinner from "../components/LoadingSpinner.vue";
-import { Annotation, ContentNode, EditGraph, WriteResponse } from "../models/types.ts";
+import { Annotation, ContentNode, EditGraph, ModelAttribute, WriteResponse } from "../models/types.ts";
 import { useTextStore } from "../store/text.ts";
 import { useAppStore } from "../store/app.ts";
 import PageOverlay from "../components/PageOverlay.vue";
@@ -31,6 +31,8 @@ import AppError from "../errors/app.error.ts";
 import { type StandoffParseIssue, createAnnotationChangeCollector, normalizeAnnotation } from "../editors/text/src";
 import { isNativeType } from "../editors/text/src/config/constants";
 import { toContentSaveGraph } from "../utils/helper/writePayload.ts";
+import { TEXT_BODY_PROPERTY } from "../config/ramen.ts";
+import { isVisible, validateValue } from "../utils/helper/modelHelper.ts";
 import { useEditStructuralAnnotation } from "../composables/useEditStructuralAnnotation.ts";
 import { useInsertLineBreak } from "../composables/useInsertLineBreak.ts";
 import { useAnnotateSelection } from "../composables/useAnnotateSelection.ts";
@@ -56,7 +58,7 @@ const {
   setNewInitialState,
 } = useTiptapStore();
 
-const { getShapeOfNative, getModelContext } = useConfigStore();
+const { getContentAttributes, getShapeOfNative, getModelContext } = useConfigStore();
 const { openStructuralAnnotationEditor } = useEditStructuralAnnotation();
 const { insertLineBreak } = useInsertLineBreak();
 const { annotateByShapeRef } = useAnnotateSelection();
@@ -86,6 +88,15 @@ const { api, addToastMessage } = useAppStore();
 const { error: textFetchError, text, initialText, fetchAndInitializeText } = useTextStore();
 
 useTitle(computed(() => `Text | ${text.value?.nodeLabels.join(", ") ?? ""}`));
+
+/** The visible properties of the Content, edited in the metadata section and saved with the text. The text body is the editor's. */
+const propertyFields = computed<ModelAttribute[]>(() =>
+  text.value
+    ? getContentAttributes(text.value).filter(
+        (field) => field.attribute.name !== TEXT_BODY_PROPERTY && isVisible(getModelContext(), field),
+      )
+    : [],
+);
 
 const resizerWidth = 5;
 
@@ -132,6 +143,7 @@ function cleanUpAfterSave(
   deletedOrphans: string[],
 ): void {
   text.value = cloneDeep(updatedText);
+  initialText.value = cloneDeep(updatedText);
 
   const savedAnnotations: Map<string, Annotation> = cleanUpAnnotations(
     updatedAnnotations.annotations,
@@ -226,6 +238,19 @@ async function handleSaveChanges(): Promise<void> {
     return;
   }
 
+  const invalidFields: ModelAttribute[] = getInvalidPropertyFields(text.value);
+
+  if (invalidFields.length > 0) {
+    addToastMessage({
+      severity: "warn",
+      summary: "Invalid metadata",
+      detail: "Please correct these values first: " + invalidFields.map((field) => field.attribute.name).join(", "),
+      life: 3000,
+    });
+
+    return;
+  }
+
   const affectedAnnotations = createAnnotationChangeCollector(tiptap.value.state, {
     annotations: initialAnnotations.value,
     structuralAnnotations: initialStructuralAnnotations.value,
@@ -233,9 +258,10 @@ async function handleSaveChanges(): Promise<void> {
 
   const { structureElements, annotations } = affectedAnnotations;
 
+  // All properties, since the save replaces the stored ones
   const savedContent: ContentNode = {
     properties: {
-      uuid: text.value.properties.uuid,
+      ...cloneDeep(text.value.properties),
       text: tiptap.value.state.doc.textContent,
     },
     nodeLabels: [...text.value.nodeLabels],
@@ -355,12 +381,46 @@ function showMessage(result: "success" | "error", detail: string = "") {
   });
 }
 
+/**
+ * The visible properties of the Content whose values don't match the model.
+ *
+ * @param {ContentNode} content - The Content with its current properties.
+ * @returns {ModelAttribute[]} The invalid attributes.
+ */
+function getInvalidPropertyFields(content: ContentNode): ModelAttribute[] {
+  return propertyFields.value.filter(
+    (field) => validateValue(getModelContext(), field, content.properties[field.attribute.name]).length > 0,
+  );
+}
+
+/**
+ * Whether the text or annotations in the editor, or the Content's properties, differ from the saved state.
+ *
+ * @returns {boolean} Whether there are unsaved changes.
+ */
+function hasUnsavedEditorChanges(): boolean {
+  return hasUnsavedChanges() || hasUnsavedPropertyChanges();
+}
+
+/**
+ * Whether a property of the Content differs from its saved value. A missing property equals `null`.
+ *
+ * @returns {boolean} Whether a property changed.
+ */
+function hasUnsavedPropertyChanges(): boolean {
+  const current: Record<string, unknown> = text.value?.properties ?? {};
+  const saved: Record<string, unknown> = initialText.value?.properties ?? {};
+  const names = new Set<string>([...Object.keys(current), ...Object.keys(saved)]);
+
+  return [...names].some((name) => JSON.stringify(current[name] ?? null) !== JSON.stringify(saved[name] ?? null));
+}
+
 function preventUserFromPageLeaving(event: BeforeUnloadEvent): void {
   if (!isValidText.value) {
     return;
   }
 
-  if (!hasUnsavedChanges()) {
+  if (!hasUnsavedEditorChanges()) {
     return;
   }
 
@@ -372,7 +432,7 @@ function preventUserFromRouteLeaving(): boolean {
     return true;
   }
 
-  if (!hasUnsavedChanges()) {
+  if (!hasUnsavedEditorChanges()) {
     return true;
   }
 
@@ -464,7 +524,7 @@ watch(
     </ConfirmDialog>
 
     <EditorSidebar position="left" :is-collapsed="sidebars['left'].isCollapsed === true" :width="sidebars['left'].width">
-      <EditorMetadata :content-uuid="textUuid" />
+      <EditorMetadata v-if="text" v-model:properties="text.properties" :content-uuid="textUuid" :fields="propertyFields" />
       <EditorToC />
       <EditorAnnotations />
     </EditorSidebar>

@@ -33,6 +33,9 @@ export const uuidListSchema = z
 /** Request params of the routes for a single node */
 export const uuidParamsSchema = z.object({ uuid: uuidSchema });
 
+/** The body of a properties PATCH: the changed properties by name */
+export const propertiesPatchSchema = z.object({ properties: z.record(z.string(), z.unknown()) });
+
 /**
  * The sort direction of a listing. Deliberately forgiving: anything that is not `asc` or `desc` falls back to `asc`
  * and is logged, since a wrong direction shows the listing in the wrong order, which the user sees and fixes with one

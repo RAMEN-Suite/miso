@@ -1,7 +1,7 @@
 import { ref, readonly, Ref, DeepReadonly } from "vue";
 import { CollectionNode, ContentNode, EntityNode } from "../models/types";
 
-/** A node picked as reference: a stored one from the search, or a new one (`isNew`) from a draft */
+/** A node picked as reference: a stored one from the search, or a new one (`isNew`) from a create form */
 export interface PickedNode {
   node: CollectionNode | ContentNode | EntityNode;
   isNew: boolean;
@@ -13,7 +13,7 @@ interface ErrorMessage {
   id: number;
 }
 
-type PipelineStep = null | "choosing" | "finishing";
+type PipelineStep = null | "choosing" | "creating" | "finishing";
 
 export interface UseAddNodeReturn {
   currentStep: Readonly<Ref<PipelineStep, PipelineStep>>;
@@ -29,8 +29,9 @@ export interface UseAddNodeReturn {
 /**
  * A composable function that provides the pipeline for adding a node as a reference.
  *
- * The pipeline starts in the "choosing" step, where an existing node is searched for (or, for Content,
- * a new one is drafted), and moves to "finishing" once a node has been picked for review and confirmation.
+ * The pipeline starts in the "choosing" step, where an existing node is searched for. "creating" shows the create
+ * form of a new Content or Entity instead, which adds it right away. A node picked in the search moves to "finishing"
+ * for review and confirmation.
  * The process can be cancelled at any time. If an error occurs, an error message is added.
  *
  * The node's labels are not owned by this pipeline: they are fixed by the caller before the modal opens

@@ -9,7 +9,7 @@
     "id": "WN8BRsTfD2ROCwLy",
     "project": {
       "name": "sbwi",
-      "description": "RAMEN model of sbwi, derived from the data (introspection snapshot sbwi.2026-10-23.json)"
+      "description": "RAMEN model of sbwi, derived from the data (introspection snapshot 2026-10-23)"
     },
     "models": [
       {

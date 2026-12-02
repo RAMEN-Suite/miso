@@ -303,14 +303,13 @@ function createStore() {
     }
 
     /**
-     * Finds a hierarchy entry in a given column (level) by its UUID.
+     * Finds the hierarchy entries of a node by its UUID, in all columns (levels).
      *
-     * @param {string} uuid The UUID of the entry to find.
-     * @param {number} index The level index to search in.
-     * @returns {HierarchyEntry | null} The entry if found, or null.
+     * @param {string} uuid The UUID of the node.
+     * @returns {HierarchyEntry[]} The entries, empty if the node is in no column.
      */
-    function findEntryInHierarchy(uuid: string, index: number): HierarchyEntry | null {
-      return levels.value[index]?.entries.find((e) => e.node.properties.uuid === uuid) ?? null;
+    function findEntriesInHierarchy(uuid: string): HierarchyEntry[] {
+      return levels.value.flatMap((level) => level.entries.filter((e) => e.node.properties.uuid === uuid));
     }
 
     /**
@@ -658,7 +657,7 @@ function createStore() {
       clearSelection,
       clearSelectionFrom,
       createDefaultQuery,
-      findEntryInHierarchy,
+      findEntriesInHierarchy,
       initialize,
       removeEntriesFromLevel,
       resetQuery,

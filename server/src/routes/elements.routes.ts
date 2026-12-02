@@ -1,7 +1,7 @@
 import express, { Request, Response, Router } from "express";
 import ElementService from "../services/element.service.js";
-import { WriteResponse } from "../models/types.js";
-import { parseRequest } from "../schemas/request.schema.js";
+import { ElementResponse, WriteResponse } from "../models/types.js";
+import { parseRequest, propertiesPatchSchema, uuidParamsSchema } from "../schemas/request.schema.js";
 import { WritePayload, writePayloadSchema } from "../schemas/requestFormats.schema.js";
 
 const router: Router = express.Router();
@@ -16,6 +16,18 @@ router.post("/", async (req: Request, res: Response) => {
   const result: WriteResponse = await elementService.write(payload);
 
   res.status(200).json(result);
+});
+
+/**
+ * Updates single properties of a Collection or Content, validated against its type.
+ */
+router.patch("/:uuid", async (req: Request, res: Response) => {
+  const { uuid } = parseRequest(uuidParamsSchema, req.params);
+  const { properties } = parseRequest(propertiesPatchSchema, req.body ?? {});
+
+  const updatedNode: ElementResponse = await elementService.patchNodeProperties(uuid, properties);
+
+  res.status(200).json(updatedNode);
 });
 
 export default router;

@@ -28,6 +28,12 @@ export const BASE_NODE_REF = {
   Entity: baseNodeRefOf("Entity", RAMEN_ELEMENT.ENTITY),
 } as const satisfies Record<BaseNodeLabel, string>;
 
+/**
+ * The property holding the body of a text Content. It is edited by the text editor, never as one of the Content's
+ * properties.
+ */
+export const TEXT_BODY_PROPERTY = "text";
+
 /** The RAMEN base node labels */
 export const BASE_NODE_LABELS = Object.keys(BASE_NODE_REF) as readonly BaseNodeLabel[];
 

@@ -1,26 +1,46 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from "vue";
 import Button from "primevue/button";
-import { ContentFocus, IconSpec } from "../models/types";
+import { ContentFocus, ContentNode, IconSpec, ModelAttribute } from "../models/types";
 import { resolveNodeIcon } from "../config/icons";
 import RAMENNodeIcon from "./RAMENNodeIcon.vue";
 import TagAssignment from "./TagAssignment.vue";
 import { useHierarchyStore } from "../store/hierarchy.ts";
 import { useDeleteHierarchySelection } from "../composables/useDeleteHierarchySelection.ts";
-import { getTypeLabelText } from "../utils/helper/modelHelper.ts";
+import { getTypeLabelText, isVisible } from "../utils/helper/modelHelper.ts";
 import { useConfigStore } from "../store/config.ts";
-import { filterBaseNodeLabels } from "../config/ramen.ts";
+import { filterBaseNodeLabels, TEXT_BODY_PROPERTY } from "../config/ramen.ts";
 import TextPreview from "./TextPreview.vue";
+import InlinePropertiesTable from "./InlinePropertiesTable.vue";
+import { cloneDeep } from "../utils/helper/helper.ts";
+import { fillMissingProperties, useInlinePropertySave } from "../composables/useInlinePropertySave.ts";
 
 const props = defineProps<{
   focus: ContentFocus;
 }>();
 
 const { hasPendingUpdates } = useHierarchyStore();
-const { getModelContext } = useConfigStore();
+const { getContentAttributes, getModelContext } = useConfigStore();
 const { deleteSelection } = useDeleteHierarchySelection();
 
-const contentNode = computed(() => props.focus.content);
+const pane = useTemplateRef<HTMLDivElement>("pane");
+
+// `contentNode` holds what the inputs show, `savedContent` what is saved
+const contentNode = ref<ContentNode>(withAllProperties(props.focus.content));
+const savedContent = ref<ContentNode>(cloneDeep(props.focus.content));
+
+/** The Content's visible properties. The text body is shown in the preview. */
+const contentFields = computed<ModelAttribute[]>(() =>
+  getContentAttributes(contentNode.value).filter(
+    (field) => field.attribute.name !== TEXT_BODY_PROPERTY && isVisible(getModelContext(), field),
+  ),
+);
+
+const { fieldStates, commitField, handleFieldInput, revertProperty } = useInlinePropertySave(
+  () => contentNode.value,
+  () => savedContent.value,
+);
+
 const icon = computed<IconSpec>(() => resolveNodeIcon(contentNode.value));
 /** The Content's type label (e.g. "Text"), empty if it has none. Shown as the heading. */
 const labelText = computed<string>(() => getTypeLabelText(getModelContext(), contentNode.value));
@@ -29,10 +49,51 @@ const labelText = computed<string>(() => getTypeLabelText(getModelContext(), con
 const displayLabel = computed<string>(() => labelText.value || "text");
 
 const editorUrl = computed<string>(() => `/contents/${contentNode.value.properties.uuid}`);
+
+watch(
+  () => props.focus.content.properties.uuid,
+  () => {
+    // Runs before the DOM switches, so a field that is still being edited is saved to the previous Content
+    commitActiveField();
+
+    contentNode.value = withAllProperties(props.focus.content);
+    savedContent.value = cloneDeep(props.focus.content);
+    fieldStates.value = {};
+  },
+);
+
+onBeforeUnmount(commitActiveField);
+
+/**
+ * Blurs the focused element inside the pane, which saves it via the focusout/blur handlers.
+ *
+ * @returns {void} This function does not return any value.
+ */
+function commitActiveField(): void {
+  const active: Element | null = document.activeElement;
+
+  if (active instanceof HTMLElement && pane.value?.contains(active)) {
+    active.blur();
+  }
+}
+
+/**
+ * A copy of the Content with every property of its type, so each field has an input value.
+ *
+ * @param {ContentNode} content - The Content.
+ * @returns {ContentNode} The filled-in copy.
+ */
+function withAllProperties(content: ContentNode): ContentNode {
+  const copy: ContentNode = cloneDeep(content);
+
+  fillMissingProperties(copy, getContentAttributes(copy));
+
+  return copy;
+}
 </script>
 
 <template>
-  <div class="content-focus-pane h-full flex flex-col items-center p-2">
+  <div ref="pane" class="content-focus-pane h-full flex flex-col items-center p-2">
     <div class="main grow flex flex-col w-full">
       <div class="buttons flex justify-between gap-1">
         <div class="buttons-start flex flex-wrap justify-start gap-1 min-w-0">
@@ -50,6 +111,17 @@ const editorUrl = computed<string>(() => `/contents/${contentNode.value.properti
           />
           <span v-if="labelText" class="label-text">{{ labelText }}</span>
         </h3>
+      </div>
+
+      <div v-if="contentFields.length > 0" class="properties-pane">
+        <InlinePropertiesTable
+          :fields="contentFields"
+          :properties="contentNode.properties"
+          :field-states="fieldStates"
+          @input="handleFieldInput"
+          @commit="commitField"
+          @revert="(field) => revertProperty(field.attribute.name)"
+        />
       </div>
 
       <div class="content-preview">
@@ -115,6 +187,14 @@ const editorUrl = computed<string>(() => `/contents/${contentNode.value.properti
 .label-text {
   font-weight: bold;
   padding: 0.25rem 0.5rem;
+}
+
+/* Long property lists scroll, the text preview takes the remaining height */
+.properties-pane {
+  flex-shrink: 0;
+  max-height: 50%;
+  overflow-y: auto;
+  margin-bottom: 0.5rem;
 }
 
 /* The preview clips its text itself, so this area never scrolls */

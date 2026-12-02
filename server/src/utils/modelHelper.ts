@@ -670,18 +670,6 @@ export function getTextShapes(context: ModelContext): ModelAnnotationShape[] {
 }
 
 /**
- * The attributes of a Collection, own and inherited, from the classifier its stored labels resolve to. A Collection
- * whose labels can't be resolved gets the attributes of the RAMEN Collection node.
- *
- * @param {ModelContext} context - The model context.
- * @param {string[]} nodeLabels - The labels of the Collection in the database.
- * @returns {ModelAttribute[]} The attributes, most general first, without identity attributes like `uuid`.
- */
-export function getCollectionAttributes(context: ModelContext, nodeLabels: string[]): ModelAttribute[] {
-  return getNodeAttributes(context, resolveClassifierRef(context, nodeLabels).ref ?? BASE_NODE_REF.Collection);
-}
-
-/**
  * Checks the config for problems that aren't fatal: the affected entries are left out.
  *
  * @param {ModelContext} context - The model context.

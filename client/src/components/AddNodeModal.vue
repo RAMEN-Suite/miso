@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, ref, watch, toValue, Ref } from "vue";
+import { computed, inject, watch, toValue, Ref } from "vue";
 import Button from "primevue/button";
 import Divider from "primevue/divider";
 import { PickedNode, useAddNode } from "../composables/useAddNode";
@@ -8,9 +8,9 @@ import { CollectionNode, ContentNode, EntityNode, NodeTypeOption, ReferenceNodeL
 import NodeSearchbar from "./NodeSearchbar.vue";
 import CollectionCard from "./CollectionCard.vue";
 import TextCard from "./TextCard.vue";
-import TextDraftContainer from "./TextDraftContainer.vue";
 import EntityCard from "./EntityCard.vue";
-import EntityDraftContainer from "./EntityDraftContainer.vue";
+import ContentCreateForm from "./ContentCreateForm.vue";
+import EntityCreateForm from "./EntityCreateForm.vue";
 import { DynamicDialogInstance } from "primevue/dynamicdialogoptions";
 
 const dialogRef = inject<Ref<DynamicDialogInstance>>("dialogRef");
@@ -40,7 +40,6 @@ const nodeAsText = computed(() => nodeToAdd.value?.node as ContentNode | undefin
 const nodeAsEntity = computed(() => nodeToAdd.value?.node as EntityNode | undefined);
 
 const canCreateNode = computed<boolean>(() => baseNodeLabel === "Content" || baseNodeLabel === "Entity");
-const isDrafting = ref<boolean>(false);
 
 watch(() => route.path, closeModal);
 
@@ -61,25 +60,17 @@ function handleSearchItemSelected(item: CollectionNode | ContentNode | EntityNod
   setPipelineStep("finishing");
 }
 
-function handleStartDraft(): void {
-  isDrafting.value = true;
-}
-
-function handleDiscardDraft(): void {
-  isDrafting.value = false;
-}
-
 /**
- * Takes over the finished draft node as the node to add.
+ * Adds the node from the create form right away. It is saved together with the reference.
  *
- * @param {ContentNode | EntityNode} newNode - The drafted Content or Entity node.
+ * @param {ContentNode | EntityNode} newNode - The new Content or Entity node.
  * @returns {void} This function does not return any value.
  */
-function handleDraftConfirmed(newNode: ContentNode | EntityNode): void {
-  setNode({ node: newNode, isNew: true });
-  setPipelineStep("finishing");
+function handleNodeCreated(newNode: ContentNode | EntityNode): void {
+  emit("submit", { node: newNode, isNew: true });
 
-  isDrafting.value = false;
+  finishProcess();
+  closeModal();
 }
 
 function handleGoBack(): void {
@@ -102,28 +93,31 @@ function closeModal(): void {
           <span class="text-sm">or create a new one</span>
         </Divider>
 
-        <TextDraftContainer
-          v-if="isDrafting && baseNodeLabel === 'Content'"
-          :node-type="nodeType"
-          @text-added="handleDraftConfirmed"
-          @text-discarded="handleDiscardDraft"
-        />
-        <EntityDraftContainer
-          v-else-if="isDrafting && baseNodeLabel === 'Entity'"
-          :node-type="nodeType"
-          @entity-added="handleDraftConfirmed"
-          @entity-discarded="handleDiscardDraft"
-        />
         <Button
-          v-else
           :label="`Create new ${nodeType.name}`"
           icon="icon-plus"
           severity="secondary"
           class="w-full"
           :title="`Create a new ${nodeType.name} node`"
-          @click="handleStartDraft"
+          @click="setPipelineStep('creating')"
         />
       </template>
+    </template>
+    <template v-if="currentStep === 'creating'">
+      <ContentCreateForm
+        v-if="baseNodeLabel === 'Content'"
+        :node-type="nodeType"
+        submit-label="Add"
+        cancelable
+        @submit="handleNodeCreated"
+        @cancel="setPipelineStep('choosing')"
+      />
+      <EntityCreateForm
+        v-else-if="baseNodeLabel === 'Entity'"
+        :node-type="nodeType"
+        @submit="handleNodeCreated"
+        @cancel="setPipelineStep('choosing')"
+      />
     </template>
     <template v-if="currentStep === 'finishing'">
       <CollectionCard
@@ -143,8 +137,9 @@ function closeModal(): void {
 </template>
 
 <style scoped>
-/* The dialog has a fixed height, so the searchbar plus the draft area need to stay scrollable */
 .modal-container {
+  display: flex;
+  flex-direction: column;
   height: 100%;
   overflow-y: auto;
 }

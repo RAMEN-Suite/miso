@@ -1,0 +1,264 @@
+import { ref, Ref } from "vue";
+import { CollectionNode, ContentNode, ModelAttribute } from "../models/types";
+import NetworkError from "../errors/network.error";
+import { useAppStore } from "../store/app";
+import { useConfigStore } from "../store/config";
+import { useHierarchyStore } from "../store/hierarchy";
+import { getErrorMessage } from "../utils/helper/error";
+import { cloneDeep } from "../utils/helper/helper";
+import {
+  getDefaultValue,
+  getOptions,
+  getValueType,
+  isEditable,
+  isEmptyValue,
+  isList,
+  isRequired,
+  validateValue,
+} from "../utils/helper/modelHelper";
+
+/** Save state of a single property, shown as an indicator at its field. */
+export interface FieldSaveState {
+  state: "saving" | "error";
+  /** Why the field could not be saved (validation or request error). */
+  message?: string;
+}
+
+/** A node whose properties are saved one by one */
+type PatchableNode = CollectionNode | ContentNode;
+
+/** A save that takes longer than this is aborted. */
+export const SAVE_TIMEOUT_MS: number = 15_000;
+
+/**
+ * Returns a readable message for a failed save, with the timeout it waited for.
+ *
+ * @param {unknown} error - The caught error.
+ * @returns {string} The message.
+ */
+export function describeSaveError(error: unknown): string {
+  if (error instanceof NetworkError && error.code === "timeout") {
+    return `No response after ${SAVE_TIMEOUT_MS / 1000} seconds.`;
+  }
+
+  return getErrorMessage(error, "Unknown error");
+}
+
+/**
+ * Fills in the missing properties of a node with their default value if required, otherwise `null`, so every field has
+ * an input value.
+ *
+ * @param {PatchableNode} node - The node to fill in.
+ * @param {ModelAttribute[]} fields - The attributes of the node.
+ * @returns {void} This function does not return any value.
+ */
+export function fillMissingProperties(node: PatchableNode, fields: ModelAttribute[]): void {
+  const { getModelContext } = useConfigStore();
+
+  fields.forEach((field) => {
+    const name: string = field.attribute.name;
+
+    if (!(name in node.properties)) {
+      node.properties[name] = isRequired(field) ? getDefaultValue(getModelContext(), field) : null;
+    }
+  });
+}
+
+/**
+ * Returns the icon classes for a field's save state.
+ *
+ * @param {FieldSaveState | undefined} state - The save state.
+ * @returns {string} The icon classes, empty if there is no state.
+ */
+export function getFieldStatusIcon(state: FieldSaveState | undefined): string {
+  if (state?.state === "saving") {
+    return "icon-loader-circle animate-spin";
+  } else if (state?.state === "error") {
+    return "icon-alert-circle";
+  }
+
+  return "";
+}
+
+/**
+ * Compares two property values. `undefined` equals `null`, array order matters.
+ *
+ * @param {unknown} a - The first value.
+ * @param {unknown} b - The second value.
+ * @returns {boolean} Whether both values are the same.
+ */
+function isSameValue(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+}
+
+/**
+ * Saves the properties of a node one by one, as they are edited inline (focus panes). Each save counts as a pending
+ * hierarchy update, is shown at its field and rolled back if the request fails.
+ *
+ * @param {() => T} draft - The node the inputs show and edit.
+ * @param {() => T} saved - The saved state of the node. A new object means another node, whose saves no longer touch
+ *   the field states.
+ * @param {(updated: T) => void} [onSaved] - Called with the updated node after each successful save.
+ * @returns The field save states and the handlers for the inputs.
+ */
+export function useInlinePropertySave<T extends PatchableNode>(draft: () => T, saved: () => T, onSaved?: (updated: T) => void) {
+  const { api, addToastMessage } = useAppStore();
+  const { getModelContext } = useConfigStore();
+  const { pendingUpdates } = useHierarchyStore();
+
+  /** Save state per property name of the shown node. Properties without a state are idle. */
+  const fieldStates: Ref<Record<string, FieldSaveState>> = ref({});
+
+  /**
+   * Saves an editable property, validated against the model and the inputs in its row.
+   *
+   * @param {ModelAttribute} field - The attribute.
+   * @param {HTMLElement | null} row - The table row of the property, for the native input constraints.
+   * @returns {void} This function does not return any value.
+   */
+  function commitField(field: ModelAttribute, row: HTMLElement | null): void {
+    if (!isEditable(getModelContext(), field)) {
+      return;
+    }
+
+    void commitProperty(field.attribute.name, (value) => validateField(field, value, row));
+  }
+
+  /**
+   * Saves a single property if it changed and is valid. Invalid values are marked at the field instead.
+   * The value counts as saved right away and is rolled back if the request fails.
+   *
+   * @param {string} name - The property name.
+   * @param {(value: unknown) => string | null} validate - Returns a message if the value is invalid.
+   * @returns {Promise<void>} Resolves when the save is done.
+   */
+  async function commitProperty(name: string, validate: (value: unknown) => string | null): Promise<void> {
+    const savedNode: T = saved();
+    const value: unknown = cloneDeep(draft().properties[name]);
+    const previous: unknown = savedNode.properties[name];
+
+    if (isSameValue(value, previous)) {
+      setFieldState(savedNode, name, null);
+
+      return;
+    }
+
+    const invalidMessage: string | null = validate(value);
+
+    if (invalidMessage) {
+      setFieldState(savedNode, name, { state: "error", message: invalidMessage });
+
+      return;
+    }
+
+    savedNode.properties[name] = value;
+    setFieldState(savedNode, name, { state: "saving" });
+    pendingUpdates.value++;
+
+    try {
+      const updated: T = await api.patchNode(savedNode, { [name]: value ?? null }, AbortSignal.timeout(SAVE_TIMEOUT_MS));
+
+      onSaved?.(updated);
+
+      // A newer value of the same property might be on its way already
+      if (savedNode.properties[name] === value) {
+        setFieldState(savedNode, name, null);
+      }
+    } catch (error: unknown) {
+      const message: string = describeSaveError(error);
+
+      if (savedNode.properties[name] === value) {
+        savedNode.properties[name] = previous;
+      }
+
+      setFieldState(savedNode, name, { state: "error", message });
+      addToastMessage({ severity: "error", summary: "Not saved", detail: message, life: 4000 });
+    } finally {
+      pendingUpdates.value--;
+    }
+  }
+
+  /**
+   * Writes an input value to the draft and saves it right away if the property saves on change.
+   *
+   * @param {ModelAttribute} field - The attribute.
+   * @param {unknown} value - The new value.
+   * @returns {void} This function does not return any value.
+   */
+  function handleFieldInput(field: ModelAttribute, value: unknown): void {
+    draft().properties[field.attribute.name] = value;
+
+    // Picked values have no native constraints to check, so no row is needed for validation
+    if (savesOnChange(field)) {
+      commitField(field, null);
+    }
+  }
+
+  /**
+   * Restores the saved value of a property and clears its error.
+   *
+   * @param {string} name - The property name.
+   * @returns {void} This function does not return any value.
+   */
+  function revertProperty(name: string): void {
+    const savedNode: T = saved();
+
+    draft().properties[name] = cloneDeep(savedNode.properties[name] ?? null);
+    setFieldState(savedNode, name, null);
+  }
+
+  /**
+   * Whether a property saves on change instead of on leaving the field, since its value is picked, not typed.
+   *
+   * @param {ModelAttribute} field - The attribute.
+   * @returns {boolean} Whether the property saves on change.
+   */
+  function savesOnChange(field: ModelAttribute): boolean {
+    return (
+      getValueType(getModelContext(), field) === "Boolean" || (getOptions(getModelContext(), field) !== undefined && !isList(field))
+    );
+  }
+
+  /**
+   * Sets or clears the save state of a property, unless another node is shown by now.
+   *
+   * @param {T} savedNode - The saved state of the node the property belongs to.
+   * @param {string} name - The property name.
+   * @param {FieldSaveState | null} state - The new state, `null` to clear it.
+   * @returns {void} This function does not return any value.
+   */
+  function setFieldState(savedNode: T, name: string, state: FieldSaveState | null): void {
+    if (saved() !== savedNode) {
+      return;
+    }
+
+    if (state) {
+      fieldStates.value[name] = state;
+    } else {
+      // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- Safe to delete
+      delete fieldStates.value[name];
+    }
+  }
+
+  /**
+   * Validates a value against the model (with RAMEN core) and the native constraints of its inputs.
+   *
+   * @param {ModelAttribute} field - The attribute.
+   * @param {unknown} value - The value to check.
+   * @param {HTMLElement | null} row - The table row with the inputs of the property.
+   * @returns {string | null} The validation message, or `null` if the value is valid.
+   */
+  function validateField(field: ModelAttribute, value: unknown, row: HTMLElement | null): string | null {
+    const [modelError] = validateValue(getModelContext(), field, value);
+
+    if (modelError) {
+      return isRequired(field) && isEmptyValue(value) ? "A value is required." : modelError;
+    }
+
+    const invalidInput: HTMLInputElement | null | undefined = row?.querySelector<HTMLInputElement>("input:invalid");
+
+    return invalidInput ? invalidInput.validationMessage : null;
+  }
+
+  return { fieldStates, commitField, commitProperty, handleFieldInput, revertProperty };
+}

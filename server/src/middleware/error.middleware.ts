@@ -4,8 +4,8 @@ import type { ProblemDetails } from "../models/types.js";
 import { describeErrorChain, toProblem } from "../utils/error.js";
 
 /**
- * Generic error handler. Logs the error with its causes and stacks, and answers with Problem Details (RFC 9457) that
- * carry the causes without stacks.
+ * Generic error handler. Logs the error with its causes and stacks (and its `issues`, if it has any), and answers with
+ * Problem Details (RFC 9457) that carry the causes without stacks.
  *
  * @param {unknown} error - The error object that was thrown or passed to the next function.
  * @param {Request} req - The Express request object.
@@ -21,6 +21,7 @@ export default function errorMiddleware(error: unknown, req: Request, res: Respo
 
   logger.log(level, `${req.method} ${req.originalUrl} -> ${problem.status} ${problem.code}\n${describeErrorChain(error)}`, {
     requestId,
+    ...("issues" in problem && problem.issues ? { issues: problem.issues } : {}),
   });
 
   res.status(problem.status).type("application/problem+json").json(problem);

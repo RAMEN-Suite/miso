@@ -238,16 +238,7 @@ async function handleSaveChanges(): Promise<void> {
     return;
   }
 
-  const invalidFields: ModelAttribute[] = getInvalidPropertyFields(text.value);
-
-  if (invalidFields.length > 0) {
-    addToastMessage({
-      severity: "warn",
-      summary: "Invalid metadata",
-      detail: "Please correct these values first: " + invalidFields.map((field) => field.attribute.name).join(", "),
-      life: 3000,
-    });
-
+  if (!checkProperties(text.value)) {
     return;
   }
 
@@ -382,15 +373,26 @@ function showMessage(result: "success" | "error", detail: string = "") {
 }
 
 /**
- * The visible properties of the Content whose values don't match the model.
+ * Checks the Content's visible properties against the model and warns about the invalid ones.
  *
  * @param {ContentNode} content - The Content with its current properties.
- * @returns {ModelAttribute[]} The invalid attributes.
+ * @returns {boolean} Whether all properties are valid.
  */
-function getInvalidPropertyFields(content: ContentNode): ModelAttribute[] {
-  return propertyFields.value.filter(
+function checkProperties(content: ContentNode): boolean {
+  const invalidFields: ModelAttribute[] = propertyFields.value.filter(
     (field) => validateValue(getModelContext(), field, content.properties[field.attribute.name]).length > 0,
   );
+
+  if (invalidFields.length > 0) {
+    addToastMessage({
+      severity: "warn",
+      summary: "Invalid metadata",
+      detail: "Please correct these values first: " + invalidFields.map((field) => field.attribute.name).join(", "),
+      life: 3000,
+    });
+  }
+
+  return invalidFields.length === 0;
 }
 
 /**

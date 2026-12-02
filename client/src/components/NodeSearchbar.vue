@@ -7,8 +7,8 @@ import Button from "primevue/button";
 import { MenuItem } from "primevue/menuitem";
 import FilterableMenu from "./FilterableMenu.vue";
 
-import { useSearchParams } from "../composables/useSearchParams";
-import { CollectionNode, ContentNode, NodeSearchParams, EntityNode, PaginationData, PaginationResult } from "../models/types";
+import { useNodeSearchState } from "../composables/useNodeSearchState";
+import { CollectionNode, ContentNode, EntityNode, PaginationData, PaginationResult } from "../models/types";
 import { useAppStore } from "../store/app";
 import { getErrorMessage } from "../utils/helper/error";
 import { useConfigStore } from "../store/config";
@@ -52,7 +52,7 @@ const labelMenuItems = computed<MenuItem[]>(() => [
 ]);
 
 const { api, addToastMessage } = useAppStore();
-const { searchParams, updateSearchParams, resetSearchParams } = useSearchParams({ rowCount: 50 });
+const { searchState, updateSearchState, resetSearchState } = useNodeSearchState({ limit: 50 });
 
 const emit = defineEmits<{
   itemSelected: [item: CollectionNode | ContentNode | EntityNode];
@@ -71,7 +71,7 @@ const placeHolder = computed<string>(() => {
 
 /**
  * The text currently shown in the input field. Must be kept separate since the
- * searchParams.searchInput value is updated asynchronously via debounce which
+ * searchState.search value is updated asynchronously via debounce which
  * would lead to a laggy input on typing.
  */
 const visibleSearchInput = ref<string>("");
@@ -92,7 +92,7 @@ const searchbar = useTemplateRef<InstanceType<typeof AutoComplete> & ComponentPu
 
 const { width: searchbarWidth } = useElementSize(searchbar, undefined, { box: "border-box" });
 
-watch(searchParams, handleSearchParamsChange, {
+watch(searchState, handleSearchStateChange, {
   deep: true,
 });
 
@@ -173,9 +173,7 @@ function applyPagination(pagination: PaginationData, pageSize: number): void {
  * @returns {Promise<PaginationResult<(CollectionNode | EntityNode | ContentNode)[]>>} The fetched page plus pagination.
  */
 async function fetchData(offset: number = 0): Promise<PaginationResult<(CollectionNode | EntityNode | ContentNode)[]>> {
-  const { data, pagination } = await api.searchNodes(props.classifierRef, {
-    filters: { ...searchParams.value, offset },
-  });
+  const { data, pagination } = await api.searchNodes({ classifierRef: props.classifierRef, ...searchState.value, offset });
 
   return { data, pagination };
 }
@@ -254,14 +252,10 @@ function handleResultItemSelect(item: CollectionNode | ContentNode | EntityNode)
 }
 
 function handleSearchInputChange(newInput: string) {
-  const data: NodeSearchParams = {
-    searchInput: newInput,
-  };
-
-  updateSearchParams(data, { immediate: false });
+  updateSearchState({ search: newInput }, { immediate: false });
 }
 
-async function handleSearchParamsChange() {
+async function handleSearchStateChange() {
   const requestId: number = ++latestRequestId;
   isLoading.value = true;
 
@@ -296,7 +290,7 @@ function resetPagination(): void {
 function resetSearch(): void {
   visibleSearchInput.value = "";
   fetchedItems.value = [];
-  resetSearchParams();
+  resetSearchState();
   resetPagination();
   setIsSearchActive(false);
 }

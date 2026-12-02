@@ -1,21 +1,21 @@
 import { z } from "zod";
 import ValidationError from "../errors/validation.error.js";
 import logger from "../logger.js";
-import { filterRuleSchema, hierarchyScopeSchema, sortTargetSchema, uuidSchema } from "./requestFormats.schema.js";
+import {
+  filterRuleSchema,
+  hierarchyScopeSchema,
+  paginationLimitSchema,
+  sortTargetSchema,
+  uuidSchema,
+} from "./requestFormats.schema.js";
 
 /**
- * Server-side parsing of requests. The formats shared with the client (scope, filters, sort, write payload) are in
- * `requestFormats.schema.ts`; this file adds the lenient handling of the listing parameters and the request parts that
- * only the server reads.
+ * Server-side parsing of requests. The formats shared with the client (scope, filters, sort, search, write payload) are
+ * in `requestFormats.schema.ts`; this file adds the hierarchy query body and the request parts that only the server
+ * reads.
  *
  * @packageDocumentation
  */
-
-/** Page size of a listing without a valid `limit` */
-const DEFAULT_PAGINATION_LIMIT = 50 as const;
-
-/** Largest page size, a larger `limit` is capped */
-const MAX_PAGINATION_LIMIT = 1000 as const;
 
 /** Most uuids of a batch operation, e.g. a delete */
 const MAX_BATCH_UUIDS = 1000 as const;
@@ -32,14 +32,6 @@ export const uuidListSchema = z
 
 /** Request params of the routes for a single node */
 export const uuidParamsSchema = z.object({ uuid: uuidSchema });
-
-/** The page size of a listing: forgiving, a missing or invalid value gets the default and a too large one is capped */
-export const paginationLimitSchema = z.coerce
-  .number()
-  .int()
-  .positive()
-  .transform((limit: number) => Math.min(limit, MAX_PAGINATION_LIMIT))
-  .catch(DEFAULT_PAGINATION_LIMIT);
 
 /**
  * The sort direction of a listing. Deliberately forgiving: anything that is not `asc` or `desc` falls back to `asc`

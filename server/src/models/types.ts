@@ -217,17 +217,6 @@ export interface Node<T = AnnotationNode | CollectionNode | EntityNode | Content
   shapeRef?: string | null;
 }
 
-/** A node search, see `SearchService` */
-export interface NodeSearchParams {
-  /** Qualified ref of the node type to search, refinements included */
-  classifierRef: string;
-  order: string;
-  offset: number;
-  limit: number;
-  /** The text the node's label (Contents: text) must contain, case-insensitive */
-  search: string;
-}
-
 export interface PaginationData {
   limit: number;
   offset?: number | null;

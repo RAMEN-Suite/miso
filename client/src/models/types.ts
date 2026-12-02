@@ -2,7 +2,14 @@ import type { AnnotationShape, Attribute, Diagnostic, Node as RamenNode, Owned, 
 import type { ConfigFinding, MisoConfig } from "../schemas/misoConfig.schema";
 import type { RelationType } from "../config/ramen";
 import type { ProblemCode } from "../config/errors";
-import type { FilterComparator, FilterSpec, FilterTarget, HierarchyScope, SortTarget } from "../schemas/requestFormats.schema";
+import type {
+  FilterComparator,
+  FilterSpec,
+  FilterTarget,
+  HierarchyScope,
+  SearchQuery,
+  SortTarget,
+} from "../schemas/requestFormats.schema";
 import { IAnnotation } from "./IAnnotation";
 import { ICollection } from "./ICollection";
 import { IEntity } from "./IEntity";
@@ -234,12 +241,11 @@ export type LayoutName = "default" | "blank";
 
 export type CollectionNode = Node<ICollection>;
 
-export interface NodeSearchParams {
-  searchInput?: string;
-  offset?: number;
-  rowCount?: number;
-  sortDirection?: "asc" | "desc";
-}
+/**
+ * The state of a node search in the UI: the request fields of a {@linkcode SearchQuery} without the node type, which
+ * comes from the component.
+ */
+export type NodeSearchState = Omit<SearchQuery, "classifierRef">;
 
 export type EntityNode = Node<IEntity>;
 

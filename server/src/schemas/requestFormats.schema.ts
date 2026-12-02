@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 /**
- * Formats of the requests the client sends: hierarchy listings (scope, filters, sort) and writes. The types are
- * inferred from the schemas.
+ * Formats of the requests the client sends: hierarchy listings (scope, filters, sort), the node search and writes. The
+ * types are inferred from the schemas.
  *
  * Mirrored byte for byte in `client/src/schemas/requestFormats.schema.ts` and
  * `server/src/schemas/requestFormats.schema.ts`. Keep them identical, the pre-commit hook compares them.
@@ -50,20 +50,43 @@ export type FilterTarget = z.infer<typeof filterTargetSchema>;
  */
 export type HierarchyScope = z.infer<typeof hierarchyScopeSchema>;
 
+/** The query of `GET /search`, see {@linkcode searchQuerySchema} */
+export type SearchQuery = z.infer<typeof searchQuerySchema>;
+
 /** What a listing is sorted by: any filter target but the node type, which has no ordering */
 export type SortTarget = z.infer<typeof sortTargetSchema>;
 
 /** A write payload: only the nodes and relations that change */
 export type WritePayload = z.infer<typeof writePayloadSchema>;
 
+/** Page size of a listing without a valid `limit` */
+const DEFAULT_PAGINATION_LIMIT = 50 as const;
+
+/** Largest page size, a larger `limit` is capped */
+const MAX_PAGINATION_LIMIT = 1000 as const;
+
 /** Most uuids of a `uuids` scope */
 const MAX_SCOPE_UUIDS = 10000 as const;
+
+/** Message of a search without node type */
+const MISSING_CLASSIFIER_REF_MESSAGE = "`classifierRef` (the qualified ref of a node type) is required.";
 
 /** Comparators whose value is a list rather than a raw value. */
 export const LIST_COMPARATORS: readonly FilterComparator[] = ["in", "between"];
 
 /** A uuid: any non-empty string, the stored uuids aren't guaranteed to be RFC 9562 conform */
 export const uuidSchema = z.string().min(1);
+
+/**
+ * The page size of a listing, also from a query string: forgiving, a missing or invalid value gets the default and a
+ * too large one is capped
+ */
+export const paginationLimitSchema = z.coerce
+  .number()
+  .int()
+  .positive()
+  .transform((limit: number) => Math.min(limit, MAX_PAGINATION_LIMIT))
+  .catch(DEFAULT_PAGINATION_LIMIT);
 
 /** Which set of nodes a hierarchy listing is drawn from, see {@linkcode HierarchyScope} */
 export const hierarchyScopeSchema = z.discriminatedUnion("kind", [
@@ -158,6 +181,24 @@ export const filterRuleSchema = z
       }
     });
   });
+
+/**
+ * The query of `GET /search`: the nodes of a type (refinements included) whose label (Contents: text) contains the
+ * search string, sorted by it, with offset pagination. The values arrive as query strings: only `classifierRef` is
+ * required, the others get their defaults when missing or invalid.
+ */
+export const searchQuerySchema = z.object({
+  /** Qualified ref of the node type to search, refinements included */
+  classifierRef: z.string(MISSING_CLASSIFIER_REF_MESSAGE).min(1, MISSING_CLASSIFIER_REF_MESSAGE),
+  /** The text the node's label (Contents: text) must contain, case-insensitive */
+  search: z.string().catch(""),
+  /** Direction of the sort by the label (Contents: text) */
+  order: z.enum(["asc", "desc"]).catch("asc"),
+  /** Page size */
+  limit: paginationLimitSchema,
+  /** Number of results to skip */
+  offset: z.coerce.number().int().min(0).catch(0),
+});
 
 /** A node of a write payload. Its classifier, shape and property values are checked against the model on the server. */
 const writeNodeSchema = z.looseObject({

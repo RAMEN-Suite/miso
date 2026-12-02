@@ -1,7 +1,7 @@
 import { Request } from "express";
 import { isDuration, isInt, types } from "neo4j-driver";
 import { FilterSpec, HierarchyQuery, ModelAttribute, ModelContext } from "../models/types.js";
-import { hierarchyQueryBodySchema, paginationLimitSchema, parseRequest } from "../schemas/request.schema.js";
+import { hierarchyQueryBodySchema, parseRequest } from "../schemas/request.schema.js";
 import { checkTargetField, coerceFilterSpec } from "./filter.js";
 import { getValueType, isList, isRequired } from "./modelHelper.js";
 import { isInteger, isObject } from "./propertyType.js";
@@ -13,39 +13,10 @@ import { AttributeValueType } from "./ramen.js";
 import { isPlainObject } from "./selector.js";
 
 /**
- * Parses the offset pagination of the node search from the request query. Missing or invalid values get their
- * defaults, see {@linkcode paginationLimitSchema} for the limit.
- *
- * @param {Request} req - The express request object.
- * @returns {{ limit: number; offset: number; order: string; search: string }} The search string, sort direction
- *   (`ASC`/`DESC`), page size and number of results to skip.
- */
-export function getPagination(req: Request): {
-  limit: number;
-  offset: number;
-  order: string;
-  search: string;
-} {
-  const ORDERS: string[] = ["ASC", "DESC"];
-
-  const search: string = typeof req.query.search === "string" ? req.query.search : "";
-  const rawOrder: unknown = req.query.order;
-  const order: string = typeof rawOrder === "string" && ORDERS.includes(rawOrder.toUpperCase()) ? rawOrder : "ASC";
-  const offset: number = parseInt(req.query.offset as string);
-
-  return {
-    limit: paginationLimitSchema.parse(req.query.limit),
-    offset: offset > 0 ? offset : 0,
-    order,
-    search,
-  };
-}
-
-/**
  * Parses a `POST /hierarchy/query` request into a normalized listing spec.
  *
  * Every hierarchy listing goes through this one endpoint, whatever its scope — see the route for
- * why a read is a POST. Distinct from {@link getPagination}: this uses opaque cursor pagination
+ * why a read is a POST. Distinct from the node search (`searchQuerySchema`): this uses opaque cursor pagination
  * (not offset/structured cursor) and carries the filter rules the hierarchy view needs.
  *
  * The model context and the property allowlist are passed in rather than read here: they come from the config

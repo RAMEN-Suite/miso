@@ -10,6 +10,7 @@ import FilterableMenu from "./FilterableMenu.vue";
 import { useSearchParams } from "../composables/useSearchParams";
 import { CollectionNode, ContentNode, NodeSearchParams, EntityNode, PaginationData, PaginationResult } from "../models/types";
 import { useAppStore } from "../store/app";
+import { getErrorMessage } from "../utils/helper/error";
 import { useConfigStore } from "../store/config";
 import { onStartTyping, useElementSize, useInfiniteScroll } from "@vueuse/core";
 import { resolveNodeIcon } from "../config/icons";
@@ -50,7 +51,7 @@ const labelMenuItems = computed<MenuItem[]>(() => [
   },
 ]);
 
-const { api } = useAppStore();
+const { api, addToastMessage } = useAppStore();
 const { searchParams, updateSearchParams, resetSearchParams } = useSearchParams({ rowCount: 50 });
 
 const emit = defineEmits<{
@@ -204,6 +205,8 @@ async function fetchNextPage(): Promise<void> {
 
     appendData(data);
     applyPagination(pagination, data.length);
+  } catch (error: unknown) {
+    showSearchError(error);
   } finally {
     // A search that started in the meantime is a reload, whatever happened to this page
     isLoadingMore.value = false;
@@ -226,6 +229,22 @@ async function fetchNextPage(): Promise<void> {
  */
 function getPreviewText(text: string | undefined): string {
   return text?.slice(0, PREVIEW_CHARACTER_SIZE) ?? "";
+}
+
+/**
+ * Shows a failed search request in a toast.
+ *
+ * @param {unknown} error - The caught error.
+ * @returns {void} This function does not return any value.
+ */
+function showSearchError(error: unknown): void {
+  console.error("Error searching:", error);
+  addToastMessage({
+    severity: "error",
+    summary: "Search failed",
+    detail: getErrorMessage(error, "The search could not be run."),
+    life: 8000,
+  });
 }
 
 function handleResultItemSelect(item: CollectionNode | ContentNode | EntityNode): void {
@@ -255,6 +274,8 @@ async function handleSearchParamsChange() {
 
     replaceData(data);
     applyPagination(pagination, data.length);
+  } catch (error: unknown) {
+    showSearchError(error);
   } finally {
     // Only the newest request can end the loading state
     if (requestId === latestRequestId) {

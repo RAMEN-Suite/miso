@@ -1,4 +1,5 @@
 import { Attribute, BuiltinType, Constraint, DataType, ModelRef, Node, RamenModel, Relation } from "@ramen-suite/core";
+import ConfigInvalidError from "../errors/configInvalid.error.js";
 import {
   BASE_NODE_REF,
   BASE_NODE_REFS,
@@ -410,6 +411,7 @@ export function isEmptyValue(value: unknown): boolean {
  * @param {ModelAttribute} entry - The attribute (of a node, or of an annotation shape).
  * @param {unknown} value - The value to check.
  * @returns {string[]} The error messages, empty if the value is valid.
+ * @throws {ConfigInvalidError} If RAMEN core doesn't know the attribute on the node or shape (a broken config).
  */
 export function validateValue(context: ModelContext, entry: ModelAttribute, value: unknown): string[] {
   const normalized: unknown = isEmptyValue(value) ? undefined : value;
@@ -422,8 +424,13 @@ export function validateValue(context: ModelContext, entry: ModelAttribute, valu
 
     return result.diagnostics.filter((diagnostic) => diagnostic.severity === "error").map((diagnostic) => diagnostic.message);
   } catch (error: unknown) {
-    // RAMEN core throws if the attribute is not on the node or shape, which would be a broken config
-    return [(error as Error).message];
+    const message: string = error instanceof Error ? error.message : String(error);
+
+    throw new ConfigInvalidError(
+      `The attribute "${entry.attribute.name}" can not be validated.`,
+      [{ severity: "problem", path: "", message, ref: entry.ownerRef }],
+      { cause: error },
+    );
   }
 }
 

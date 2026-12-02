@@ -5,7 +5,7 @@ import { NativeTypeConfig, SpecialCharacterGroupConfig } from "../editors/text/s
 import { annotationEntrySchema, checkNativeAttributes, classifierEntrySchema, nativeTypeSchema } from "./configBlocks.schema";
 import type { AttributeOwner, ContentMedium, ContentTypeConfig, ModelAnnotationShape, ModelContext } from "../models/types";
 import { BASE_NODE_REF } from "../config/ramen";
-import ConfigValidationError from "../utils/errors/configValidation.error";
+import ConfigValidationError from "../errors/configValidation.error";
 import {
   createModelContext,
   findAttribute,
@@ -116,7 +116,10 @@ export interface ParsedMisoConfig {
   warnings: string[];
 }
 
-/** Something a config check found: a `problem` makes the config unusable, a `warning` doesn't */
+/**
+ * Something a config check found: a `problem` makes the config unusable, a `warning` doesn't.
+ * Mirrored in `server/src/models/types.ts`; keep them in sync.
+ */
 export interface ConfigFinding {
   severity: "problem" | "warning";
   /** Where in the config, e.g. `elements.annotations["<ref>"] ("name")`; empty for the format and the model as a whole */
@@ -464,7 +467,13 @@ export function checkConfig(data: unknown): ConfigCheckResult {
     model = RamenModel.import(structuredClone(result.data.model));
   } catch (error: unknown) {
     return {
-      findings: [{ severity: "problem", path: "", message: `The model in the config is invalid: ${(error as Error).message}` }],
+      findings: [
+        {
+          severity: "problem",
+          path: "",
+          message: `The model in the config is invalid: ${error instanceof Error ? error.message : String(error)}`,
+        },
+      ],
     };
   }
 
@@ -486,14 +495,13 @@ export function checkConfig(data: unknown): ConfigCheckResult {
  * @param {unknown} data - The config as received, e.g. the parsed JSON response of the API.
  * @returns {ParsedMisoConfig} The validated config, its imported model and the warnings.
  * @throws {ConfigValidationError} If the data does not match the format, the model is invalid or a ref is broken
- * (see the checks). The message lists the problems with their paths.
+ * (see the checks). Carries all findings.
  */
 export function parseMisoConfig(data: unknown): ParsedMisoConfig {
   const { config, model, findings } = checkConfig(data);
-  const problems: ConfigFinding[] = findings.filter((finding) => finding.severity === "problem");
 
-  if (problems.length > 0 || !config || !model) {
-    throw new ConfigValidationError(problems.map(formatFinding).join("\n"));
+  if (findings.some((finding) => finding.severity === "problem") || !config || !model) {
+    throw new ConfigValidationError(findings);
   }
 
   return {

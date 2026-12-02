@@ -11,7 +11,7 @@ import {
 } from "../models/types";
 import { useConfigStore } from "../store/config";
 import { getBaseNodeLabel } from "../utils/helper/modelHelper";
-import ApiError from "../utils/errors/api.error";
+import ApiError from "../errors/api.error";
 
 export interface UseHierarchyChildrenOptions {
   filters: MaybeRefOrGetter<HierarchyFilters>;
@@ -124,7 +124,7 @@ export function useHierarchyChildren(
     try {
       await fetchPage({ replace: false });
     } catch (error: unknown) {
-      if (error instanceof ApiError && error.statusCode === 400) {
+      if (error instanceof ApiError && error.status === 400) {
         await fetchFirstPage();
 
         return;

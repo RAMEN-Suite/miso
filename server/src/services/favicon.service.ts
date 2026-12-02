@@ -1,4 +1,5 @@
 import NotFoundError from "../errors/notFound.error.js";
+import UpstreamError from "../errors/upstream.error.js";
 import { FaviconResponse } from "../models/types.js";
 import { env } from "../env.js";
 
@@ -6,7 +7,8 @@ export default class FaviconService {
   /**
    * Retrieves the favicon from the URL defined in the FAVICON_URL environment variable.
    *
-   * @throws {NotFoundError} If the URL is not provided or if the favicon could not be loaded.
+   * @throws {NotFoundError} If the URL is not provided.
+   * @throws {UpstreamError} If the favicon could not be loaded from the URL.
    * @return {Promise<FaviconResponse>} The retrieved favicon as a raw buffer with its content type.
    */
   public async getFavicon(): Promise<FaviconResponse> {
@@ -16,11 +18,16 @@ export default class FaviconService {
       throw new NotFoundError("URL to favicon is not provided");
     }
 
-    const response: Response = await fetch(url);
+    let response: Response;
 
-    // Same here, not really a problem if icon is not found
+    try {
+      response = await fetch(url);
+    } catch (error: unknown) {
+      throw new UpstreamError(`The favicon could not be fetched from ${url}.`, { cause: error });
+    }
+
     if (!response.ok) {
-      throw new NotFoundError("Favicon not found under url: ");
+      throw new UpstreamError(`The favicon could not be fetched from ${url} (HTTP ${response.status}).`);
     }
 
     const contentType: string = response.headers.get("Content-Type") ?? this.inferContentType(url);

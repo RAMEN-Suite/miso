@@ -37,6 +37,8 @@ import { useDialog } from "primevue";
 import { ANNOTATION_MODAL_PROPS } from "../config/modals";
 import AnnotationTypeIcon from "./AnnotationTypeIcon.vue";
 import { useAppStore } from "../store/app";
+import { getErrorMessage } from "../utils/helper/error";
+import NetworkError from "../errors/network.error";
 import TieredMenu from "primevue/tieredmenu";
 import ConfirmPopup from "primevue/confirmpopup";
 import { useConfirm } from "primevue/useconfirm";
@@ -210,19 +212,17 @@ function setFieldState(saved: CollectionFocus, name: string, state: FieldSaveSta
 }
 
 /**
- * Returns a readable message for a failed request.
+ * Returns a readable message for a failed save, with the timeout it waited for.
  *
  * @param {unknown} error - The caught error.
  * @returns {string} The message.
  */
-function getErrorMessage(error: unknown): string {
-  const err: Error = error as Error;
-
-  if (err?.name === "TimeoutError") {
+function describeSaveError(error: unknown): string {
+  if (error instanceof NetworkError && error.code === "timeout") {
     return `No response after ${SAVE_TIMEOUT_MS / 1000} seconds.`;
   }
 
-  return err?.message || "Unknown error";
+  return getErrorMessage(error, "Unknown error");
 }
 
 /**
@@ -272,7 +272,7 @@ async function commitProperty(name: string, validate: (value: unknown) => string
       setFieldState(saved, name, null);
     }
   } catch (error: unknown) {
-    const message: string = getErrorMessage(error);
+    const message: string = describeSaveError(error);
 
     if (saved.collection.properties[name] === value) {
       saved.collection.properties[name] = previous;
@@ -460,7 +460,7 @@ async function saveGraph(changed: EditGraph): Promise<boolean> {
 
     return true;
   } catch (error: unknown) {
-    addToastMessage({ severity: "error", summary: "Not saved", detail: (error as Error).message, life: 4000 });
+    addToastMessage({ severity: "error", summary: "Not saved", detail: describeSaveError(error), life: 8000 });
 
     return false;
   } finally {

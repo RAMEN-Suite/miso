@@ -10,6 +10,7 @@ import FindingsPanel from "../components/FindingsPanel.vue";
 import GeneralForm from "../components/GeneralForm.vue";
 import ModelUpdateDialog from "../components/ModelUpdateDialog.vue";
 import TextEditorForm from "../components/TextEditorForm.vue";
+import { getErrorMessage } from "../external";
 
 const { draft, context, fileName, findings, isDirty, selection, openConfig, newConfig, readModel, applyModel, exportConfig } =
   useConfigDraft();
@@ -42,7 +43,7 @@ async function run(action: () => Promise<void> | void): Promise<void> {
   try {
     await action();
   } catch (caught: unknown) {
-    error.value = caught instanceof Error ? caught.message : String(caught);
+    error.value = getErrorMessage(caught, "The action failed.");
   } finally {
     isBusy.value = false;
   }

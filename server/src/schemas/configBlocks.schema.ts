@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Attribute, Constraint, RamenFile } from "@ramen-suite/core";
 import type { ConfigMapping } from "../models/IMisoConfig.js";
-import type { AttributeOwner, ContentMedium, ModelAnnotationShape, ModelContext } from "../models/types.js";
+import type { AttributeOwner, ConfigFinding, ContentMedium, ModelAnnotationShape, ModelContext } from "../models/types.js";
 import { BASE_NODE_REF } from "../utils/ramen.js";
 import { findAttribute, findShape, getNodeConfig, getRefinements, getShapesForNode, shapeRefOf } from "../utils/modelHelper.js";
 
@@ -10,12 +10,6 @@ import { findAttribute, findShape, getNodeConfig, getRefinements, getShapesForNo
 // `client/src/schemas/misoConfig.schema.ts` and the native attributes in `NATIVE_TYPE_CONFIGS`
 // (`client/src/editors/text/src/config/constants.ts`); keep them in sync. Not mirrored: the types, since the server only
 // reads a few keys.
-
-/** What the checks against the model found: `problems` make the config unusable, `warnings` don't */
-export interface ConfigFindings {
-  problems: string[];
-  warnings: string[];
-}
 
 // ----- Native types of the text editor -----
 
@@ -183,14 +177,14 @@ const elementsSchema = z.strictObject({
  *
  * @param {RamenFile} model - The raw model.
  * @param {unknown} elements - The `elements` of the config.
- * @returns {ConfigFindings} The problems and warnings, each with the entry it belongs to.
+ * @returns {ConfigFinding[]} The problems and warnings, each with the entry it belongs to.
  */
-export function checkElements(model: RamenFile, elements: unknown): ConfigFindings {
-  const findings: ConfigFindings = { problems: [], warnings: [] };
+export function checkElements(model: RamenFile, elements: unknown): ConfigFinding[] {
+  const findings: ConfigFinding[] = [];
   const result = elementsSchema.safeParse(elements);
 
   if (!result.success) {
-    findings.problems.push(`elements:\n${z.prettifyError(result.error)}`);
+    findings.push({ severity: "problem", path: "elements", message: z.prettifyError(result.error) });
     return findings;
   }
 
@@ -224,18 +218,21 @@ export function checkElements(model: RamenFile, elements: unknown): ConfigFindin
       const kind: string | undefined = kindByRef.get(ref);
 
       if (kind) {
-        findings.problems.push(`${path}: is a ${kind}, not a ${expectedKind}`);
+        findings.push({ severity: "problem", path, message: `is a ${kind}, not a ${expectedKind}`, ref });
       } else {
-        findings.warnings.push(`${path}: no such element in the model, the entry is ignored`);
+        findings.push({ severity: "warning", path, message: "no such element in the model, the entry is ignored", ref });
       }
 
       return;
     }
 
     if (entry.name !== modelElement.name) {
-      findings.warnings.push(
-        `${path}: name hint "${entry.name}" differs from the model's "${modelElement.name}", the model wins`,
-      );
+      findings.push({
+        severity: "warning",
+        path,
+        message: `name hint "${entry.name}" differs from the model's "${modelElement.name}", the model wins`,
+        ref,
+      });
     }
 
     for (const [attributeRef, attributeEntry] of Object.entries(entry.attributes ?? {})) {
@@ -243,11 +240,21 @@ export function checkElements(model: RamenFile, elements: unknown): ConfigFindin
       const attribute: Attribute | undefined = findAttribute(modelElement.owner, attributeRef);
 
       if (!attribute) {
-        findings.warnings.push(`${attributePath}: the element declares no such attribute, the entry is ignored`);
+        findings.push({
+          severity: "warning",
+          path: attributePath,
+          message: "the element declares no such attribute, the entry is ignored",
+          ref,
+          attributeRef,
+        });
       } else if (attributeEntry.name !== attribute.name) {
-        findings.warnings.push(
-          `${attributePath}: name hint "${attributeEntry.name}" differs from the model's "${attribute.name}", the model wins`,
-        );
+        findings.push({
+          severity: "warning",
+          path: attributePath,
+          message: `name hint "${attributeEntry.name}" differs from the model's "${attribute.name}", the model wins`,
+          ref,
+          attributeRef,
+        });
       }
     }
   }
@@ -272,10 +279,10 @@ export function checkElements(model: RamenFile, elements: unknown): ConfigFindin
  *
  * @param {RamenFile} model - The raw model.
  * @param {ConfigMapping[]} mappings - The native mappings.
- * @returns {ConfigFindings} The problems and warnings, each with the mapping, shape or attribute it belongs to.
+ * @returns {ConfigFinding[]} The problems and warnings, each with the mapping, shape or attribute it belongs to.
  */
-export function checkMappings(model: RamenFile, mappings: ConfigMapping[]): ConfigFindings {
-  const findings: ConfigFindings = { problems: [], warnings: [] };
+export function checkMappings(model: RamenFile, mappings: ConfigMapping[]): ConfigFinding[] {
+  const findings: ConfigFinding[] = [];
   const constraintsKey = (constraints: Pick<Constraint, "language" | "expression">[] | undefined): string =>
     (constraints ?? [])
       .map((constraint) => `${constraint.language}:${JSON.stringify(constraint.expression)}`)
@@ -287,19 +294,29 @@ export function checkMappings(model: RamenFile, mappings: ConfigMapping[]): Conf
     const result = mappingSchema.safeParse(mapping);
 
     if (!result.success) {
-      findings.problems.push(`${path}:\n${z.prettifyError(result.error)}`);
+      findings.push({ severity: "problem", path, message: z.prettifyError(result.error) });
       return;
     }
 
     const shape = model.annotations.find((candidate) => `${candidate.modelId}:${candidate.id}` === mapping.annotation);
 
     if (!shape) {
-      findings.problems.push(`${path}: the annotation shape "${mapping.annotation}" doesn't exist in the model`);
+      findings.push({
+        severity: "problem",
+        path,
+        message: `the annotation shape "${mapping.annotation}" doesn't exist in the model`,
+        ref: mapping.annotation,
+      });
       return;
     }
 
     if (mapping.type !== shape.type) {
-      findings.warnings.push(`${path}: type hint "${mapping.type}" differs from the model's "${shape.type}", the model wins`);
+      findings.push({
+        severity: "warning",
+        path,
+        message: `type hint "${mapping.type}" differs from the model's "${shape.type}", the model wins`,
+        ref: mapping.annotation,
+      });
     }
 
     const mappedNames: Record<string, string> = {};
@@ -310,9 +327,13 @@ export function checkMappings(model: RamenFile, mappings: ConfigMapping[]): Conf
       if (property) {
         mappedNames[nativeAttribute] = property.name;
       } else {
-        findings.problems.push(
-          `${path}.attributes.${nativeAttribute}: "${attributeRef}" is no property of the annotation shape "${shape.type}"`,
-        );
+        findings.push({
+          severity: "problem",
+          path: `${path}.attributes.${nativeAttribute}`,
+          message: `"${attributeRef}" is no property of the annotation shape "${shape.type}"`,
+          ref: mapping.annotation,
+          attributeRef,
+        });
       }
     }
 
@@ -320,25 +341,33 @@ export function checkMappings(model: RamenFile, mappings: ConfigMapping[]): Conf
       const name: string = mappedNames[builtinAttribute.name] ?? builtinAttribute.name;
       const property: Attribute | undefined = shape.properties.find((candidate) => candidate.name === name);
       const label: string = `Annotation shape "${shape.type}" (${mapping.annotation}).${name}, built-in attribute "${builtinAttribute.name}" of "${mapping.native}"`;
+      const problem = (message: string): ConfigFinding => ({
+        severity: "problem",
+        path: label,
+        message,
+        ref: mapping.annotation,
+      });
 
       if (!property) {
-        findings.problems.push(`${label}: missing, the editor sets it`);
+        findings.push(problem("missing, the editor sets it"));
       } else {
         if (property.typeId !== builtinAttribute.typeId) {
-          findings.problems.push(`${label}: type "${property.typeId}" overrides the built-in "${builtinAttribute.typeId}"`);
+          findings.push(problem(`type "${property.typeId}" overrides the built-in "${builtinAttribute.typeId}"`));
         }
 
         if (
           property.bounds.lowerBound !== builtinAttribute.bounds.lowerBound ||
           property.bounds.upperBound !== builtinAttribute.bounds.upperBound
         ) {
-          findings.problems.push(
-            `${label}: bounds ${property.bounds.lowerBound}..${property.bounds.upperBound} override the built-in ${builtinAttribute.bounds.lowerBound}..${builtinAttribute.bounds.upperBound}`,
+          findings.push(
+            problem(
+              `bounds ${property.bounds.lowerBound}..${property.bounds.upperBound} override the built-in ${builtinAttribute.bounds.lowerBound}..${builtinAttribute.bounds.upperBound}`,
+            ),
           );
         }
 
         if (constraintsKey(property.constraints) !== constraintsKey(builtinAttribute.constraints)) {
-          findings.problems.push(`${label}: constraints differ from the built-in ones`);
+          findings.push(problem("constraints differ from the built-in ones"));
         }
       }
     }
@@ -371,15 +400,18 @@ function ownMediumOf(context: ModelContext, nodeRef: string): ContentMedium | un
  *
  * @param {ModelContext} context - The model context.
  * @param {ConfigMapping[]} mappings - The native mappings.
- * @returns {ConfigFindings} The problems, each naming the Content type it belongs to.
+ * @returns {ConfigFinding[]} The problems, each naming the Content type it belongs to.
  */
-export function checkContentMedia(context: ModelContext, mappings: ConfigMapping[]): ConfigFindings {
-  const findings: ConfigFindings = { problems: [], warnings: [] };
+export function checkContentMedia(context: ModelContext, mappings: ConfigMapping[]): ConfigFinding[] {
+  const findings: ConfigFinding[] = [];
 
   if (ownMediumOf(context, BASE_NODE_REF.Content)) {
-    findings.problems.push(
-      `elements.classifiers["${BASE_NODE_REF.Content}"].medium: RAMEN's Content node has no medium, set it on its refinements`,
-    );
+    findings.push({
+      severity: "problem",
+      path: `elements.classifiers["${BASE_NODE_REF.Content}"].medium`,
+      message: "RAMEN's Content node has no medium, set it on its refinements",
+      ref: BASE_NODE_REF.Content,
+    });
   }
 
   for (const { ref, node } of getRefinements(context, BASE_NODE_REF.Content)) {
@@ -395,15 +427,18 @@ export function checkContentMedia(context: ModelContext, mappings: ConfigMapping
       .find((item) => item.medium !== undefined);
 
     if (ownMedium && ancestor?.medium && ownMedium !== ancestor.medium) {
-      findings.problems.push(
-        `${path}: medium "${ownMedium}" differs from "${ancestor.medium}" of "${ancestor.name}", a refinement keeps the medium of the type it refines`,
-      );
+      findings.push({
+        severity: "problem",
+        path,
+        message: `medium "${ownMedium}" differs from "${ancestor.medium}" of "${ancestor.name}", a refinement keeps the medium of the type it refines`,
+        ref,
+      });
     }
 
     const medium: ContentMedium | undefined = ancestor?.medium ?? ownMedium;
 
     if (!medium) {
-      findings.problems.push(`${path}: has no medium, declare one on it or on a type it refines`);
+      findings.push({ severity: "problem", path, message: "has no medium, declare one on it or on a type it refines", ref });
     } else if (medium === "text") {
       const carriedRefs = new Set<string>(getShapesForNode(context, ref).map(shapeRefOf));
 
@@ -412,9 +447,12 @@ export function checkContentMedia(context: ModelContext, mappings: ConfigMapping
 
         // A mapping to a shape the model doesn't have is reported by `checkMappings`
         if (shape && !carriedRefs.has(mapping.annotation)) {
-          findings.problems.push(
-            `${path}: doesn't carry the annotation shape "${shape.type}" (${mapping.annotation}) mapped to the native type "${mapping.native}", texts are built from it`,
-          );
+          findings.push({
+            severity: "problem",
+            path,
+            message: `doesn't carry the annotation shape "${shape.type}" (${mapping.annotation}) mapped to the native type "${mapping.native}", texts are built from it`,
+            ref,
+          });
         }
       }
     }
@@ -428,18 +466,14 @@ export function checkContentMedia(context: ModelContext, mappings: ConfigMapping
  * {@linkcode checkContentMedia}.
  *
  * @param {ModelContext} context - The config with a model RAMEN core accepted.
- * @returns {ConfigFindings} The problems and warnings of all checks.
+ * @returns {ConfigFinding[]} The problems and warnings of all checks.
  */
-export function checkConfigSettings(context: ModelContext): ConfigFindings {
+export function checkConfigSettings(context: ModelContext): ConfigFinding[] {
   const { config } = context;
-  const results: ConfigFindings[] = [
-    checkElements(config.model, config.elements),
-    checkMappings(config.model, config.editors.text.mappings),
-    checkContentMedia(context, config.editors.text.mappings),
-  ];
 
-  return {
-    problems: results.flatMap((result) => result.problems),
-    warnings: results.flatMap((result) => result.warnings),
-  };
+  return [
+    ...checkElements(config.model, config.elements),
+    ...checkMappings(config.model, config.editors.text.mappings),
+    ...checkContentMedia(context, config.editors.text.mappings),
+  ];
 }

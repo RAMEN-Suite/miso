@@ -7,7 +7,8 @@ import { useAppStore } from "../store/app";
 import { useFilterStore } from "../store/filter";
 import { useCreateAnnotation } from "./useCreateAnnotation";
 import { AnnotationRangeError, validateSelection } from "../editors/text/src";
-import ShortcutError from "../utils/errors/shortcut.error";
+import ShortcutError from "../errors/shortcut.error";
+import { getErrorMessage } from "../utils/helper/error";
 import { findShape, shapeRefOf } from "../utils/helper/modelHelper";
 import { ANNOTATION_MODAL_PROPS } from "../config/modals";
 import AnnotationDetailsModal from "../components/AnnotationDetailsModal.vue";
@@ -67,6 +68,12 @@ export function useAnnotateSelection() {
       });
     } else {
       console.error("Unexpected error:", error);
+      addToastMessage({
+        severity: "error",
+        summary: "Not annotated",
+        detail: getErrorMessage(error, "The annotation could not be created."),
+        life: 8000,
+      });
     }
   }
 

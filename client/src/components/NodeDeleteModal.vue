@@ -3,6 +3,7 @@ import { computed, inject, Ref, ref, watch } from "vue";
 import Button from "primevue/button";
 import { CollectionNode, HierarchyNode } from "../models/types";
 import { useAppStore } from "../store/app";
+import { getErrorMessage } from "../utils/helper/error";
 import { useConfigStore } from "../store/config";
 import { getBaseNodeLabel } from "../utils/helper/modelHelper";
 import { useRoute } from "vue-router";
@@ -73,7 +74,8 @@ async function handleSubmitClick(): Promise<void> {
 
     emit("deleted", deletedUuids);
   } catch (error: unknown) {
-    showMessage("error", error as Error);
+    console.error("Error deleting:", error);
+    showMessage("error", getErrorMessage(error, "Nothing was deleted."));
   } finally {
     asyncOperationRunning.value = false;
   }
@@ -83,12 +85,12 @@ function closeModal(): void {
   dialogRef?.value.close();
 }
 
-function showMessage(result: "success" | "error", error?: Error) {
+function showMessage(result: "success" | "error", detail: string = "") {
   addToastMessage({
     severity: result,
     summary: result === "success" ? "Deleted" : "Not deleted",
-    detail: error?.message ?? "",
-    life: 2000,
+    detail,
+    life: result === "success" ? 2000 : 8000,
   });
 }
 

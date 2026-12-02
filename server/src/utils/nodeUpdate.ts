@@ -230,12 +230,10 @@ export function buildSubgraphUpdateQuery(): string {
   CALL () {
       UNWIND $create AS nodeToCreate
 
-      CREATE (n)
+      CREATE (n:$(nodeToCreate.nodeLabels))
       SET n = nodeToCreate.properties
-      WITH n, nodeToCreate
-      CALL apoc.create.addLabels(n, nodeToCreate.nodeLabels) YIELD node
 
-      RETURN count(node) AS created
+      RETURN count(n) AS created
   }
 
   // Update properties and labels of existing nodes
@@ -244,10 +242,10 @@ export function buildSubgraphUpdateQuery(): string {
 
       MATCH ${baseNodePattern("n", "uuid: nodeToUpdate.properties.uuid")}
       SET n = nodeToUpdate.properties
-      WITH n, nodeToUpdate, labels(n) AS currentLabels
-      CALL apoc.create.removeLabels(n, currentLabels) YIELD node
-      CALL apoc.create.addLabels(node, nodeToUpdate.nodeLabels) YIELD node AS updatedNode
-      RETURN count(updatedNode) AS updated
+      REMOVE n:$([label IN labels(n) WHERE NOT label IN nodeToUpdate.nodeLabels])
+      SET n:$(nodeToUpdate.nodeLabels)
+
+      RETURN count(n) AS updated
   }
 
   // Remove relationships
@@ -266,7 +264,7 @@ export function buildSubgraphUpdateQuery(): string {
 
       MATCH ${baseNodePattern("start", "uuid: edge.startUuid")}
       MATCH ${baseNodePattern("end", "uuid: edge.endUuid")}
-      CALL apoc.merge.relationship(start, edge.type, {}, {}, end) YIELD rel
+      MERGE (start)-[rel:$(edge.type)]->(end)
 
       RETURN count(rel) AS attached
   }

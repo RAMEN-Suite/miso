@@ -1,7 +1,7 @@
 /**
  * The only module through which the configurator uses code of the app: the config format and its checks, the model
- * accessors, and the editor's pure rendering. Nothing here touches the app's stores, so the configurator runs without
- * the backend and without a loaded config.
+ * accessors, the error message helper, and the editor's pure rendering. Nothing here touches the app's stores, so the
+ * configurator runs without the backend and without a loaded config.
  */
 
 export {
@@ -25,6 +25,7 @@ export {
   type ConfigTerm,
 } from "../schemas/configBlocks.schema";
 export { collectConfigWarnings } from "../utils/helper/configChecks";
+export { getErrorMessage } from "../utils/helper/error";
 export {
   createModelContext,
   findAttribute,

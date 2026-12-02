@@ -1,4 +1,4 @@
-import AppError from "./app.error.js";
+import AppError, { type AppErrorOptions } from "./app.error.js";
 
 /**
  * Represents an error for resources that could not be found in the database.
@@ -6,7 +6,7 @@ import AppError from "./app.error.js";
  * @extends {AppError} - The generic `AppError` class.
  */
 export default class NotFoundError extends AppError {
-  constructor(message: string) {
-    super(404, message);
+  constructor(message: string, options?: AppErrorOptions) {
+    super(404, "not-found", message, options);
   }
 }

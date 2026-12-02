@@ -1,7 +1,9 @@
+import { once } from "events";
 import winston from "winston";
 import "winston-daily-rotate-file";
 import { env } from "./env.js";
 import type { Env } from "./schemas/env.schema.js";
+import DailyRotateFile from "winston-daily-rotate-file";
 
 const { combine, timestamp, printf, colorize, json, errors } = winston.format;
 
@@ -50,6 +52,12 @@ const fileFormat: winston.Logform.Format = combine(
   json(),
 );
 
+/** How long {@linkcode exitAfterLogging} waits for the logger before it exits anyway */
+const LOG_FLUSH_TIMEOUT_MS = 3000 as const;
+
+/** Whether {@linkcode exitAfterLogging} is already waiting for the logger */
+let isExiting: boolean = false;
+
 // Base options for the file transports, used for error and combined logs
 const baseFileTransportOptions = {
   dirname: "logs",
@@ -77,6 +85,43 @@ const allTransports = [
     format: fileFormat,
   }),
 ];
+
+/**
+ * Ends the process once the logger has written everything, so the last log lines (e.g. the fatal error that ends the
+ * process) reach the log files: first the logger takes no more entries and hands the queued ones to the transports,
+ * then the file transports close their files. Exits anyway after {@linkcode LOG_FLUSH_TIMEOUT_MS}, and only once if
+ * called again while waiting.
+ *
+ * @param {number} exitCode - The exit code of the process.
+ * @returns {void} This function does not return any value.
+ */
+export function exitAfterLogging(exitCode: number): void {
+  if (isExiting) {
+    return;
+  }
+
+  isExiting = true;
+
+  setTimeout(() => process.exit(exitCode), LOG_FLUSH_TIMEOUT_MS).unref();
+
+  const fileTransports: DailyRotateFile[] = logger.transports.filter(
+    (transport) => transport instanceof winston.transports.DailyRotateFile,
+  );
+
+  logger.on("finish", () => {
+    const closed: Promise<unknown>[] = fileTransports.map((transport) => {
+      const finished: Promise<unknown> = once(transport, "finish");
+
+      transport.close?.();
+
+      return finished;
+    });
+
+    void Promise.all(closed).finally(() => process.exit(exitCode));
+  });
+
+  logger.end();
+}
 
 /**
  * Returns the transports (console or log files) to use based on the given mode.

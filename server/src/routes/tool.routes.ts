@@ -1,4 +1,4 @@
-import express, { NextFunction, Request, Response, Router } from "express";
+import express, { Request, Response, Router } from "express";
 import ValidationError from "../errors/validation.error.js";
 import { getToolUrl } from "../utils/helper.js";
 
@@ -11,10 +11,9 @@ const router: Router = express.Router();
  *
  * @param {Request} req - The Express request object.
  * @param {Response} res - The Express response object.
- * @param {NextFunction} next - The next middleware function in the stack.
  * @returns {void} This function does not return any value.
  */
-function handleRedirect(req: Request, res: Response, next: NextFunction): void {
+function handleRedirect(req: Request, res: Response): void {
   if (!req.params.toolName) {
     throw new ValidationError("Missing tool name");
   }
@@ -23,34 +22,31 @@ function handleRedirect(req: Request, res: Response, next: NextFunction): void {
     throw new ValidationError("Malformed tool name");
   }
 
+  const baseUrl: string = getToolUrl(req.params.toolName);
+
+  const restSegments: unknown = req.params.rest;
+  const rest: string = Array.isArray(restSegments) ? restSegments.join("/") : "";
+  const queryIndex: number = req.originalUrl.indexOf("?");
+  const queryString: string = queryIndex === -1 ? "" : req.originalUrl.slice(queryIndex);
+
+  const targetStr: string = rest ? `${baseUrl.replace(/\/+$/, "")}/${rest}${queryString}` : `${baseUrl}${queryString}`;
+
+  let targetUrl: URL;
+
   try {
-    const baseUrl: string = getToolUrl(req.params.toolName);
-
-    const rest: string = (req.params[0] ?? "").replace(/^\/+/, "");
-    const queryIndex: number = req.originalUrl.indexOf("?");
-    const queryString: string = queryIndex === -1 ? "" : req.originalUrl.slice(queryIndex);
-
-    const targetStr: string = rest ? `${baseUrl.replace(/\/+$/, "")}/${rest}${queryString}` : `${baseUrl}${queryString}`;
-
-    let targetUrl: URL;
-
-    try {
-      targetUrl = new URL(targetStr);
-    } catch {
-      throw new ValidationError("Invalid redirect target");
-    }
-
-    if (targetUrl.origin !== new URL(baseUrl).origin) {
-      throw new ValidationError("Redirect target must stay within the tool's origin");
-    }
-
-    res.redirect(302, targetStr);
+    targetUrl = new URL(targetStr);
   } catch (error: unknown) {
-    next(error);
+    throw new ValidationError("Invalid redirect target", { cause: error });
   }
+
+  if (targetUrl.origin !== new URL(baseUrl).origin) {
+    throw new ValidationError("Redirect target must stay within the tool's origin");
+  }
+
+  res.redirect(302, targetStr);
 }
 
 router.get("/:toolName", handleRedirect);
-router.get("/:toolName/*", handleRedirect);
+router.get("/:toolName/*rest", handleRedirect);
 
 export default router;

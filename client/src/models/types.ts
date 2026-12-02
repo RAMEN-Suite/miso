@@ -1,6 +1,7 @@
 import type { AnnotationShape, Attribute, Diagnostic, Node as RamenNode, Owned, RamenModel } from "@ramen-suite/core";
-import type { MisoConfig } from "../schemas/misoConfig.schema";
+import type { ConfigFinding, MisoConfig } from "../schemas/misoConfig.schema";
 import type { RelationType } from "../config/ramen";
+import type { ProblemCode } from "../config/errors";
 import { IAnnotation } from "./IAnnotation";
 import { ICollection } from "./ICollection";
 import { IEntity } from "./IEntity";
@@ -181,6 +182,41 @@ export interface ElementDiagnostic {
   /** Name of the property the finding belongs to */
   attribute?: string;
 }
+
+/** An original error behind an error response, without its stack. Mirrors `ProblemCause` in `server/src/models/types.ts`. */
+export interface ProblemCause {
+  name: string;
+  /** The error's own code, e.g. a Neo4j status (`Neo.ClientError.Schema.ConstraintValidationFailed`) or `ENOENT` */
+  code?: string;
+  message: string;
+}
+
+/** The fields every error response has (RFC 9457 plus `code`, `requestId` and `causes`) */
+interface ProblemBase {
+  /** RFC 9457: URI of the error kind, `about:blank` until there is a page per `code` */
+  type: string;
+  /** RFC 9457: the HTTP reason phrase */
+  title: string;
+  /** RFC 9457: the HTTP status */
+  status: number;
+  /** RFC 9457: what went wrong in this occurrence */
+  detail: string;
+  /** RFC 9457: the request path */
+  instance: string;
+  /** Id of the request in the server log */
+  requestId: string;
+  /** The original errors, outermost first */
+  causes?: ProblemCause[];
+}
+
+/**
+ * The body of an error response (`application/problem+json`, RFC 9457). `issues` lists the independent problems with
+ * the input; its entries depend on `code`. Mirrors `ProblemDetails` in `server/src/models/types.ts`; keep them in sync.
+ */
+export type ProblemDetails =
+  | (ProblemBase & { code: "config-invalid"; issues: ConfigFinding[] })
+  | (ProblemBase & { code: "validation-failed"; issues?: ElementDiagnostic[]; field?: string })
+  | (ProblemBase & { code: Exclude<ProblemCode, "config-invalid" | "validation-failed"> });
 
 export interface BaseNodeProperties {
   uuid: string;

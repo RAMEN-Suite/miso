@@ -2,6 +2,8 @@
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from "vue";
 import SelectButton from "primevue/selectbutton";
 import { useAppStore } from "../store/app";
+import { getErrorMessage } from "../utils/helper/error";
+import ApiError from "../errors/api.error";
 import { useConfigStore } from "../store/config";
 import { CollectionNode, SmartViewScope } from "../models/types";
 import { BASE_NODE_REF } from "../config/ramen";
@@ -13,7 +15,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{ change: [SmartViewScope] }>();
 
-const { api } = useAppStore();
+const { api, addToastMessage } = useAppStore();
 const { getNodeTypeOptions } = useConfigStore();
 
 const canSearchInside: boolean = getNodeTypeOptions(BASE_NODE_REF.Collection).length > 0;
@@ -87,9 +89,10 @@ async function focusPicker(): Promise<void> {
 
 /**
  * Loads the Collection of the `descendants` scope the editor was seeded with, since the scope only
- * stores its uuid. A Collection that can not be loaded is dropped from the scope and reported.
+ * stores its uuid. A Collection that doesn't exist anymore is dropped from the scope and reported; any other failure
+ * keeps the scope and shows the error.
  *
- * @returns {Promise<void>} Resolves once the Collection is loaded or reported missing.
+ * @returns {Promise<void>} Resolves once the Collection is loaded, reported missing or the error is shown.
  */
 async function loadAncestor(): Promise<void> {
   if (props.scope.kind !== "descendants" || props.scope.ancestorUuid === "") {
@@ -98,10 +101,22 @@ async function loadAncestor(): Promise<void> {
 
   try {
     ancestor.value = await api.getCollection(props.scope.ancestorUuid);
-  } catch {
-    isAncestorMissing.value = true;
+  } catch (error: unknown) {
+    if (error instanceof ApiError && error.code === "not-found") {
+      isAncestorMissing.value = true;
 
-    emitChange();
+      emitChange();
+
+      return;
+    }
+
+    console.error("Error loading the scope:", error);
+    addToastMessage({
+      severity: "error",
+      summary: "Not loaded",
+      detail: getErrorMessage(error, "The scope could not be loaded."),
+      life: 8000,
+    });
   }
 }
 </script>

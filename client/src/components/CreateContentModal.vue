@@ -5,6 +5,7 @@ import Textarea from "primevue/textarea";
 import { useRoute } from "vue-router";
 import { CollectionNode, ContentNode, EditGraph, HierarchyNode, ModelContext, NodeTypeOption } from "../models/types";
 import { useAppStore } from "../store/app";
+import { getErrorMessage } from "../utils/helper/error";
 import { useConfigStore } from "../store/config";
 import { BASE_NODE_REF, createContentNode } from "../config/ramen";
 import { addExistingNode, addRelation, createNode, toGraphNode } from "../utils/helper/editGraph";
@@ -93,12 +94,13 @@ async function handleSubmit() {
     emit("success", contentNodeToAdd);
 
     dialogRef?.value.close({ content: contentNodeToAdd });
-  } catch {
+  } catch (error: unknown) {
+    console.error("Error creating the text:", error);
     addToastMessage({
       severity: "error",
-      summary: "Error",
-      detail: "Failed to create content.",
-      life: 3000,
+      summary: "Not created",
+      detail: getErrorMessage(error, "The text could not be created."),
+      life: 8000,
     });
   } finally {
     isLoading.value = false;

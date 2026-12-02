@@ -5,10 +5,11 @@ import InputText from "primevue/inputtext";
 import Panel from "primevue/panel";
 import { ref, watch } from "vue";
 import { useAppStore } from "../store/app.ts";
+import { getErrorMessage } from "../utils/helper/error.ts";
 import { NodeAncestry } from "../models/types.ts";
 import HierarchyBreadcrumbs from "./HierarchyBreadcrumbs.vue";
 
-const { api } = useAppStore();
+const { api, addToastMessage } = useAppStore();
 
 const props = defineProps<{
   contentUuid: string;
@@ -23,7 +24,22 @@ async function handleCopy(): Promise<void> {
 watch(
   () => props.contentUuid,
   async () => {
-    const ancestries: NodeAncestry[] = await api.getHierarchyNodeAncestry(props.contentUuid);
+    let ancestries: NodeAncestry[];
+
+    try {
+      ancestries = await api.getHierarchyNodeAncestry(props.contentUuid);
+    } catch (error: unknown) {
+      console.error("Error loading the paths:", error);
+      addToastMessage({
+        severity: "error",
+        summary: "Paths not loaded",
+        detail: getErrorMessage(error, "The paths of the text could not be loaded."),
+        life: 8000,
+      });
+
+      return;
+    }
+
     const shortenedPaths: NodeAncestry[] = ancestries
       .filter((a) => a.length > 0)
       .map((nodeAncestry: NodeAncestry) => [nodeAncestry[nodeAncestry.length - 1]]);

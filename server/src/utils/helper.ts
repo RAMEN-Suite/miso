@@ -1,4 +1,5 @@
 import { Request } from "express";
+import logger from "../logger.js";
 import { isDuration, isInt, types } from "neo4j-driver";
 import {
   FilterSpec,
@@ -175,7 +176,7 @@ function parseHierarchyScope(raw: unknown): HierarchyScope {
 /**
  * Reads the sort direction out of a request.
  *
- * Deliberately forgiving: anything that is not explicitly `desc` falls back to `asc`, but is logged to the console.
+ * Deliberately forgiving: anything that is not explicitly `desc` falls back to `asc`, but is logged as a warning.
  * A wrong direction shows the same listing in the wrong order which the user sees immediately and fixes with one click.
  *
  * @param {unknown} order - The `order` value from the request body.
@@ -183,7 +184,7 @@ function parseHierarchyScope(raw: unknown): HierarchyScope {
  */
 export function parseSortDirection(order: unknown): "asc" | "desc" {
   if (typeof order !== "string" || order === "") {
-    console.error(`Invalid sort direction "${String(order)}"`);
+    logger.warn(`Invalid sort direction "${String(order)}", sorted ascending`);
   }
 
   if (order === "desc" || order === "DESC") {

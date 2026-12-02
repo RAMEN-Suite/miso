@@ -1,4 +1,4 @@
-import express, { Request, Response, Router, NextFunction } from "express";
+import express, { Request, Response, Router } from "express";
 import HierarchyService from "../services/hierarchy.service.js";
 import ConfigService from "../services/config.service.js";
 import { ElementResponse, PaginationResult, ModelAttribute, ModelContext } from "../models/types.js";
@@ -19,56 +19,44 @@ const hierarchyService: HierarchyService = new HierarchyService();
  * This is a **read**, not a mutation. It is a POST because the parameters do not reliably fit in a
  * URI (large uuid lists, long cursor strings, complex filters etc.)
  */
-router.post("/query", async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const context: ModelContext = await ConfigService.getModelContext();
-    const properties: Map<string, ModelAttribute> = filterableProperties(context);
+router.post("/query", async (req: Request, res: Response) => {
+  const context: ModelContext = await ConfigService.getModelContext();
+  const properties: Map<string, ModelAttribute> = filterableProperties(context);
 
-    const { scope, filters, sort, order, limit, cursor } = parseHierarchyQuery(req, context, properties);
-    const signature: string = createQuerySignature({ scope, filters, sort, order });
-    const decodedCursor: HierarchyCursor | null = cursor ? decodeCursor(cursor, signature) : null;
+  const { scope, filters, sort, order, limit, cursor } = parseHierarchyQuery(req, context, properties);
+  const signature: string = createQuerySignature({ scope, filters, sort, order });
+  const decodedCursor: HierarchyCursor | null = cursor ? decodeCursor(cursor, signature) : null;
 
-    const nodes: PaginationResult<ElementResponse> = await hierarchyService.listNodes(scope, {
-      filters,
-      sort,
-      order,
-      limit,
-      cursor: decodedCursor,
-      signature,
-      properties,
-      context,
-    });
+  const nodes: PaginationResult<ElementResponse> = await hierarchyService.listNodes(scope, {
+    filters,
+    sort,
+    order,
+    limit,
+    cursor: decodedCursor,
+    signature,
+    properties,
+    context,
+  });
 
-    res.status(200).set("Cache-Control", "no-store").json(nodes);
-  } catch (error: unknown) {
-    next(error);
-  }
+  res.status(200).set("Cache-Control", "no-store").json(nodes);
 });
 
-router.get("/ancestry/:uuid", async (req: Request, res: Response, next: NextFunction) => {
+router.get("/ancestry/:uuid", async (req: Request, res: Response) => {
   const uuid: string = parseUuidFrom(req.params, ["uuid"]);
 
-  try {
-    const ancestry: ElementResponse = await hierarchyService.getAncestry(uuid);
+  const ancestry: ElementResponse = await hierarchyService.getAncestry(uuid);
 
-    res.status(200).json(ancestry);
-  } catch (error: unknown) {
-    next(error);
-  }
+  res.status(200).json(ancestry);
 });
 
 /**
  * Deletes one or several nodes, all or nothing. A POST, since a DELETE body is not reliably supported.
  */
-router.post("/nodes/delete", async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const uuids: string[] = parseUuidListFrom((req.body ?? {}) as Record<string, unknown>, "uuids", 1000);
-    const deleted: string[] = await hierarchyService.deleteNodes(uuids);
+router.post("/nodes/delete", async (req: Request, res: Response) => {
+  const uuids: string[] = parseUuidListFrom((req.body ?? {}) as Record<string, unknown>, "uuids", 1000);
+  const deleted: string[] = await hierarchyService.deleteNodes(uuids);
 
-    res.status(200).json({ deleted });
-  } catch (error: unknown) {
-    next(error);
-  }
+  res.status(200).json({ deleted });
 });
 
 export default router;

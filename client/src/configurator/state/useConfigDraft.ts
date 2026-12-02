@@ -7,6 +7,7 @@ import {
   collectConfigWarnings,
   createModelContext,
   formatFinding,
+  getErrorMessage,
   type ConfigFinding,
   type MisoConfig,
   type ModelContext,
@@ -201,7 +202,7 @@ async function readJson(file: File): Promise<unknown> {
   try {
     return JSON.parse(await file.text());
   } catch (error: unknown) {
-    throw new Error(`${file.name} is no valid JSON: ${(error as Error).message}`, { cause: error });
+    throw new Error(`${file.name} is no valid JSON: ${getErrorMessage(error, "unreadable")}`, { cause: error });
   }
 }
 
@@ -284,7 +285,7 @@ export function useConfigDraft() {
     try {
       nextModel = RamenModel.import(structuredClone(next));
     } catch (error: unknown) {
-      throw new Error(`${file.name} is no valid model: ${(error as Error).message}`, { cause: error });
+      throw new Error(`${file.name} is no valid model: ${getErrorMessage(error, "the import failed")}`, { cause: error });
     }
 
     const nextConfig: MisoConfig = withModel(toRaw(draft.value), next);

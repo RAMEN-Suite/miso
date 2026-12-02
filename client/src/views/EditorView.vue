@@ -26,6 +26,8 @@ import { Node as DocNode } from "@tiptap/pm/model";
 import { useConfigStore } from "../store/config.ts";
 import EditorToC from "../components/EditorToC.vue";
 import { cloneDeep } from "../utils/helper/helper.ts";
+import { getErrorMessage } from "../utils/helper/error.ts";
+import AppError from "../errors/app.error.ts";
 import { type StandoffParseIssue, createAnnotationChangeCollector, normalizeAnnotation } from "../editors/text/src";
 import { isNativeType } from "../editors/text/src/config/constants";
 import { toContentSaveGraph } from "../utils/helper/writePayload.ts";
@@ -70,7 +72,11 @@ useEventListener("beforeunload", handleBeforeUnload);
 
 // Initial page load
 const isLoading = ref<boolean>(true);
-const isValidText = computed<boolean>(() => !textFetchError.value);
+/** Error of loading the annotations or building the editor, after the text itself was loaded */
+const editorLoadError = ref<Error | null>(null);
+/** Why the text can't be shown, if it can't */
+const loadError = computed<Error | null>(() => textFetchError.value ?? editorLoadError.value);
+const isValidText = computed<boolean>(() => !loadError.value);
 
 // For fetch during save/cancel action
 const asyncOperationRunning = ref<boolean>(false);
@@ -247,7 +253,7 @@ async function handleSaveChanges(): Promise<void> {
 
     showMessage("success");
   } catch (error: unknown) {
-    showMessage("error", error as Error);
+    showMessage("error", getErrorMessage(error, "The changes could not be saved."));
     console.error("Error updating text:", error);
   } finally {
     asyncOperationRunning.value = false;
@@ -340,12 +346,12 @@ function showParseIssues(issues: StandoffParseIssue[]): void {
   }
 }
 
-function showMessage(result: "success" | "error", error?: Error) {
+function showMessage(result: "success" | "error", detail: string = "") {
   addToastMessage({
     severity: result,
     summary: result === "success" ? "Changes saved successfully" : "Error saving changes",
-    detail: error?.message ?? "",
-    life: 2000,
+    detail,
+    life: result === "success" ? 2000 : 8000,
   });
 }
 
@@ -385,6 +391,7 @@ watch(
   textUuid,
   async () => {
     isLoading.value = true;
+    editorLoadError.value = null;
 
     // TODO: This needs refactoring. Centralize fetches, split fetch/initialize logic
     await fetchAndInitializeText(textUuid.value);
@@ -394,17 +401,26 @@ watch(
       return;
     }
 
-    const fetchedAnnotations: Annotation[] = await api.getAnnotations(textUuid.value);
+    let parseIssues: StandoffParseIssue[];
 
-    const standoffObject = { text: text.value.properties.text, annotations: fetchedAnnotations };
+    try {
+      const fetchedAnnotations: Annotation[] = await api.getAnnotations(textUuid.value);
 
-    const parseIssues: StandoffParseIssue[] = initializeTiptap(text.value, standoffObject, {
-      onHardBreakMarkerClick: openStructuralAnnotationEditor,
-      onHardBreakShortcut: insertLineBreak,
-      onAnnotationShortcut: annotateByShapeRef,
-    });
+      const standoffObject = { text: text.value.properties.text, annotations: fetchedAnnotations };
 
-    isLoading.value = false;
+      parseIssues = initializeTiptap(text.value, standoffObject, {
+        onHardBreakMarkerClick: openStructuralAnnotationEditor,
+        onHardBreakShortcut: insertLineBreak,
+        onAnnotationShortcut: annotateByShapeRef,
+      });
+    } catch (error: unknown) {
+      console.error("Error loading the text:", error);
+      editorLoadError.value = error instanceof Error ? error : new AppError("The text could not be loaded.", { cause: error });
+
+      return;
+    } finally {
+      isLoading.value = false;
+    }
 
     // The confirm dialog is part of the editor layout, which is only rendered once loading has finished
     await nextTick();
@@ -419,7 +435,7 @@ watch(
   <PageOverlay v-if="isLoading === true">
     <LoadingSpinner />
   </PageOverlay>
-  <EditorError v-else-if="isValidText === false" :uuid="textUuid" />
+  <EditorError v-else-if="loadError" :uuid="textUuid" :error="loadError" />
   <div v-else class="page-container flex h-full">
     <PageOverlay v-if="asyncOperationRunning">
       <LoadingSpinner />

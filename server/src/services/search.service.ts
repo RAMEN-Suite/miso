@@ -1,7 +1,8 @@
 import { int } from "neo4j-driver";
 import Neo4jDriver from "../database/neo4j.js";
 import ValidationError from "../errors/validation.error.js";
-import { BaseNodeLabel, ElementResponse, ModelContext, NodeSearchParams, PaginationResult } from "../models/types.js";
+import { BaseNodeLabel, ElementResponse, ModelContext, PaginationResult } from "../models/types.js";
+import type { SearchQuery } from "../schemas/requestFormats.schema.js";
 import { labelsOfClassifiers } from "../utils/filter.js";
 import { getBaseNodeRef } from "../utils/modelHelper.js";
 import { BASE_NODE_LABEL_BY_REF } from "../utils/ramen.js";
@@ -20,15 +21,15 @@ const SEARCHED_PROPERTY: Readonly<Record<Exclude<BaseNodeLabel, "Annotation">, "
 export default class SearchService {
   /**
    * Searches the nodes of a type (refinements included) whose label (Contents: text) contains the search string,
-   * case-insensitive, sorted by it.
+   * case-insensitive, sorted by it in the requested direction.
    *
-   * @param {NodeSearchParams} options - The node type, search string and offset pagination.
+   * @param {SearchQuery} query - The node type, search string, sort direction and offset pagination.
    * @return {Promise<PaginationResult<ElementResponse>>} A page of the matching nodes in the element format, in listing
    *   order.
    * @throws {ValidationError} If the model doesn't know the node type, or it is no Collection, Content or Entity.
    */
-  public async searchNodes(options: NodeSearchParams): Promise<PaginationResult<ElementResponse>> {
-    const { classifierRef, limit, order, offset, search } = options;
+  public async searchNodes(query: SearchQuery): Promise<PaginationResult<ElementResponse>> {
+    const { classifierRef, limit, order, offset, search } = query;
     const context: ModelContext = await ConfigService.getModelContext();
     const baseLabel: BaseNodeLabel | undefined = context.model.getNode(classifierRef)
       ? BASE_NODE_LABEL_BY_REF[getBaseNodeRef(context, classifierRef) ?? ""]
@@ -39,13 +40,15 @@ export default class SearchService {
     }
 
     const property: "label" | "text" = SEARCHED_PROPERTY[baseLabel];
+    // Interpolated since Cypher can't parameterize a sort direction; `order` is only ever `asc` or `desc`
+    const direction: "ASC" | "DESC" = order === "desc" ? "DESC" : "ASC";
     const baseQuery: string = `
     MATCH (n:${baseLabel})
     WHERE toLower(n.${property}) CONTAINS toLower($search)
     AND any(label IN labels(n) WHERE label IN $nodeLabels)
 
     WITH n
-    ORDER BY n.${property} ASC
+    ORDER BY n.${property} ${direction}
     `;
 
     const countQuery: string = baseQuery + `RETURN count(n) AS totalRecords`;

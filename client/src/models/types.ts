@@ -2,6 +2,14 @@ import type { AnnotationShape, Attribute, Diagnostic, Node as RamenNode, Owned, 
 import type { ConfigFinding, MisoConfig } from "../schemas/misoConfig.schema";
 import type { RelationType } from "../config/ramen";
 import type { ProblemCode } from "../config/errors";
+import type {
+  FilterComparator,
+  FilterSpec,
+  FilterTarget,
+  HierarchyScope,
+  SearchQuery,
+  SortTarget,
+} from "../schemas/requestFormats.schema";
 import { IAnnotation } from "./IAnnotation";
 import { ICollection } from "./ICollection";
 import { IEntity } from "./IEntity";
@@ -233,12 +241,11 @@ export type LayoutName = "default" | "blank";
 
 export type CollectionNode = Node<ICollection>;
 
-export interface NodeSearchParams {
-  searchInput?: string;
-  offset?: number;
-  rowCount?: number;
-  sortDirection?: "asc" | "desc";
-}
+/**
+ * The state of a node search in the UI: the request fields of a {@linkcode SearchQuery} without the node type, which
+ * comes from the component.
+ */
+export type NodeSearchState = Omit<SearchQuery, "classifierRef">;
 
 export type EntityNode = Node<IEntity>;
 
@@ -333,25 +340,6 @@ export type HierarchyRoot =
    */
   | { kind: "smartView"; uuid: string };
 
-/**
- * Which set of nodes a hierarchy listing is drawn from.
- *
- * This is the *scope*, not a filter: {@link HierarchyFilters} narrows a set, a scope defines it,
- * and the five kinds are mutually exclusive. All of them are served by `POST /hierarchy/query`.
- *
- * - `children`: the direct `PART_OF` children of one Collection.
- * - `descendants`: everything below one Collection, at any depth of the `PART_OF` hierarchy.
- * - `top`: the top of the `PART_OF` hierarchy.
- * - `all`: every Collection and Content, wherever it sits in the hierarchy.
- * - `uuids`: an explicit set of nodes, independent of `PART_OF`.
- */
-export type HierarchyScope =
-  | { kind: "children"; parentUuid: string }
-  | { kind: "descendants"; ancestorUuid: string }
-  | { kind: "top" }
-  | { kind: "all" }
-  | { kind: "uuids"; uuids: string[] };
-
 /** The scopes a {@linkcode SmartView} can search in. The other kinds are bound to navigation or tags. */
 export type SmartViewScope = Extract<HierarchyScope, { kind: "all" | "descendants" }>;
 
@@ -370,55 +358,16 @@ export interface ContentFocus {
   annotations: Annotation[];
 }
 
-export type FilterComparator =
-  | "contains"
-  | "notContains"
-  | "startsWith"
-  | "endsWith"
-  | "equals"
-  | "notEquals"
-  | "lt"
-  | "lte"
-  | "gt"
-  | "gte"
-  | "between"
-  | "in"
-  | "dateIs"
-  | "dateBefore"
-  | "dateAfter"
-  | "isEmpty"
-  | "isNotEmpty";
-
-/**
- * A single condition/constraint for filtering a list of nodes.
- */
-export interface FilterCondition {
-  comparator: FilterComparator;
-  value: unknown;
-}
-
-/** A group of filter conditions which are applied together, and the concatenation operator */
-export interface FilterConditionGroup {
-  operator: FilterOperator;
-  conditions: FilterCondition[];
-}
-
-export type FilterTarget =
-  /** A node property: `n.<field>`. */
-  | { kind: "property"; field: string }
-  /** The node's default value to fulltext-search — `label`, falling back to a `text` currently */
-  | { kind: "distinct" }
-  /**
-   * The node's type: an `in` condition over classifier refs matches nodes of these types and their refinements. Filter
-   * only — not a valid sort target.
-   */
-  | { kind: "classifier" };
-
-export type FilterOperator = "and" | "or";
-
-export type FilterRule = { target: FilterTarget } & FilterConditionGroup;
-
-export type FilterSpec = FilterRule[];
+// The filter, sort and scope types of hierarchy listings are derived from their request schemas
+export type {
+  FilterComparator,
+  FilterOperator,
+  FilterRule,
+  FilterSpec,
+  FilterTarget,
+  HierarchyScope,
+  SortTarget,
+} from "../schemas/requestFormats.schema";
 
 /**
  * One rule of the filter editor. Represents one condition of a filter rule.
@@ -438,9 +387,9 @@ export interface HierarchySort {
   /**
    * What to sort by, named the same way a {@linkcode FilterRule} names what it matches — so anything
    * filterable is sortable, and both resolve through the same expression builder on the server.
-   * `{ kind: "classifier" }` is rejected: a set of node types has no ordering.
+   * A set of node types has no ordering, so `classifier` is not a sort target.
    */
-  target: FilterTarget;
+  target: SortTarget;
   /** Direction to sort by. */
   order: "asc" | "desc";
 }

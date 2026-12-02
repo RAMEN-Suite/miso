@@ -3,7 +3,6 @@ import {
   EditGraph,
   CollectionNode,
   ContentNode,
-  NodeSearchParams,
   EntityNode,
   NodeAncestry,
   PaginationResult,
@@ -13,7 +12,6 @@ import {
   HierarchyScope,
   HierarchySort,
   ElementDiagnostic,
-  ElementGraph,
   ElementResponse,
   WriteResponse,
 } from "../models/types";
@@ -21,6 +19,7 @@ import NetworkError from "../errors/network.error";
 import { useConfigStore } from "../store/config";
 import { useAppStore } from "../store/app";
 import { toWritePayload } from "../utils/helper/writePayload";
+import type { SearchQuery, WritePayload } from "../schemas/requestFormats.schema";
 import { toAncestryPaths, toAnnotations, toEditGraph, toNode, toNodes } from "../utils/helper/readPayload";
 import { summarizeDiagnostics, toApiError } from "../utils/helper/error";
 
@@ -172,40 +171,21 @@ export default class ApiService {
   /**
    * Fetches one page of the nodes of a type (refinements included) whose label or text contains the search input.
    *
-   * @param {string} classifierRef - Qualified ref of the node type.
-   * @param {{ filters: NodeSearchParams }} params - The search input and pagination.
+   * @param {SearchQuery} query - The node type, search input, sort direction and pagination, sent as query parameters.
    * @returns {Promise<PaginationResult<(CollectionNode | EntityNode | ContentNode)[]>>} The page.
    */
-  public async searchNodes(
-    classifierRef: string,
-    params: {
-      filters: DeepReadonly<NodeSearchParams> | NodeSearchParams;
-    },
-  ): Promise<PaginationResult<(CollectionNode | EntityNode | ContentNode)[]>> {
-    const DEFAULT_ROW_COUNT: number | null = 10;
+  public async searchNodes(query: SearchQuery): Promise<PaginationResult<(CollectionNode | EntityNode | ContentNode)[]>> {
+    const urlParams: URLSearchParams = new URLSearchParams(
+      Object.entries(query).map(([name, value]): [string, string] => [name, String(value)]),
+    );
 
-    const path: string = `${this.baseUrl}/search`;
-
-    const { sortDirection, searchInput, rowCount, offset } = params.filters;
-
-    const urlParams: URLSearchParams = new URLSearchParams();
-
-    urlParams.set("classifier", classifierRef);
-    urlParams.set("order", sortDirection ?? "asc");
-    urlParams.set("search", searchInput ?? "");
-    urlParams.set("limit", rowCount?.toString() ?? DEFAULT_ROW_COUNT.toString());
-
-    if (offset) {
-      urlParams.set("offset", offset.toString() ?? "");
-    }
-
-    const fetchUrl: string = `${path}?${urlParams.toString()}`;
+    const fetchUrl: string = `${this.baseUrl}/search?${urlParams.toString()}`;
 
     const response: Response = await this.request(fetchUrl);
 
     const result: PaginationResult<ElementResponse> = await response.json();
 
-    this.reportReadDiagnostics(`Search results (${classifierRef})`, result.data.diagnostics);
+    this.reportReadDiagnostics(`Search results (${query.classifierRef})`, result.data.diagnostics);
 
     return { data: toNodes<CollectionNode | EntityNode | ContentNode>(result.data), pagination: result.pagination };
   }
@@ -379,7 +359,7 @@ export default class ApiService {
    */
   public async saveGraph(graph: EditGraph, signal?: AbortSignal): Promise<WriteResponse> {
     const url: string = `${this.baseUrl}/elements`;
-    const payload: ElementGraph = toWritePayload(useConfigStore().getModelContext(), graph);
+    const payload: WritePayload = toWritePayload(useConfigStore().getModelContext(), graph);
 
     const response: Response = await this.request(url, this.jsonBodyRequest(payload, { signal }));
 

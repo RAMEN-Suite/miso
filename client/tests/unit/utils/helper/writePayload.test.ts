@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { RAMEN_ELEMENT, RAMEN_MODEL, RamenModel, Relation } from "@ramen-suite/core";
-import type { Annotation, EditGraph, EditNode, ElementGraph } from "../../../../src/models/types";
+import type { Annotation, EditGraph, EditNode } from "../../../../src/models/types";
+import type { WritePayload } from "../../../../src/schemas/requestFormats.schema";
 import { parseMisoConfig } from "../../../../src/schemas/misoConfig.schema";
 import { createModelContext } from "../../../../src/utils/helper/modelHelper";
 import { relationRefOf, toContentSaveGraph, toWritePayload } from "../../../../src/utils/helper/writePayload";
@@ -136,7 +137,7 @@ describe("toWritePayload", () => {
       ],
     };
 
-    const payload: ElementGraph = toWritePayload(context, graph);
+    const payload: WritePayload = toWritePayload(context, graph);
 
     expect(payload.nodes).toEqual([
       { status: "created", classifierRef: refs.family, shapeRef: refs.persName, properties: { uuid: "a1", type: "persName" } },

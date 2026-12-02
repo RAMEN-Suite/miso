@@ -5,6 +5,7 @@ import { IText } from "./IText.js";
 import type { AnnotationShape, Attribute, Diagnostic, Node as RamenNode, Owned, RamenModel } from "@ramen-suite/core";
 import type { IMisoConfig } from "./IMisoConfig.js";
 import type { ProblemCode } from "../constants.js";
+import type { FilterSpec, FilterTarget, HierarchyScope } from "../schemas/requestFormats.schema.js";
 
 /** The model and the config every model lookup works on */
 export interface ModelContext {
@@ -185,83 +186,15 @@ export interface HierarchyQuery {
   properties: Map<string, ModelAttribute>;
 }
 
-/**
- * How a single condition compares. Mirror of the client type — kept deliberately
- * framework-neutral, so a table library on the client is a translation concern and not a wire one.
- */
-export type FilterComparator =
-  | "contains"
-  | "notContains"
-  | "startsWith"
-  | "endsWith"
-  | "equals"
-  | "notEquals"
-  | "lt"
-  | "lte"
-  | "gt"
-  | "gte"
-  | "between"
-  | "in"
-  | "dateIs"
-  | "dateBefore"
-  | "dateAfter"
-  | "isEmpty"
-  | "isNotEmpty";
-
-export type FilterOperator = "and" | "or";
-
-/** A single condition/constraint for filtering a list of nodes. */
-export interface FilterCondition {
-  comparator: FilterComparator;
-  value: unknown;
-}
-
-/** A group of filter conditions which are applied together, and the concatenation operator */
-export interface FilterConditionGroup {
-  operator: FilterOperator;
-  conditions: FilterCondition[];
-}
-
-/**
- * What a rule or a sort points at. Shared by both, so anything filterable is sortable and both
- * resolve through one expression builder (`targetExpression`).
- */
-export type FilterTarget =
-  /** A node property: `n.<field>`. The only variant whose name is interpolated into Cypher. */
-  | { kind: "property"; field: string }
-  /** The node's default value to fulltext-search — `label`, falling back to a `text` preview. */
-  | { kind: "distinct" }
-  /**
-   * The node's type: an `in` condition over classifier refs matches nodes of these types and their refinements (resolved
-   * to labels on the server). Filter only — not a valid sort target.
-   */
-  | { kind: "classifier" };
-
-export type FilterRule = { target: FilterTarget } & FilterConditionGroup;
-
-/** All rules of a listing. Rules are ANDed with each other. */
-export type FilterSpec = FilterRule[];
-
-/**
- * Which set of nodes a hierarchy listing is drawn from. This is the *scope*, not a filter:
- * a {@link FilterSpec} narrows a set, a scope defines it, and the five kinds are mutually
- * exclusive.
- *
- * - `children`: the direct `PART_OF` children of one Collection (the column view below level 0).
- * - `descendants`: everything below one Collection, at any depth of the `PART_OF` hierarchy
- *   (level 0 of a smart view that searches inside a Collection).
- * - `top`: the top of the `PART_OF` hierarchy (level 0 of the database root).
- * - `all`: every Collection and Content, wherever it sits in the hierarchy (level 0 of a smart
- *   view that searches everywhere).
- * - `uuids`: an explicit set of nodes, gathered client-side and independent of `PART_OF`
- *   (level 0 of a tag root). The nodes may sit anywhere in the graph.
- */
-export type HierarchyScope =
-  | { kind: "children"; parentUuid: string }
-  | { kind: "descendants"; ancestorUuid: string }
-  | { kind: "top" }
-  | { kind: "all" }
-  | { kind: "uuids"; uuids: string[] };
+// The filter, sort and scope types of hierarchy listings are derived from their request schemas
+export type {
+  FilterComparator,
+  FilterCondition,
+  FilterRule,
+  FilterSpec,
+  FilterTarget,
+  HierarchyScope,
+} from "../schemas/requestFormats.schema.js";
 
 export type EntityNode = Node<IEntity>;
 
@@ -282,17 +215,6 @@ export interface Node<T = AnnotationNode | CollectionNode | EntityNode | Content
   classifierRef?: string | null;
   /** Annotations only: qualified ref of the annotation shape, resolved from the carrier and `type` on reads */
   shapeRef?: string | null;
-}
-
-/** A node search, see `SearchService` */
-export interface NodeSearchParams {
-  /** Qualified ref of the node type to search, refinements included */
-  classifierRef: string;
-  order: string;
-  offset: number;
-  limit: number;
-  /** The text the node's label (Contents: text) must contain, case-insensitive */
-  search: string;
 }
 
 export interface PaginationData {

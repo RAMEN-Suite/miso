@@ -31,8 +31,8 @@ import AppError from "../errors/app.error.ts";
 import { type StandoffParseIssue, createAnnotationChangeCollector, normalizeAnnotation } from "../editors/text/src";
 import { isNativeType } from "../editors/text/src/config/constants";
 import { toContentSaveGraph } from "../utils/helper/writePayload.ts";
-import { TEXT_BODY_PROPERTY } from "../config/ramen.ts";
 import { isVisible, validateValue } from "../utils/helper/modelHelper.ts";
+import { getMediumAttributeName } from "../config/medium.ts";
 import { useEditStructuralAnnotation } from "../composables/useEditStructuralAnnotation.ts";
 import { useInsertLineBreak } from "../composables/useInsertLineBreak.ts";
 import { useAnnotateSelection } from "../composables/useAnnotateSelection.ts";
@@ -89,14 +89,20 @@ const { error: textFetchError, text, initialText, fetchAndInitializeText } = use
 
 useTitle(computed(() => `Text | ${text.value?.nodeLabels.join(", ") ?? ""}`));
 
-/** The visible properties of the Content, edited in the metadata section and saved with the text. The text body is the editor's. */
-const propertyFields = computed<ModelAttribute[]>(() =>
-  text.value
-    ? getContentAttributes(text.value).filter(
-        (field) => field.attribute.name !== TEXT_BODY_PROPERTY && isVisible(getModelContext(), field),
-      )
-    : [],
-);
+/** The visible properties of the Content, edited in the metadata section and saved with the text. The body is the editor's. */
+const propertyFields = computed<ModelAttribute[]>(() => {
+  const content: ContentNode | null = text.value;
+
+  if (!content) {
+    return [];
+  }
+
+  const textAttribute: string | undefined = getMediumAttributeName(getModelContext(), content);
+
+  return getContentAttributes(content).filter(
+    (field) => field.attribute.name !== textAttribute && isVisible(getModelContext(), field),
+  );
+});
 
 const resizerWidth = 5;
 

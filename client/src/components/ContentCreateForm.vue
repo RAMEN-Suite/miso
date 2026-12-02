@@ -5,8 +5,9 @@ import Textarea from "primevue/textarea";
 import { ContentNode, ModelAttribute, NodeTypeOption } from "../models/types";
 import FormPropertiesSection from "./FormPropertiesSection.vue";
 import { useConfigStore } from "../store/config";
-import { createContentNode, TEXT_BODY_PROPERTY } from "../config/ramen";
+import { createContentNode } from "../config/ramen";
 import { validateValue } from "../utils/helper/modelHelper";
+import { getMediumAttributeName } from "../config/medium";
 
 const props = defineProps<{
   /** The type of the new Content */
@@ -30,7 +31,9 @@ const { getContentAttributes, getModelContext } = useConfigStore();
 const newContentNode = ref<ContentNode>(createContentNode(props.nodeType));
 // The text has its own input below the form
 const contentFields = computed<ModelAttribute[]>(() =>
-  getContentAttributes(newContentNode.value).filter((field) => field.attribute.name !== TEXT_BODY_PROPERTY),
+  getContentAttributes(newContentNode.value).filter(
+    (field) => field.attribute.name !== getMediumAttributeName(getModelContext(), newContentNode.value),
+  ),
 );
 
 const inputIsValid = computed<boolean>(

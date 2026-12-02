@@ -8,8 +8,9 @@ import TagAssignment from "./TagAssignment.vue";
 import { useHierarchyStore } from "../store/hierarchy.ts";
 import { useDeleteHierarchySelection } from "../composables/useDeleteHierarchySelection.ts";
 import { getTypeLabelText, isVisible } from "../utils/helper/modelHelper.ts";
+import { getMediumAttributeName } from "../config/medium.ts";
 import { useConfigStore } from "../store/config.ts";
-import { filterBaseNodeLabels, TEXT_BODY_PROPERTY } from "../config/ramen.ts";
+import { filterBaseNodeLabels } from "../config/ramen.ts";
 import TextPreview from "./TextPreview.vue";
 import InlinePropertiesTable from "./InlinePropertiesTable.vue";
 import { cloneDeep } from "../utils/helper/helper.ts";
@@ -32,7 +33,9 @@ const savedContent = ref<ContentNode>(cloneDeep(props.focus.content));
 /** The Content's visible properties. The text body is shown in the preview. */
 const contentFields = computed<ModelAttribute[]>(() =>
   getContentAttributes(contentNode.value).filter(
-    (field) => field.attribute.name !== TEXT_BODY_PROPERTY && isVisible(getModelContext(), field),
+    (field) =>
+      field.attribute.name !== getMediumAttributeName(getModelContext(), contentNode.value) &&
+      isVisible(getModelContext(), field),
   ),
 );
 

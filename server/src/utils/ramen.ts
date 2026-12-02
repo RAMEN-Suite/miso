@@ -50,12 +50,6 @@ export function baseNodePattern(variable: string, properties?: string): string {
   return `(${variable}:${BASE_NODE_LABELS.join("|")}${properties ? ` {${properties}}` : ""})`;
 }
 
-/**
- * The property holding the body of a text Content. It is written with the text and its annotations, never as one of the
- * Content's properties.
- */
-export const TEXT_BODY_PROPERTY = "text";
-
 /** The relationship types of RAMEN's base relations */
 export const RAMEN_RELATION_TYPES = ["HAS_ANNOTATION", "PART_OF", "REFERS_TO"] as const;
 

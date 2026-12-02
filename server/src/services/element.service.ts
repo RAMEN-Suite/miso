@@ -5,9 +5,8 @@ import ValidationError from "../errors/validation.error.js";
 import { ElementResponse, ModelAttribute, ModelContext, NodeUpdateObject, RefResolution, WriteResponse } from "../models/types.js";
 import type { WritePayload } from "../schemas/requestFormats.schema.js";
 import { toNeo4jTypes } from "../utils/helper.js";
-import { getBaseNodeRef, getNodeAttributes, isEditable, resolveClassifierRef, validateValue } from "../utils/modelHelper.js";
+import { getNodeAttributes, isEditable, resolveClassifierRef, validateValue } from "../utils/modelHelper.js";
 import { toNodeChanges } from "../utils/nodeUpdate.js";
-import { BASE_NODE_REF, TEXT_BODY_PROPERTY } from "../utils/ramen.js";
 import { StoredNodeRecord, toElementResponse } from "../utils/storedGraph.js";
 import ConfigService from "./config.service.js";
 import WriteValidationService from "./writeValidation.service.js";
@@ -18,7 +17,7 @@ export default class ElementService {
   /**
    * Updates only the given properties of a Collection or Content node (JSON Merge Patch semantics: `null` removes a
    * property). The properties are validated with RAMEN core against the attributes of the node's type, resolved from
-   * its labels in the same transaction as the write. The body of a text Content is no patchable property.
+   * its labels in the same transaction as the write.
    *
    * @param {string} uuid - UUID of the node.
    * @param {Record<string, unknown>} properties - The changed properties.
@@ -60,10 +59,7 @@ export default class ElementService {
         throw new ValidationError(resolution.problem);
       }
 
-      const isContent: boolean = getBaseNodeRef(context, resolution.ref) === BASE_NODE_REF.Content;
-      const fields: ModelAttribute[] = getNodeAttributes(context, resolution.ref).filter(
-        (field) => !isContent || field.attribute.name !== TEXT_BODY_PROPERTY,
-      );
+      const fields: ModelAttribute[] = getNodeAttributes(context, resolution.ref);
 
       this.validateProperties(context, properties, fields);
 

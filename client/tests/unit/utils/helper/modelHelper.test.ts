@@ -20,6 +20,7 @@ import {
   getTextShapes,
 } from "../../../../src/utils/helper/modelHelper";
 import { addNativeShapes } from "../../../fixtures/nativeMappings";
+import ConfigValidationError from "../../../../src/errors/configValidation.error";
 
 /**
  * A model for the resolution of stored names:
@@ -257,9 +258,9 @@ describe("getReferenceTargetRefs, getMissingReferences", () => {
   });
 
   test("keeps the targets of an unbounded rule", () => {
-    expect(
-      getReferenceTargetRefs(reference.context, shape, [reference.refs.letter, reference.refs.letter]).toSorted(),
-    ).toEqual([reference.refs.person, reference.refs.letter].toSorted());
+    expect(getReferenceTargetRefs(reference.context, shape, [reference.refs.letter, reference.refs.letter]).toSorted()).toEqual(
+      [reference.refs.person, reference.refs.letter].toSorted(),
+    );
   });
 });
 
@@ -326,11 +327,30 @@ function buildSettingsTestModel() {
 describe("settings by ref", () => {
   const { mappings, parse, refs } = buildSettingsTestModel();
 
+  /**
+   * The messages of the problems a parse fails with.
+   *
+   * @param run - The parse, expected to throw a `ConfigValidationError`.
+   */
+  function problemsOf(run: () => unknown): string[] {
+    try {
+      run();
+    } catch (error: unknown) {
+      if (error instanceof ConfigValidationError) {
+        return error.findings.filter((finding) => finding.severity === "problem").map((finding) => finding.message);
+      }
+
+      throw error;
+    }
+
+    throw new Error("The parse didn't fail.");
+  }
+
   test("every native type of the text editor needs a mapping", () => {
     const withoutParagraph = mappings.filter((mapping) => mapping.native !== "paragraph");
 
-    expect(() => parse({ classifiers: {}, annotations: {} }, withoutParagraph)).toThrow(
-      'the native type "paragraph" is not mapped to an annotation shape',
+    expect(problemsOf(() => parse({ classifiers: {}, annotations: {} }, withoutParagraph))).toContainEqual(
+      expect.stringContaining('the native type "paragraph" is not mapped to an annotation shape'),
     );
   });
 
@@ -367,8 +387,8 @@ describe("settings by ref", () => {
   });
 
   test("a ref of another kind than its section is fatal", () => {
-    expect(() => parse({ classifiers: { [refs.persName]: { name: "persName" } }, annotations: {} })).toThrow(
-      "not a node classifier",
+    expect(problemsOf(() => parse({ classifiers: { [refs.persName]: { name: "persName" } }, annotations: {} }))).toContainEqual(
+      expect.stringContaining("not a node classifier"),
     );
   });
 
@@ -383,7 +403,9 @@ describe("settings by ref", () => {
   });
 
   test("a Content refinement needs a medium", () => {
-    expect(() => parse({ classifiers: { [refs.text]: { name: "Text" } }, annotations: {} })).toThrow("has no medium");
+    expect(problemsOf(() => parse({ classifiers: { [refs.text]: { name: "Text" } }, annotations: {} }))).toContainEqual(
+      expect.stringContaining("has no medium"),
+    );
   });
 
   test("kind-specific options are checked per section", () => {

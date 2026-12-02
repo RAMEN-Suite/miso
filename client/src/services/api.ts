@@ -74,9 +74,7 @@ export default class ApiService {
   public async checkDatabaseConnection(): Promise<void> {
     const url: string = `${this.baseUrl}/health`;
 
-    const response: Response = await this.request(url);
-
-    return await response.json();
+    await this.request(url);
   }
 
   /**

@@ -12,16 +12,26 @@ export default class Neo4jDriver {
   public static instance: Driver;
 
   /**
-   * Checks the health of the database connection.
+   * Checks the health of the database connection: that the server answers and accepts the login, and that the app's
+   * database (`DATABASE_NAME`) can be queried.
    *
    * @returns {Promise<ServerInfo>} The server information of the database.
-   * @throws {AppError} A `DatabaseConnectionError` if the database is unreachable, see {@linkcode toAppError}.
+   * @throws {AppError} A `DatabaseConnectionError` if the database is unreachable or rejects the app's settings, see
+   * {@linkcode toAppError}.
    */
   public static async checkDatabaseConnection(): Promise<ServerInfo> {
+    const session: Session = this.openSession();
+
     try {
-      return await this.instance.getServerInfo();
+      const serverInfo: ServerInfo = await this.instance.getServerInfo();
+
+      await session.executeRead((tx) => tx.run("CALL db.ping()"));
+
+      return serverInfo;
     } catch (error: unknown) {
       throw this.toAppError(error);
+    } finally {
+      await session.close();
     }
   }
 
@@ -35,8 +45,7 @@ export default class Neo4jDriver {
    * @throws {AppError} The error the work threw (e.g. a `ValidationError`), or a database error.
    */
   public static async commitOrRollback<T>(work: (tx: ManagedTransaction) => Promise<T>): Promise<T> {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment -- neo4j-driver declares `SessionConfig` as a class, but its API takes a plain object
-    const session: Session = this.instance.session({ database: env.DATABASE_NAME });
+    const session: Session = this.openSession();
 
     try {
       return await session.executeWrite(work);
@@ -68,6 +77,17 @@ export default class Neo4jDriver {
     }
 
     return this.instance;
+  }
+
+  /**
+   * Opens a session on the app's database (`DATABASE_NAME`). Every database call goes through it, so the health check
+   * and the queries use the same database.
+   *
+   * @returns {Session} The session; the caller closes it.
+   */
+  private static openSession(): Session {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment -- neo4j-driver declares `SessionConfig` as a class, but its API takes a plain object
+    return this.instance.session({ database: env.DATABASE_NAME });
   }
 
   /**

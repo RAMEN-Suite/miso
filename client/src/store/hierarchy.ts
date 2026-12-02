@@ -18,6 +18,7 @@ import { useSmartViewsStore } from "./smartViews";
 import { cloneDeep } from "../utils/helper/helper";
 import { addExistingNode, toGraphNode } from "../utils/helper/editGraph";
 import { getBaseNodeLabel } from "../utils/helper/modelHelper";
+import { getErrorMessage } from "../utils/helper/error";
 import { useTextPreview } from "../composables/useTextPreview";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- This is used in the TSDoc as reference, so keep it
 import type HierarchyColumn from "../components/HierarchyColumn.vue";
@@ -39,7 +40,7 @@ let store: ReturnType<typeof createStore> | undefined = undefined;
  */
 function createStore() {
   return scope.run(() => {
-    const { api } = useAppStore();
+    const { api, addToastMessage } = useAppStore();
     const { getAllCollectionAttributes, getHierarchyClassifierRefs, getModelContext } = useConfigStore();
     const { getSmartViewFilters } = useSmartViewsStore();
     const { getTextPreviewShapeRefs } = useTextPreview();
@@ -269,7 +270,6 @@ function createStore() {
         isFetchingFocus.value = true;
 
         try {
-          // TODO: Handle errors
           const [collection, graph] = await Promise.all([api.getCollection(uuid), api.getAnnotationGraph(uuid)]);
 
           addExistingNode(graph, toGraphNode(getModelContext(), cloneDeep(collection)));
@@ -287,7 +287,6 @@ function createStore() {
       isFetchingFocus.value = true;
 
       try {
-        // TODO: Handle errors
         const [content, annotations] = await Promise.all([
           api.getContent(uuid),
           api.getAnnotations(uuid, { shapes: getTextPreviewShapeRefs() }),
@@ -361,7 +360,8 @@ function createStore() {
     }
 
     /**
-     * Loads the focus pane data for the last path item. Nothing is loaded for an empty path or a multiselection.
+     * Loads the focus pane data for the last path item. Nothing is loaded for an empty path or a multiselection. A failed
+     * load clears the focus and shows the error.
      *
      * @returns {Promise<void>} Resolves when the focus is set (or the result was discarded as stale).
      */
@@ -374,7 +374,23 @@ function createStore() {
         return;
       }
 
-      const focusData: FocusData = await fetchFocusData(path.value[path.value.length - 1]);
+      let focusData: FocusData | null;
+
+      try {
+        focusData = await fetchFocusData(path.value[path.value.length - 1]);
+      } catch (error: unknown) {
+        console.error("Error loading the focus:", error);
+        focusData = null;
+
+        if (token === focusRequestToken) {
+          addToastMessage({
+            severity: "error",
+            summary: "Not loaded",
+            detail: getErrorMessage(error, "The selected item could not be loaded."),
+            life: 8000,
+          });
+        }
+      }
 
       // A newer selection has been made while this request was in flight — discard the stale result
       if (token === focusRequestToken) {

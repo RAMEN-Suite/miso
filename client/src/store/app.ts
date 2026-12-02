@@ -3,8 +3,10 @@ import ApiService from "../services/api";
 import { useConfigStore } from "./config";
 import { DynamicDialogInstance } from "primevue/dynamicdialogoptions";
 import { ToastMessageOptions, ToastServiceMethods } from "primevue";
-import AppError from "../utils/errors/app.error";
-import { ParsedMisoConfig, parseMisoConfig } from "../schemas/misoConfig.schema";
+import ApiError from "../errors/api.error";
+import AppError from "../errors/app.error";
+import ConfigValidationError from "../errors/configValidation.error";
+import { parseMisoConfig } from "../schemas/misoConfig.schema";
 
 const { initializeConfig } = useConfigStore();
 
@@ -19,7 +21,7 @@ const toast = ref<ToastServiceMethods | null>(null);
 
 // Fetch status
 const isFetching = ref<boolean>(false);
-const error = ref<AppError | null>(null);
+const error = ref<Error | null>(null);
 
 /**
  * Returns an object containing methods for fetching data from the API and initializing the application.
@@ -76,12 +78,22 @@ export function useAppStore() {
    * Fetches the Miso config, validates it and initializes the config store with it.
    *
    * @returns {Promise<void>} A promise that resolves when the operation is complete.
-   * @throws {ConfigValidationError} If the fetched config does not have the expected format or its model is invalid.
+   * @throws {ConfigValidationError} If the config has problems, found by the server or by the client's checks.
    */
   async function fetchAndInitializeConfig(): Promise<void> {
-    const parsed: ParsedMisoConfig = parseMisoConfig(await api.getConfig());
+    let data: unknown;
 
-    initializeConfig(parsed);
+    try {
+      data = await api.getConfig();
+    } catch (fetchError: unknown) {
+      if (fetchError instanceof ApiError && fetchError.problem.code === "config-invalid") {
+        throw new ConfigValidationError(fetchError.problem.issues, { cause: fetchError });
+      }
+
+      throw fetchError;
+    }
+
+    initializeConfig(parseMisoConfig(data));
   }
 
   /**
@@ -110,7 +122,7 @@ export function useAppStore() {
       await fetchAndInitializeConfig();
     } catch (e: unknown) {
       console.error("Error initializing the app:", e);
-      error.value = e as AppError;
+      error.value = e instanceof Error ? e : new AppError("The app could not be started.", { cause: e });
     } finally {
       isFetching.value = false;
     }

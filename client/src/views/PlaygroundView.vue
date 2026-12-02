@@ -20,6 +20,7 @@ import type {
 import { ref } from "vue";
 import Button from "primevue/button";
 import { useConfigStore } from "../store/config";
+import { getErrorMessage } from "../utils/helper/error";
 
 interface AttributeRow {
   name: string;
@@ -71,7 +72,7 @@ let loadError: string | undefined;
 try {
   edition = getModelContext().model;
 } catch (error: unknown) {
-  loadError = error instanceof Error ? error.message : String(error);
+  loadError = getErrorMessage(error, "The playground could not be loaded.");
 }
 
 function formatBounds(bounds: Bounds): string {
@@ -98,24 +99,20 @@ function getLocalNodes(edition: RamenModel): Node[] {
 }
 
 function buildNodeRows(edition: RamenModel): NodeRow[] {
-  return getLocalNodes(edition).map(
-    (node: Node): NodeRow => ({
-      name: node.name,
-      lineage: edition
-        .getNodeLineage(node)
-        .map((item) => item.name)
-        .join(" › "),
-      attributes: edition.getAttributes(node).map(
-        (attribute: AttributeInfo): AttributeRow => ({
-          name: attribute.name,
-          type: typeName(edition, attribute.typeId),
-          bounds: formatBounds(attribute.bounds),
-          declaredBy: attribute.declaredBy.name,
-          inherited: attribute.inherited,
-        }),
-      ),
-    }),
-  );
+  return getLocalNodes(edition).map((node: Node): NodeRow => ({
+    name: node.name,
+    lineage: edition
+      .getNodeLineage(node)
+      .map((item) => item.name)
+      .join(" › "),
+    attributes: edition.getAttributes(node).map((attribute: AttributeInfo): AttributeRow => ({
+      name: attribute.name,
+      type: typeName(edition, attribute.typeId),
+      bounds: formatBounds(attribute.bounds),
+      declaredBy: attribute.declaredBy.name,
+      inherited: attribute.inherited,
+    })),
+  }));
 }
 
 function formatConstraint(constraint: Constraint): string {
@@ -136,37 +133,37 @@ function formatLiteral(literal: Literal): string {
 
 // Built-in value types first, then the declared ones of every loaded model (imported base model and project)
 function buildDataTypeRows(edition: RamenModel): DataTypeRow[] {
-  const builtinRows: DataTypeRow[] = BUILTIN_TYPES.map(
-    (name: string): DataTypeRow => ({ name, baseType: "—", model: "built-in", constraints: [], literals: [] }),
-  );
+  const builtinRows: DataTypeRow[] = BUILTIN_TYPES.map((name: string): DataTypeRow => ({
+    name,
+    baseType: "—",
+    model: "built-in",
+    constraints: [],
+    literals: [],
+  }));
 
   const declaredRows: DataTypeRow[] = edition.getModels().flatMap((model: Model): DataTypeRow[] =>
     model.classifiers
       .filter((classifier): classifier is DataType => classifier.kind === "DataType")
-      .map(
-        (dataType: DataType): DataTypeRow => ({
-          name: dataType.name,
-          baseType: dataType.baseType,
-          model: model.name,
-          constraints: (dataType.constraints ?? []).map(formatConstraint),
-          literals: (dataType.literals ?? []).map(formatLiteral),
-        }),
-      ),
+      .map((dataType: DataType): DataTypeRow => ({
+        name: dataType.name,
+        baseType: dataType.baseType,
+        model: model.name,
+        constraints: (dataType.constraints ?? []).map(formatConstraint),
+        literals: (dataType.literals ?? []).map(formatLiteral),
+      })),
   );
 
   return [...builtinRows, ...declaredRows];
 }
 
 function buildRelationRows(edition: RamenModel): RelationRow[] {
-  return edition.getModel().relations.map(
-    (relation: Relation): RelationRow => ({
-      name: relation.name,
-      from: nodeName(edition, relation.from.nodeId),
-      to: nodeName(edition, relation.to.nodeId),
-      fromBounds: formatBounds(relation.from.bounds),
-      toBounds: formatBounds(relation.to.bounds),
-    }),
-  );
+  return edition.getModel().relations.map((relation: Relation): RelationRow => ({
+    name: relation.name,
+    from: nodeName(edition, relation.from.nodeId),
+    to: nodeName(edition, relation.to.nodeId),
+    fromBounds: formatBounds(relation.from.bounds),
+    toBounds: formatBounds(relation.to.bounds),
+  }));
 }
 
 function describeProperty(edition: RamenModel, property: AnnotationShapeProperty): string {
@@ -194,26 +191,20 @@ function describeRelationRule(edition: RamenModel, rule: AnnotationShapeRelation
 }
 
 function buildAnnotationRows(edition: RamenModel): AnnotationRow[] {
-  return edition.getAnnotationShapes().map(
-    (annotation: AnnotationShape): AnnotationRow => ({
-      type: annotation.type,
-      properties: annotation.properties.map((property: AnnotationShapeProperty): string => describeProperty(edition, property)),
-      relations: annotation.relations.map((rule: AnnotationShapeRelation): string => describeRelationRule(edition, rule)),
-    }),
-  );
+  return edition.getAnnotationShapes().map((annotation: AnnotationShape): AnnotationRow => ({
+    type: annotation.type,
+    properties: annotation.properties.map((property: AnnotationShapeProperty): string => describeProperty(edition, property)),
+    relations: annotation.relations.map((rule: AnnotationShapeRelation): string => describeRelationRule(edition, rule)),
+  }));
 }
 
 // Every local node that allows at least one annotation type
 function buildCarrierRows(edition: RamenModel): CarrierRow[] {
   return getLocalNodes(edition)
-    .map(
-      (node: Node): CarrierRow => ({
-        carrier: node.name,
-        types: edition
-          .suggestAnnotationShapesForNode(node)
-          .map((suggestion: AnnotationShapeSuggestion): string => suggestion.type),
-      }),
-    )
+    .map((node: Node): CarrierRow => ({
+      carrier: node.name,
+      types: edition.suggestAnnotationShapesForNode(node).map((suggestion: AnnotationShapeSuggestion): string => suggestion.type),
+    }))
     .filter((row: CarrierRow): boolean => row.types.length > 0);
 }
 
@@ -376,8 +367,7 @@ function formatDiagnostic(diagnostic: Diagnostic): string {
         <h3 class="font-semibold mt-4">Allowed annotation types per node</h3>
         <ul>
           <li v-for="row in carrierRows" :key="row.carrier">
-            <strong>{{ row.carrier }}</strong
-            >: {{ row.types.join(", ") || "—" }}
+            <strong>{{ row.carrier }}</strong>: {{ row.types.join(", ") || "—" }}
           </li>
         </ul>
       </section>

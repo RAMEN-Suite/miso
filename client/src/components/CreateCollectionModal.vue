@@ -6,6 +6,7 @@ import { CollectionNode, EditGraph, HierarchyNode, ModelContext, NodeTypeOption 
 import FormPropertiesSection from "./FormPropertiesSection.vue";
 import CollectionLabelInput from "./CollectionLabelInput.vue";
 import { useAppStore } from "../store/app";
+import { getErrorMessage } from "../utils/helper/error";
 import { useConfigStore } from "../store/config";
 import { BASE_NODE_REF, createCollectionNode } from "../config/ramen";
 import { validateValue } from "../utils/helper/modelHelper";
@@ -100,12 +101,13 @@ async function handleSubmit() {
     emit("success", collectionNodeToAdd);
 
     dialogRef?.value.close({ collection: collectionNodeToAdd });
-  } catch {
+  } catch (error: unknown) {
+    console.error("Error creating the node:", error);
     addToastMessage({
       severity: "error",
-      summary: "Error",
-      detail: "Failed to create collection.",
-      life: 3000,
+      summary: "Not created",
+      detail: getErrorMessage(error, "It could not be created."),
+      life: 8000,
     });
   } finally {
     isLoading.value = false;

@@ -6,6 +6,7 @@ import { DynamicDialogInstance } from "primevue/dynamicdialogoptions";
 import { AnnotationNode, EditGraph, EditNode, ModelAttribute, WriteResponse } from "../models/types";
 import { isVisible } from "../utils/helper/modelHelper";
 import { useAppStore } from "../store/app";
+import { getErrorMessage } from "../utils/helper/error";
 import { useConfigStore } from "../store/config";
 import { checkAnnotationValidity, cloneDeep, pruneUnconfiguredProperties } from "../utils/helper/helper";
 import { findNode, referencesOf, updateNode } from "../utils/helper/editGraph";
@@ -113,7 +114,12 @@ async function handleSubmit(): Promise<void> {
     emit("saved", prepared, result.deletedOrphans);
     closeModal();
   } catch (error: unknown) {
-    addToastMessage({ severity: "error", summary: "Not saved", detail: (error as Error).message, life: 4000 });
+    addToastMessage({
+      severity: "error",
+      summary: "Not saved",
+      detail: getErrorMessage(error, "The annotation could not be saved."),
+      life: 8000,
+    });
   } finally {
     isLoading.value = false;
   }

@@ -2,6 +2,7 @@ import { readonly, ref } from "vue";
 import { useAppStore } from "./app";
 import { ContentNode } from "../models/types";
 import { cloneDeep } from "../utils/helper/helper";
+import AppError from "../errors/app.error";
 
 const { api } = useAppStore();
 
@@ -24,7 +25,7 @@ export function useTextStore() {
 
       initializeText(content);
     } catch (e: unknown) {
-      error.value = e as Error;
+      error.value = e instanceof Error ? e : new AppError("The text could not be loaded.", { cause: e });
       console.error("Error fetching text:", e);
     } finally {
       isFetching.value = false;

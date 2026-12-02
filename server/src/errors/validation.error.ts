@@ -1,4 +1,4 @@
-import AppError from "./app.error.js";
+import AppError, { type AppErrorOptions } from "./app.error.js";
 import type { ElementDiagnostic } from "../models/types.js";
 
 /**
@@ -7,11 +7,11 @@ import type { ElementDiagnostic } from "../models/types.js";
  * @extends {AppError} - The generic `AppError` class.
  */
 export default class ValidationError extends AppError {
-  /** The findings of a write validated with the model, sent with the error response */
-  public diagnostics?: ElementDiagnostic[];
+  /** The findings of a write validated with the model, sent as `issues` of the error response */
+  public readonly diagnostics?: ElementDiagnostic[];
 
-  constructor(message: string, diagnostics?: ElementDiagnostic[]) {
-    super(400, message);
-    this.diagnostics = diagnostics;
+  constructor(message: string, options?: AppErrorOptions & { diagnostics?: ElementDiagnostic[] }) {
+    super(400, "validation-failed", message, options);
+    this.diagnostics = options?.diagnostics;
   }
 }

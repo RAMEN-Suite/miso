@@ -476,7 +476,7 @@ export function validateValue(context: ModelContext, entry: ModelAttribute, valu
     return result.diagnostics.filter((diagnostic) => diagnostic.severity === "error").map((diagnostic) => diagnostic.message);
   } catch (error: unknown) {
     // RAMEN core throws if the attribute is not on the node or shape, which would be a broken config
-    return [(error as Error).message];
+    return [error instanceof Error ? error.message : String(error)];
   }
 }
 

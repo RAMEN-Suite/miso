@@ -28,7 +28,7 @@ const emit = defineEmits<{
 const { getContentAttributes, getModelContext } = useConfigStore();
 
 const newContentNode = ref<ContentNode>(createContentNode(props.nodeType));
-// The text has its own input above the form
+// The text has its own input below the form
 const contentFields = computed<ModelAttribute[]>(() =>
   getContentAttributes(newContentNode.value).filter((field) => field.attribute.name !== TEXT_BODY_PROPERTY),
 );
@@ -60,6 +60,7 @@ function handleSubmit(): void {
 <template>
   <div class="form-container flex flex-col gap-4">
     <div class="form-body flex flex-col gap-3">
+      <FormPropertiesSection v-model="newContentNode.properties" :fields="contentFields" mode="edit" :disabled="loading" />
       <!-- eslint-disable vuejs-accessibility/no-autofocus -- Intended initial focus inside the form -->
       <Textarea
         id="text-input"
@@ -71,7 +72,6 @@ function handleSubmit(): void {
         autofocus
       />
       <!-- eslint-enable vuejs-accessibility/no-autofocus -->
-      <FormPropertiesSection v-model="newContentNode.properties" :fields="contentFields" mode="edit" :disabled="loading" />
     </div>
     <div class="form-footer flex justify-center gap-2">
       <Button

@@ -336,8 +336,7 @@ function handleTagToggle(option: TagOption): void {
   white-space: nowrap;
 }
 
-/* Nested under .tag-pill to beat CollectionFocusPane's `position: relative` on all descendants */
-.tag-pill .tag-pill-remove {
+.tag-pill-remove {
   position: absolute;
   top: 0;
   right: 0;

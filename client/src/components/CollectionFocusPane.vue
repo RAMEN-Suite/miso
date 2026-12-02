@@ -519,8 +519,7 @@ function transferDataToListItems(data: CollectionNode): void {
   outline: 1px solid grey;
 }
 
-.collection-focus-pane,
-.collection-focus-pane * {
+.collection-focus-pane {
   position: relative;
   z-index: var(--z-index-focus-pane);
 }

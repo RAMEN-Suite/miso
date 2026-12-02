@@ -139,6 +139,7 @@ const objectValue = computed<string>(() => {
     :invalid="isInvalid"
     size="small"
     show-buttons
+    fluid
   />
   <InputNumber
     v-else-if="isFloat(valueType)"
@@ -150,6 +151,7 @@ const objectValue = computed<string>(() => {
     :max-fraction-digits="20"
     size="small"
     show-buttons
+    fluid
   />
   <InputText
     v-else-if="isTemporal(valueType)"

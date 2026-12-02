@@ -1,7 +1,8 @@
 import express, { Request, Response, Router } from "express";
 import ElementService from "../services/element.service.js";
 import { WriteResponse } from "../models/types.js";
-import { parseRequest, WritePayload, writePayloadSchema } from "../schemas/request.schema.js";
+import { parseRequest } from "../schemas/request.schema.js";
+import { WritePayload, writePayloadSchema } from "../schemas/requestFormats.schema.js";
 
 const router: Router = express.Router();
 

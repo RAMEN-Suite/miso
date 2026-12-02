@@ -5,7 +5,7 @@ import { IText } from "./IText.js";
 import type { AnnotationShape, Attribute, Diagnostic, Node as RamenNode, Owned, RamenModel } from "@ramen-suite/core";
 import type { IMisoConfig } from "./IMisoConfig.js";
 import type { ProblemCode } from "../constants.js";
-import type { FilterSpec, FilterTarget, HierarchyScope } from "../schemas/request.schema.js";
+import type { FilterSpec, FilterTarget, HierarchyScope } from "../schemas/requestFormats.schema.js";
 
 /** The model and the config every model lookup works on */
 export interface ModelContext {
@@ -186,16 +186,15 @@ export interface HierarchyQuery {
   properties: Map<string, ModelAttribute>;
 }
 
-// The filter and scope types of hierarchy listings are derived from their request schemas
+// The filter, sort and scope types of hierarchy listings are derived from their request schemas
 export type {
   FilterComparator,
   FilterCondition,
-  FilterOperator,
   FilterRule,
   FilterSpec,
   FilterTarget,
   HierarchyScope,
-} from "../schemas/request.schema.js";
+} from "../schemas/requestFormats.schema.js";
 
 export type EntityNode = Node<IEntity>;
 

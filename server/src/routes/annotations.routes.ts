@@ -2,7 +2,8 @@ import express, { Request, Response, Router } from "express";
 import { z } from "zod";
 import AnnotationService from "../services/annotation.service.js";
 import { ElementResponse } from "../models/types.js";
-import { commaListSchema, parseRequest, uuidSchema } from "../schemas/request.schema.js";
+import { commaListSchema, parseRequest } from "../schemas/request.schema.js";
+import { uuidSchema } from "../schemas/requestFormats.schema.js";
 
 const router: Router = express.Router();
 

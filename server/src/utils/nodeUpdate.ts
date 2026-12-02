@@ -1,6 +1,6 @@
 import { ModelRef } from "@ramen-suite/core";
 import ValidationError from "../errors/validation.error.js";
-import type { WritePayload } from "../schemas/request.schema.js";
+import type { WritePayload } from "../schemas/requestFormats.schema.js";
 import {
   ElementNode,
   ElementRelation,

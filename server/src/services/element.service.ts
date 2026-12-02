@@ -1,5 +1,5 @@
 import { ModelContext, NodeUpdateObject, WriteResponse } from "../models/types.js";
-import type { WritePayload } from "../schemas/request.schema.js";
+import type { WritePayload } from "../schemas/requestFormats.schema.js";
 import { toNodeChanges } from "../utils/nodeUpdate.js";
 import ConfigService from "./config.service.js";
 import WriteValidationService from "./writeValidation.service.js";

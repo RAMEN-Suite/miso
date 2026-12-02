@@ -4,7 +4,6 @@ import type {
   BaseNodeLabel,
   EditGraph,
   EditNode,
-  ElementGraph,
   ElementNode,
   ElementRelation,
   ModelAnnotationShape,
@@ -15,6 +14,7 @@ import type {
 import { BASE_NODE_REF, type RelationType } from "../../config/ramen";
 import { familyRefOf, findShape, getBaseNodeLabel, getBaseNodeRef, getClassifierRef, resolveRelationRef } from "./modelHelper";
 import { findNode } from "./editGraph";
+import { type WritePayload, writePayloadSchema } from "../../schemas/requestFormats.schema";
 
 /**
  * Converts the client's editing state into the flat write payload (`ElementGraph` with statuses): nodes with
@@ -148,10 +148,11 @@ export function toContentSaveGraph(
  *
  * @param {ModelContext} context - The model context.
  * @param {EditGraph} graph - The editing state.
- * @returns {ElementGraph} The nodes and relations to write.
+ * @returns {WritePayload} The nodes and relations to write, parsed with the server's request format.
  * @throws {Error} If a changed node has neither a classifier nor a base node label.
+ * @throws {ZodError} If the payload doesn't match {@linkcode writePayloadSchema}, e.g. a node without uuid.
  */
-export function toWritePayload(context: ModelContext, graph: EditGraph): ElementGraph {
+export function toWritePayload(context: ModelContext, graph: EditGraph): WritePayload {
   const nodes: ElementNode[] = graph.nodes
     .filter((node) => node.status !== "unchanged")
     .map(({ nodeLabels, ...node }) => {
@@ -171,5 +172,5 @@ export function toWritePayload(context: ModelContext, graph: EditGraph): Element
     .filter((relation) => relation.status !== "unchanged")
     .map((relation) => ({ ...relation }));
 
-  return { nodes, relations };
+  return writePayloadSchema.parse({ nodes, relations });
 }

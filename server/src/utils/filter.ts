@@ -10,7 +10,7 @@ import {
   ModelAttribute,
   ModelContext,
 } from "../models/types.js";
-import { isEmptyFilterValue, LIST_COMPARATORS } from "../schemas/request.schema.js";
+import { isEmptyFilterValue, LIST_COMPARATORS } from "../schemas/requestFormats.schema.js";
 import { BASE_NODE_REF, AttributeValueType } from "./ramen.js";
 import { getNodeAttributes, getOptions, getRefinements, getValueType, isList } from "./modelHelper.js";
 import { isBoolean, isDate, isNumeric, isString } from "./propertyType.js";

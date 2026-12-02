@@ -13,7 +13,6 @@ import {
   HierarchyScope,
   HierarchySort,
   ElementDiagnostic,
-  ElementGraph,
   ElementResponse,
   WriteResponse,
 } from "../models/types";
@@ -21,6 +20,7 @@ import NetworkError from "../errors/network.error";
 import { useConfigStore } from "../store/config";
 import { useAppStore } from "../store/app";
 import { toWritePayload } from "../utils/helper/writePayload";
+import type { WritePayload } from "../schemas/requestFormats.schema";
 import { toAncestryPaths, toAnnotations, toEditGraph, toNode, toNodes } from "../utils/helper/readPayload";
 import { summarizeDiagnostics, toApiError } from "../utils/helper/error";
 
@@ -379,7 +379,7 @@ export default class ApiService {
    */
   public async saveGraph(graph: EditGraph, signal?: AbortSignal): Promise<WriteResponse> {
     const url: string = `${this.baseUrl}/elements`;
-    const payload: ElementGraph = toWritePayload(useConfigStore().getModelContext(), graph);
+    const payload: WritePayload = toWritePayload(useConfigStore().getModelContext(), graph);
 
     const response: Response = await this.request(url, this.jsonBodyRequest(payload, { signal }));
 

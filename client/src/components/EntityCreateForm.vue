@@ -15,11 +15,10 @@ const props = defineProps<{
   initialLabel?: string;
 }>();
 
-const emit =
-  defineEmits<
-    /** The new Entity with a trimmed label, unsaved: it is saved together with whatever refers to it */
-    (e: "submit", entity: EntityNode) => void
-  >();
+const emit = defineEmits<
+  /** The new Entity with a trimmed label, unsaved: it is saved together with whatever refers to it */
+  (e: "submit", entity: EntityNode) => void
+>();
 
 const { getEntityAttributes, getModelContext } = useConfigStore();
 

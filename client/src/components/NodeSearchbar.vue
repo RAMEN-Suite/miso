@@ -386,7 +386,7 @@ defineExpose({ focus });
         </div>
       </template>
       <template #empty>
-        <slot name="empty" />
+        <slot name="empty" :search="visibleSearchInput" />
       </template>
       <template #option="{ option }">
         <div class="result-item">

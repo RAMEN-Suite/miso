@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onMounted, ref, useTemplateRef } from "vue";
 import Button from "primevue/button";
 import Textarea from "primevue/textarea";
 import { ContentNode, ModelAttribute, NodeTypeOption } from "../models/types";
@@ -28,6 +28,8 @@ const emit = defineEmits<{
 
 const { getContentAttributes, getModelContext } = useConfigStore();
 
+const form = useTemplateRef<HTMLElement>("form");
+
 const newContentNode = ref<ContentNode>(createContentNode(props.nodeType));
 // The text has its own input below the form
 const contentFields = computed<ModelAttribute[]>(() =>
@@ -43,6 +45,25 @@ const inputIsValid = computed<boolean>(
       (field) => validateValue(getModelContext(), field, newContentNode.value.properties[field.attribute.name]).length === 0,
     ),
 );
+
+onMounted(focusFirstInput);
+
+/**
+ * Focuses the first enabled input or textarea of the form (a property, else the text) and marks it `autofocus`, so a
+ * dialog opening around the form focuses it as well.
+ *
+ * @returns {void} This function does not return any value.
+ */
+function focusFirstInput(): void {
+  const input: HTMLElement | null | undefined = form.value?.querySelector<HTMLElement>(
+    'input:not([type="hidden"]):not(:disabled), textarea:not(:disabled)',
+  );
+
+  if (input) {
+    input.setAttribute("autofocus", "");
+    input.focus();
+  }
+}
 
 /**
  * Emits the new Content with its line breaks replaced by spaces.
@@ -61,20 +82,17 @@ function handleSubmit(): void {
 </script>
 
 <template>
-  <div class="form-container flex flex-col gap-4">
+  <div ref="form" class="form-container flex flex-col gap-4">
     <div class="form-body flex flex-col gap-3">
       <FormPropertiesSection v-model="newContentNode.properties" :fields="contentFields" mode="edit" :disabled="loading" />
-      <!-- eslint-disable vuejs-accessibility/no-autofocus -- Intended initial focus inside the form -->
       <Textarea
         id="text-input"
         v-model="newContentNode.properties.text"
-        class="w-full"
+        class="text-input w-full"
         rows="6"
         placeholder="Add some text"
         :disabled="loading"
-        autofocus
       />
-      <!-- eslint-enable vuejs-accessibility/no-autofocus -->
     </div>
     <div class="form-footer flex justify-center gap-2">
       <Button
@@ -107,6 +125,11 @@ function handleSubmit(): void {
   flex-grow: 1;
   min-height: 0;
   overflow-y: auto;
+}
+
+/* Fills the space the properties leave, at least its rows */
+.text-input {
+  flex-grow: 1;
 }
 
 .form-footer {

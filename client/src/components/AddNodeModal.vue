@@ -33,6 +33,8 @@ const canCreateNode = computed<boolean>(() => baseNodeLabel === "Content" || bas
 
 /** Whether the create form is shown instead of the search */
 const isCreating = ref<boolean>(false);
+/** The search text the create form was opened with, the label of a new Entity */
+const initialLabel = ref<string>("");
 
 watch(() => route.path, closeModal);
 
@@ -61,6 +63,17 @@ function handleSearchItemSelected(item: CollectionNode | ContentNode | EntityNod
 }
 
 /**
+ * Shows the create form instead of the search.
+ *
+ * @param {string} search - The typed search text, the label of a new Entity.
+ * @returns {void} This function does not return any value.
+ */
+function openCreateForm(search: string): void {
+  initialLabel.value = search.trim();
+  isCreating.value = true;
+}
+
+/**
  * Hands the picked node over as the new reference and closes the modal.
  *
  * @param {PickedNode} picked - The picked node.
@@ -77,7 +90,7 @@ function submitNode(picked: PickedNode): void {
   <div class="modal-container">
     <template v-if="!isCreating">
       <NodeSearchbar :classifier-ref="nodeType.classifierRef" @item-selected="handleSearchItemSelected">
-        <template v-if="canCreateNode" #empty>
+        <template v-if="canCreateNode" #empty="{ search }">
           <div class="flex flex-col items-center gap-2">
             <span>No results found</span>
             <Button
@@ -86,7 +99,7 @@ function submitNode(picked: PickedNode): void {
               severity="secondary"
               size="small"
               :title="`Create a new ${nodeType.name} node`"
-              @click="isCreating = true"
+              @click="openCreateForm(search)"
             />
           </div>
         </template>
@@ -103,7 +116,7 @@ function submitNode(picked: PickedNode): void {
           severity="secondary"
           class="w-full"
           :title="`Create a new ${nodeType.name} node`"
-          @click="isCreating = true"
+          @click="openCreateForm('')"
         />
       </template>
     </template>
@@ -119,6 +132,7 @@ function submitNode(picked: PickedNode): void {
       <EntityCreateForm
         v-else-if="baseNodeLabel === 'Entity'"
         :node-type="nodeType"
+        :initial-label="initialLabel"
         @submit="handleNodeCreated"
         @cancel="isCreating = false"
       />

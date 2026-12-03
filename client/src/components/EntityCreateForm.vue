@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onMounted, ref, useTemplateRef } from "vue";
 import Button from "primevue/button";
 import { EntityNode, ModelAttribute, NodeTypeOption } from "../models/types";
 import FormPropertiesSection from "./FormPropertiesSection.vue";
@@ -11,6 +11,8 @@ import { validateValue } from "../utils/helper/modelHelper";
 const props = defineProps<{
   /** The type of the new Entity */
   nodeType: NodeTypeOption;
+  /** The label the form starts with */
+  initialLabel?: string;
 }>();
 
 const emit = defineEmits<{
@@ -21,7 +23,10 @@ const emit = defineEmits<{
 
 const { getEntityAttributes, getModelContext } = useConfigStore();
 
+const form = useTemplateRef<HTMLElement>("form");
+
 const newEntityNode = ref<EntityNode>(createEntityNode(props.nodeType));
+newEntityNode.value.properties.label = props.initialLabel ?? "";
 // The label has its own input above the form
 const entityFields = computed<ModelAttribute[]>(() =>
   getEntityAttributes(newEntityNode.value).filter((field) => field.attribute.name !== "label"),
@@ -34,6 +39,29 @@ const inputIsValid = computed<boolean>(
       (field) => validateValue(getModelContext(), field, newEntityNode.value.properties[field.attribute.name]).length === 0,
     ),
 );
+
+onMounted(focusLabel);
+
+/**
+ * Focuses the label, with the caret after a prefilled label.
+ *
+ * @returns {void} This function does not return any value.
+ */
+function focusLabel(): void {
+  const label: HTMLElement | null | undefined = form.value?.querySelector<HTMLElement>('[contenteditable="true"]');
+  const selection: Selection | null = window.getSelection();
+
+  if (!label) {
+    return;
+  }
+
+  label.focus();
+
+  if (selection) {
+    selection.selectAllChildren(label);
+    selection.collapseToEnd();
+  }
+}
 
 /**
  * Emits the new Entity with a trimmed label.
@@ -53,14 +81,11 @@ function handleSubmit(): void {
 </script>
 
 <template>
-  <div class="form-container flex flex-col gap-4 py-2">
-    <!-- eslint-disable vuejs-accessibility/no-autofocus -- Intended initial focus inside the form -->
+  <div ref="form" class="form-container flex flex-col gap-4 py-2">
     <CollectionLabelInput
       v-model:label="newEntityNode.properties.label"
       :placeholder="`Provide a ${nodeType.name} label`"
-      autofocus
     />
-    <!-- eslint-enable vuejs-accessibility/no-autofocus -->
 
     <div class="form-body flex flex-col gap-1 px-1">
       <FormPropertiesSection v-model="newEntityNode.properties" :fields="entityFields" mode="edit" />

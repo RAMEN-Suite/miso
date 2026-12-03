@@ -236,6 +236,12 @@ export type BaseNodeLabel = "Annotation" | "Collection" | "Entity" | "Content";
 /** The base node labels that can be searched for and referenced from an Annotation */
 export type ReferenceNodeLabel = Extract<BaseNodeLabel, "Collection" | "Entity" | "Content">;
 
+/** A node picked as reference: a stored one from the search, or a new one (`isNew`) from a create form */
+export interface PickedNode {
+  node: CollectionNode | ContentNode | EntityNode;
+  isNew: boolean;
+}
+
 /** Name of a layout component wrapping a route's view, resolved by `resolveLayout` */
 export type LayoutName = "default" | "blank";
 

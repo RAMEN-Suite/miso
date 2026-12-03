@@ -7,6 +7,7 @@ import {
   BaseNodeProperties,
   CollectionNode,
   ContentNode,
+  EntityNode,
   TextAnnotationRepresentation,
   ModelAnnotationShape,
   ModelAttribute,
@@ -385,6 +386,32 @@ export function useConfigStore() {
   }
 
   /**
+   * Returns the attributes of a Content, own and inherited, from its classifier. A Content whose labels can't be
+   * resolved gets the attributes of the RAMEN Content node.
+   *
+   * @param {ContentNode} content - The Content.
+   * @returns {ModelAttribute[]} The attributes, most general first, without identity attributes like `uuid`.
+   */
+  function getContentAttributes(content: ContentNode): ModelAttribute[] {
+    const context: ModelContext = getModelContext();
+
+    return getNodeAttributes(context, getClassifierRef(context, content) ?? BASE_NODE_REF.Content);
+  }
+
+  /**
+   * Returns the attributes of an Entity, own and inherited, from its classifier. An Entity whose labels can't be
+   * resolved gets the attributes of the RAMEN Entity node.
+   *
+   * @param {EntityNode} entity - The Entity.
+   * @returns {ModelAttribute[]} The attributes, most general first, without identity attributes like `uuid`.
+   */
+  function getEntityAttributes(entity: EntityNode): ModelAttribute[] {
+    const context: ModelContext = getModelContext();
+
+    return getNodeAttributes(context, getClassifierRef(context, entity) ?? BASE_NODE_REF.Entity);
+  }
+
+  /**
    * Returns the attributes of all Collection types, each name once (the first declaration wins). Used for filters and
    * sorting across types. With a parent, only the attributes of the Collection types allowed `PART_OF` it (see
    * {@linkcode getNodeTypeOptions}); the base Collection's attributes are always included.
@@ -620,7 +647,9 @@ export function useConfigStore() {
     getAnnotationShape,
     getCarriedAnnotationShapes,
     getCollectionAttributes,
+    getContentAttributes,
     getEditorOwnedProperties,
+    getEntityAttributes,
     getModelContext,
     getHierarchyClassifierRefs,
     getNativeShapes,

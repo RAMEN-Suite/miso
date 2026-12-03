@@ -6,13 +6,19 @@ import Panel from "primevue/panel";
 import { ref, watch } from "vue";
 import { useAppStore } from "../store/app.ts";
 import { getErrorMessage } from "../utils/helper/error.ts";
-import { NodeAncestry } from "../models/types.ts";
+import { ModelAttribute, NodeAncestry } from "../models/types.ts";
 import HierarchyBreadcrumbs from "./HierarchyBreadcrumbs.vue";
+import FormPropertiesSection from "./FormPropertiesSection.vue";
 
 const { api, addToastMessage } = useAppStore();
 
+/** The properties of the Content, edited in place and saved with the editor's save */
+const properties = defineModel<Record<string, unknown>>("properties", { required: true });
+
 const props = defineProps<{
   contentUuid: string;
+  /** The Content's properties to edit, without the text body */
+  fields: ModelAttribute[];
 }>();
 
 const paths = ref<NodeAncestry[]>([]);
@@ -66,6 +72,8 @@ watch(
     <template #toggleicon="{ collapsed }">
       <i :class="`icon-chevron-${collapsed ? 'down' : 'up'}`"></i>
     </template>
+    <FormPropertiesSection v-if="fields.length > 0" v-model="properties" :fields="fields" mode="edit" class="mb-4" />
+
     <div class="mb-4">
       <div class="flex items-center gap-4">
         <InputText

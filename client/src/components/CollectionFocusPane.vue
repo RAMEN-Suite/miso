@@ -15,30 +15,23 @@ import {
   ModelAttribute,
   WriteResponse,
 } from "../models/types";
-import { camelCaseToTitleCase, cloneDeep } from "../utils/helper/helper";
+import { cloneDeep } from "../utils/helper/helper";
 import { addRelation, annotationsOf, applySavedChanges, createNode, deleteNode, toGraphNode } from "../utils/helper/editGraph";
 import { relationRefOf } from "../utils/helper/writePayload";
 import { BASE_NODE_REF } from "../config/ramen";
-import {
-  getDefaultValue,
-  getOptions,
-  getValueType,
-  isEditable,
-  isEmptyValue,
-  isList,
-  isRequired,
-  isVisible,
-  validateValue,
-} from "../utils/helper/modelHelper";
+import { isVisible } from "../utils/helper/modelHelper";
 import { filterBaseNodeLabels } from "../config/ramen";
-import DataInputComponent from "./DataInputComponent.vue";
-import DataInputGroup from "./DataInputGroup.vue";
+import InlinePropertiesTable from "./InlinePropertiesTable.vue";
 import { useDialog } from "primevue";
 import { ANNOTATION_MODAL_PROPS } from "../config/modals";
 import AnnotationTypeIcon from "./AnnotationTypeIcon.vue";
 import { useAppStore } from "../store/app";
-import { getErrorMessage } from "../utils/helper/error";
-import NetworkError from "../errors/network.error";
+import {
+  describeSaveError,
+  fillMissingProperties,
+  getFieldStatusIcon,
+  useInlinePropertySave,
+} from "../composables/useInlinePropertySave";
 import TieredMenu from "primevue/tieredmenu";
 import ConfirmPopup from "primevue/confirmpopup";
 import { useConfirm } from "primevue/useconfirm";
@@ -56,19 +49,6 @@ const props = defineProps<{
   focus: CollectionFocus;
 }>();
 
-// Union types can't be written inline in the template, since the linter reads `|` as a (deprecated) filter
-type ArrayPropertyValue = unknown[] | null;
-
-/** Save state of a single property, shown as an indicator at its field. */
-interface FieldSaveState {
-  state: "saving" | "error";
-  /** Why the field could not be saved (validation or request error). */
-  message?: string;
-}
-
-/** A save that takes longer than this is aborted. */
-const SAVE_TIMEOUT_MS: number = 15_000;
-
 const { api, addToastMessage, createModalInstance, destroyModalInstance } = useAppStore();
 
 const dialog: ReturnType<typeof useDialog> = useDialog();
@@ -83,7 +63,7 @@ const {
   getCollectionAttributes,
   getModelContext,
 } = useConfigStore();
-const { hasPendingUpdates, path, pendingUpdates, findEntryInHierarchy } = useHierarchyStore();
+const { hasPendingUpdates, pendingUpdates, findEntriesInHierarchy } = useHierarchyStore();
 const { deleteSelection } = useDeleteHierarchySelection();
 
 const { createCollectionAnnotation: createAnnotation } = useCreateAnnotation("Collection");
@@ -92,8 +72,11 @@ const { createCollectionAnnotation: createAnnotation } = useCreateAnnotation("Co
 const temporaryWorkData = ref<CollectionFocus>(cloneDeep(props.focus));
 const initialTemporaryWorkData = ref<CollectionFocus>(cloneDeep(props.focus));
 
-/** Save state per property name of the shown Collection. Properties without a state are idle. */
-const fieldStates = ref<Record<string, FieldSaveState>>({});
+const { fieldStates, commitField, commitProperty, handleFieldInput, revertProperty } = useInlinePropertySave(
+  () => temporaryWorkData.value.collection,
+  () => initialTemporaryWorkData.value.collection,
+  transferDataToListItems,
+);
 
 // The saved state of the annotations. Each action saves a copy and applies it on success, so it stays `unchanged`.
 const graph = ref<EditGraph>(cloneDeep(props.focus.graph));
@@ -180,132 +163,6 @@ function commitActiveField(): void {
 }
 
 /**
- * Compares two property values. `undefined` equals `null`, array order matters.
- *
- * @param {unknown} a - The first value.
- * @param {unknown} b - The second value.
- * @returns {boolean} Whether both values are the same.
- */
-function isSameValue(a: unknown, b: unknown): boolean {
-  return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-}
-
-/**
- * Sets or clears the save state of a property, unless the pane shows another Collection by now.
- *
- * @param {CollectionFocus} saved - The saved state of the Collection the property belongs to.
- * @param {string} name - The property name.
- * @param {FieldSaveState | null} state - The new state, `null` to clear it.
- * @returns {void} This function does not return any value.
- */
-function setFieldState(saved: CollectionFocus, name: string, state: FieldSaveState | null): void {
-  if (initialTemporaryWorkData.value !== saved) {
-    return;
-  }
-
-  if (state) {
-    fieldStates.value[name] = state;
-  } else {
-    // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- Safe to delete
-    delete fieldStates.value[name];
-  }
-}
-
-/**
- * Returns a readable message for a failed save, with the timeout it waited for.
- *
- * @param {unknown} error - The caught error.
- * @returns {string} The message.
- */
-function describeSaveError(error: unknown): string {
-  if (error instanceof NetworkError && error.code === "timeout") {
-    return `No response after ${SAVE_TIMEOUT_MS / 1000} seconds.`;
-  }
-
-  return getErrorMessage(error, "Unknown error");
-}
-
-/**
- * Saves a single property if it changed and is valid. Invalid values are marked at the field instead.
- * The value counts as saved right away and is rolled back if the request fails.
- *
- * @param {string} name - The property name.
- * @param {(value: unknown) => string | null} validate - Returns a message if the value is invalid.
- * @returns {Promise<void>} Resolves when the save is done.
- */
-async function commitProperty(name: string, validate: (value: unknown) => string | null): Promise<void> {
-  const saved: CollectionFocus = initialTemporaryWorkData.value;
-  const collectionUuid: string = saved.collection.properties.uuid;
-  const value: unknown = cloneDeep(temporaryWorkData.value.collection.properties[name]);
-  const previous: unknown = saved.collection.properties[name];
-
-  if (isSameValue(value, previous)) {
-    setFieldState(saved, name, null);
-
-    return;
-  }
-
-  const invalidMessage: string | null = validate(value);
-
-  if (invalidMessage) {
-    setFieldState(saved, name, { state: "error", message: invalidMessage });
-
-    return;
-  }
-
-  const pathIndex: number = path.value.length - 1;
-  saved.collection.properties[name] = value;
-  setFieldState(saved, name, { state: "saving" });
-  pendingUpdates.value++;
-
-  try {
-    const result: CollectionNode = await api.patchCollection(
-      saved.collection,
-      { [name]: value ?? null },
-      AbortSignal.timeout(SAVE_TIMEOUT_MS),
-    );
-
-    transferDataToListItem(collectionUuid, pathIndex, result);
-
-    // A newer value of the same property might be on its way already
-    if (saved.collection.properties[name] === value) {
-      setFieldState(saved, name, null);
-    }
-  } catch (error: unknown) {
-    const message: string = describeSaveError(error);
-
-    if (saved.collection.properties[name] === value) {
-      saved.collection.properties[name] = previous;
-    }
-
-    setFieldState(saved, name, { state: "error", message });
-    addToastMessage({ severity: "error", summary: "Not saved", detail: message, life: 4000 });
-  } finally {
-    pendingUpdates.value--;
-  }
-}
-
-/**
- * Validates a value against the model (with RAMEN core) and the native constraints of its inputs.
- *
- * @param {ModelAttribute} field - The attribute.
- * @param {unknown} value - The value to check.
- * @param {HTMLElement | null} row - The table row with the inputs of the property.
- * @returns {string | null} The validation message, or `null` if the value is valid.
- */
-function validateField(field: ModelAttribute, value: unknown, row: HTMLElement | null): string | null {
-  const [modelError] = validateValue(getModelContext(), field, value);
-
-  if (modelError) {
-    return isRequired(field) && isEmptyValue(value) ? "A value is required." : modelError;
-  }
-
-  const invalidInput: HTMLInputElement | null | undefined = row?.querySelector<HTMLInputElement>("input:invalid");
-
-  return invalidInput ? invalidInput.validationMessage : null;
-}
-
-/**
  * Validates the Collection label.
  *
  * @param {unknown} value - The label.
@@ -313,119 +170,6 @@ function validateField(field: ModelAttribute, value: unknown, row: HTMLElement |
  */
 function validateLabel(value: unknown): string | null {
   return typeof value === "string" && value.trim() !== "" ? null : "The name must not be empty.";
-}
-
-/**
- * Whether a property saves on change instead of on leaving the field, since its value is picked, not typed.
- *
- * @param {ModelAttribute} field - The attribute.
- * @returns {boolean} Whether the property saves on change.
- */
-function savesOnChange(field: ModelAttribute): boolean {
-  return (
-    getValueType(getModelContext(), field) === "Boolean" || (getOptions(getModelContext(), field) !== undefined && !isList(field))
-  );
-}
-
-/**
- * Saves an editable property, validated against the model and the inputs in its row.
- *
- * @param {ModelAttribute} field - The attribute.
- * @param {HTMLElement | null} row - The table row of the property, for the native input constraints.
- * @returns {void} This function does not return any value.
- */
-function commitField(field: ModelAttribute, row: HTMLElement | null): void {
-  if (!isEditable(getModelContext(), field)) {
-    return;
-  }
-
-  void commitProperty(field.attribute.name, (value) => validateField(field, value, row));
-}
-
-/**
- * Writes an input value to the draft and saves it right away if the property saves on change.
- *
- * @param {ModelAttribute} field - The attribute.
- * @param {unknown} value - The new value.
- * @returns {void} This function does not return any value.
- */
-function handleFieldInput(field: ModelAttribute, value: unknown): void {
-  temporaryWorkData.value.collection.properties[field.attribute.name] = value;
-
-  // Picked values have no native constraints to check, so no row is needed for validation
-  if (savesOnChange(field)) {
-    commitField(field, null);
-  }
-}
-
-/**
- * Returns the icon classes for a field's save state.
- *
- * @param {FieldSaveState | undefined} state - The save state.
- * @returns {string} The icon classes, empty if there is no state.
- */
-function getFieldStatusIcon(state: FieldSaveState | undefined): string {
-  if (state?.state === "saving") {
-    return "icon-loader-circle animate-spin";
-  } else if (state?.state === "error") {
-    return "icon-alert-circle";
-  }
-
-  return "";
-}
-
-/**
- * Saves the property once the focus leaves its row (not when moving between the inputs of a multi-value property).
- *
- * @param {ModelAttribute} field - The attribute.
- * @param {FocusEvent} event - The focusout event of the row.
- * @returns {void} This function does not return any value.
- */
-function handleFieldFocusOut(field: ModelAttribute, event: FocusEvent): void {
-  const row: HTMLElement = event.currentTarget as HTMLElement;
-
-  if (event.relatedTarget instanceof Node && row.contains(event.relatedTarget)) {
-    return;
-  }
-
-  commitField(field, row);
-}
-
-/**
- * Leaves a text or number input on Enter, which saves it.
- *
- * @param {KeyboardEvent} event - The keydown event of the row.
- * @returns {void} This function does not return any value.
- */
-function handleFieldEnter(event: KeyboardEvent): void {
-  if (event.target instanceof HTMLInputElement && event.target.type !== "checkbox") {
-    event.target.blur();
-  }
-}
-
-/**
- * Restores the saved value of a property and clears its error.
- *
- * @param {string} name - The property name.
- * @returns {void} This function does not return any value.
- */
-function revertProperty(name: string): void {
-  const saved: CollectionFocus = initialTemporaryWorkData.value;
-
-  temporaryWorkData.value.collection.properties[name] = cloneDeep(saved.collection.properties[name] ?? null);
-  setFieldState(saved, name, null);
-}
-
-/**
- * Restores the saved value on Escape and leaves the field.
- *
- * @param {ModelAttribute} field - The attribute.
- * @param {KeyboardEvent} event - The keydown event of the row.
- * @returns {void} This function does not return any value.
- */
-function handleFieldEscape(field: ModelAttribute, event: KeyboardEvent): void {
-  revertProperty(field.attribute.name);
-  (event.target as HTMLElement).blur();
 }
 
 function findAnnotationByUuid(uuid: string): AnnotationNode | undefined {
@@ -507,13 +251,7 @@ function carrierRelationOf(annotation: AnnotationNode): ElementRelation {
  * @returns {void} This function does not return any value.
  */
 function enrichCollectionData(): void {
-  getCollectionAttributes(temporaryWorkData.value.collection).forEach((field) => {
-    const name: string = field.attribute.name;
-
-    if (!(name in temporaryWorkData.value.collection.properties)) {
-      temporaryWorkData.value.collection.properties[name] = isRequired(field) ? getDefaultValue(getModelContext(), field) : null;
-    }
-  });
+  fillMissingProperties(temporaryWorkData.value.collection, getCollectionAttributes(temporaryWorkData.value.collection));
 }
 
 /**
@@ -634,14 +372,18 @@ function handleEditAnnotation(uuid: string): void {
   openAnnotationModal(cloneDeep(graph.value), uuid, `Edit ${annotation.properties.type} annotation`);
 }
 
-function transferDataToListItem(uuid: string, index: number, data: CollectionNode): void {
-  const entry: HierarchyEntry | null = findEntryInHierarchy(uuid, index);
-
-  if (entry) {
+/**
+ * Shows the saved properties of a Collection in its entries in the hierarchy columns.
+ *
+ * @param {CollectionNode} data - The saved Collection.
+ * @returns {void} This function does not return any value.
+ */
+function transferDataToListItems(data: CollectionNode): void {
+  findEntriesInHierarchy(data.properties.uuid).forEach((entry: HierarchyEntry) => {
     entry.node.properties = data.properties;
     entry.node.nodeLabels = data.nodeLabels;
     entry.node.classifierRef = data.classifierRef;
-  }
+  });
 }
 </script>
 
@@ -746,47 +488,14 @@ function transferDataToListItem(uuid: string, index: number, data: CollectionNod
           </ConfirmPopup>
         </div>
         <div class="properties-pane">
-          <table v-if="collectionFields.length > 0" class="properties-table">
-            <tr
-              v-for="field in collectionFields"
-              :key="field.attribute.name"
-              class="properties-row"
-              :class="{ 'is-multiline': isList(field) }"
-              @focusout="handleFieldFocusOut(field, $event)"
-              @keydown.enter="handleFieldEnter"
-              @keydown.escape="handleFieldEscape(field, $event)"
-            >
-              <td class="properties-label">
-                <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -- No id as component prop currently -->
-                <label :for="field.attribute.name">{{ camelCaseToTitleCase(field.attribute.name) }}</label>
-              </td>
-              <td class="properties-value value-with-status">
-                <span
-                  v-if="fieldStates[field.attribute.name]"
-                  v-tooltip.top="fieldStates[field.attribute.name].message"
-                  class="field-status input-status"
-                  :class="[
-                    `is-${fieldStates[field.attribute.name].state}`,
-                    getFieldStatusIcon(fieldStates[field.attribute.name]),
-                  ]"
-                ></span>
-                <DataInputGroup
-                  v-if="isList(field)"
-                  :model-value="temporaryWorkData.collection.properties[field.attribute.name] as ArrayPropertyValue"
-                  :attribute="field"
-                  mode="edit"
-                  @update:model-value="(value) => handleFieldInput(field, value)"
-                />
-                <DataInputComponent
-                  v-else
-                  :model-value="temporaryWorkData.collection.properties[field.attribute.name]"
-                  :attribute="field"
-                  mode="edit"
-                  @update:model-value="(value) => handleFieldInput(field, value)"
-                />
-              </td>
-            </tr>
-          </table>
+          <InlinePropertiesTable
+            :fields="collectionFields"
+            :properties="temporaryWorkData.collection.properties"
+            :field-states="fieldStates"
+            @input="handleFieldInput"
+            @commit="commitField"
+            @revert="(field) => revertProperty(field.attribute.name)"
+          />
         </div>
       </div>
     </div>
@@ -810,8 +519,7 @@ function transferDataToListItem(uuid: string, index: number, data: CollectionNod
   outline: 1px solid grey;
 }
 
-.collection-focus-pane,
-.collection-focus-pane * {
+.collection-focus-pane {
   position: relative;
   z-index: var(--z-index-focus-pane);
 }
@@ -853,34 +561,6 @@ function transferDataToListItem(uuid: string, index: number, data: CollectionNod
   color: var(--p-text-muted-color);
 }
 
-.value-with-status {
-  position: relative;
-}
-
-.input-status {
-  position: absolute;
-  top: 50%;
-  right: 0.5rem;
-  z-index: 1;
-  height: 1em;
-  margin-top: -0.5em;
-  line-height: 1;
-  pointer-events: none;
-}
-
-.input-status.is-error {
-  pointer-events: auto;
-}
-
-.properties-row.is-multiline .input-status {
-  top: calc(var(--properties-cell-padding-y) + 1rem);
-  right: 2.25rem;
-}
-
-.value-with-status :deep(.p-inputtext) {
-  padding-right: 1.75rem;
-}
-
 .label-input-wrapper {
   position: relative;
   min-width: 0;
@@ -899,41 +579,6 @@ function transferDataToListItem(uuid: string, index: number, data: CollectionNod
 .field-status.is-error {
   color: var(--p-red-600);
   cursor: help;
-}
-
-.properties-table :deep(.p-inputtext),
-.properties-table :deep(.p-select) {
-  border-color: transparent;
-  background: transparent;
-  box-shadow: none;
-}
-
-.properties-table :deep(.p-inputtext:enabled:hover),
-.properties-table :deep(.p-select:not(.p-disabled):hover) {
-  background: var(--p-content-hover-background);
-}
-
-.properties-table :deep(.p-inputtext:enabled:focus),
-.properties-table :deep(.p-select.p-focus) {
-  border-color: var(--p-inputtext-focus-border-color);
-  background: var(--p-inputtext-background);
-}
-
-.properties-table :deep(.p-inputnumber-button-group),
-.properties-table :deep(.p-select-dropdown) {
-  opacity: 0;
-  transition: opacity 0.15s;
-}
-
-.properties-row:hover :deep(.p-inputnumber-button-group),
-.properties-row:focus-within :deep(.p-inputnumber-button-group),
-.properties-row:hover :deep(.p-select-dropdown),
-.properties-row:focus-within :deep(.p-select-dropdown) {
-  opacity: 1;
-}
-
-.properties-table :deep(.p-invalid) {
-  border-color: var(--p-inputtext-invalid-border-color);
 }
 
 .add-annotation-button {

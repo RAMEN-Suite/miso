@@ -328,26 +328,27 @@ export default class ApiService {
   }
 
   /**
-   * Updates only the given properties of a Collection. `null` removes a property, all others stay untouched.
+   * Updates only the given properties of a Collection or Content. `null` removes a property, all others stay untouched.
+   * The text body of a Content is saved with the editor only.
    *
-   * @param {CollectionNode} collection - The Collection. The server checks the properties against its stored type.
+   * @param {T} node - The node. The server checks the properties against its stored type.
    * @param {Record<string, unknown>} properties - The changed properties.
    * @param {AbortSignal} [signal] - Aborts the request, e.g. after a timeout.
-   * @returns {Promise<CollectionNode>} The updated Collection node.
+   * @returns {Promise<T>} The updated node.
    */
-  public async patchCollection(
-    collection: CollectionNode,
+  public async patchNode<T extends CollectionNode | ContentNode>(
+    node: T,
     properties: Record<string, unknown>,
     signal?: AbortSignal,
-  ): Promise<CollectionNode> {
-    const uuid: string = collection.properties.uuid;
-    const url: string = `${this.baseUrl}/collections/${uuid}`;
+  ): Promise<T> {
+    const uuid: string = node.properties.uuid;
+    const url: string = `${this.baseUrl}/elements/${uuid}`;
 
     const response: Response = await this.request(url, this.jsonBodyRequest({ properties }, { signal, method: "PATCH" }));
 
     const updated: ElementResponse = await response.json();
 
-    return toNode(updated, uuid) as CollectionNode;
+    return toNode(updated, uuid) as T;
   }
 
   /**

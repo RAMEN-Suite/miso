@@ -1,12 +1,9 @@
 import { QueryResult } from "neo4j-driver";
 import Neo4jDriver from "../database/neo4j.js";
 import ConfigService from "./config.service.js";
-import { toNeo4jTypes } from "../utils/helper.js";
 import { StoredNodeRecord, toElementResponse } from "../utils/storedGraph.js";
 import NotFoundError from "../errors/notFound.error.js";
-import { ModelAttribute, ModelContext, ElementResponse } from "../models/types.js";
-import { getCollectionAttributes, isEditable, validateValue } from "../utils/modelHelper.js";
-import ValidationError from "../errors/validation.error.js";
+import { ModelContext, ElementResponse } from "../models/types.js";
 
 /* eslint-disable @typescript-eslint/no-unsafe-assignment -- db results can not be typed (only with assertion) which is too cumbersome for now */
 
@@ -39,92 +36,5 @@ export default class CollectionService {
     }
 
     return toElementResponse(context, [rawCollection]);
-  }
-
-  /**
-   * Updates only the given properties of a Collection node (JSON Merge Patch semantics: `null` removes a property).
-   * The properties are validated with RAMEN core against the attributes of the Collection's stored type, read in the
-   * same transaction as the write.
-   *
-   * @param {string} uuid - UUID of the Collection node.
-   * @param {Record<string, unknown>} properties - The changed properties.
-   * @throws {NotFoundError} If no Collection with the given UUID exists.
-   * @throws {ValidationError} If a property is no attribute of the Collection, not editable or its value is invalid.
-   * @returns {Promise<ElementResponse>} The updated Collection as the only node.
-   */
-  public async patchCollectionProperties(uuid: string, properties: Record<string, unknown>): Promise<ElementResponse> {
-    const context: ModelContext = await ConfigService.getModelContext();
-
-    const labelsQuery: string = `
-    MATCH (c:Collection {uuid: $uuid})
-    RETURN labels(c) AS nodeLabels
-    `;
-
-    const updateQuery: string = `
-    MATCH (c:Collection {uuid: $uuid})
-    SET c += $properties
-
-    RETURN {
-      nodeLabels: labels(c),
-      properties: c {.*}
-    } AS node
-    `;
-
-    // Returning from the callback commits the transaction, throwing rolls it back
-    const updatedNode: StoredNodeRecord = await Neo4jDriver.commitOrRollback(async (tx) => {
-      const labelsResult: QueryResult = await tx.run(labelsQuery, { uuid });
-      const nodeLabels: string[] | undefined = labelsResult.records[0]?.get("nodeLabels");
-
-      if (!nodeLabels) {
-        throw new NotFoundError(`Collection with UUID ${uuid} not found`);
-      }
-
-      const fields: ModelAttribute[] = getCollectionAttributes(context, nodeLabels);
-
-      this.validateProperties(context, properties, fields);
-
-      const result: QueryResult = await tx.run(updateQuery, {
-        uuid,
-        properties: toNeo4jTypes(context, properties, fields),
-      });
-
-      const node: StoredNodeRecord = result.records[0]?.get("node");
-
-      return node;
-    });
-
-    return toElementResponse(context, [updatedNode]);
-  }
-
-  /**
-   * Checks changed properties against the attributes of a Collection.
-   *
-   * @param {ModelContext} context - The model context.
-   * @param {Record<string, unknown>} properties - The changed properties.
-   * @param {ModelAttribute[]} fields - The attributes of the Collection.
-   * @throws {ValidationError} If a property is no attribute of the Collection, not editable or its value is invalid.
-   */
-  private validateProperties(context: ModelContext, properties: Record<string, unknown>, fields: ModelAttribute[]): void {
-    Object.entries(properties).forEach(([name, value]: [string, unknown]) => {
-      const entry: ModelAttribute | undefined = fields.find((field) => field.attribute.name === name);
-
-      if (!entry) {
-        throw new ValidationError(`"${name}" is not a property of this Collection.`);
-      }
-
-      if (!isEditable(context, entry)) {
-        throw new ValidationError(`"${name}" can not be edited.`);
-      }
-
-      const errors: string[] = validateValue(context, entry, value);
-
-      if (errors.length > 0) {
-        throw new ValidationError(`"${name}": ${errors.join(" ")}`);
-      }
-
-      if (name === "label" && typeof value === "string" && value.trim() === "") {
-        throw new ValidationError('The "label" property must not consist of only whitespace characters.');
-      }
-    });
   }
 }

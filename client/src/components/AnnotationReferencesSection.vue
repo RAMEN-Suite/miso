@@ -15,6 +15,7 @@ import {
   ElementStatus,
   IconSpec,
   NodeTypeOption,
+  PickedNode,
   ReferenceNodeLabel,
 } from "../models/types";
 import { BASE_NODE_REF } from "../config/ramen";
@@ -32,7 +33,6 @@ import {
   toGraphNode,
 } from "../utils/helper/editGraph";
 import { relationRefOf } from "../utils/helper/writePayload";
-import { PickedNode } from "../composables/useAddNode";
 import Button from "primevue/button";
 import FilterableMenu from "./FilterableMenu.vue";
 import { MenuItem } from "primevue/menuitem";

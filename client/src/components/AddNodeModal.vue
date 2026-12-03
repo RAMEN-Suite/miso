@@ -76,7 +76,21 @@ function submitNode(picked: PickedNode): void {
 <template>
   <div class="modal-container">
     <template v-if="!isCreating">
-      <NodeSearchbar :classifier-ref="nodeType.classifierRef" @item-selected="handleSearchItemSelected" />
+      <NodeSearchbar :classifier-ref="nodeType.classifierRef" @item-selected="handleSearchItemSelected">
+        <template v-if="canCreateNode" #empty>
+          <div class="flex flex-col items-center gap-2">
+            <span>No results found</span>
+            <Button
+              :label="`Create new ${nodeType.name}`"
+              icon="icon-plus"
+              severity="secondary"
+              size="small"
+              :title="`Create a new ${nodeType.name} node`"
+              @click="isCreating = true"
+            />
+          </div>
+        </template>
+      </NodeSearchbar>
 
       <template v-if="canCreateNode">
         <Divider align="center">

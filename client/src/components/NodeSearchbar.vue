@@ -385,6 +385,9 @@ defineExpose({ focus });
           Results
         </div>
       </template>
+      <template #empty>
+        <slot name="empty" />
+      </template>
       <template #option="{ option }">
         <div class="result-item">
           <RAMENNodeIcon

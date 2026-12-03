@@ -62,7 +62,10 @@ function getEditorSchema(): Schema {
   return editorSchema;
 }
 
-function handleScroll() {
+/**
+ * Recomputes the visible doc range and redraws the annotation decorations for it.
+ */
+function updateViewportDecorations(): void {
   if (!tiptap.value) {
     return;
   }
@@ -218,10 +221,17 @@ function initializeEventListeners(editor: TiptapEditor): void {
   const scrollContainer: HTMLElement | null | undefined = editor.view.dom.parentElement;
 
   // TODO: Should this maybe moved directly to the plugin?
-  useEventListener(scrollContainer, "scroll", handleScroll);
+  useEventListener(scrollContainer, "scroll", () => updateViewportDecorations());
 
-  resizeObserver = new ResizeObserver(() => computeBlockClassificationRanges(editor));
+  resizeObserver = new ResizeObserver(() => {
+    computeBlockClassificationRanges(editor);
+    updateViewportDecorations();
+  });
   resizeObserver.observe(editor.view.dom);
+
+  if (scrollContainer) {
+    resizeObserver.observe(scrollContainer);
+  }
 }
 
 function initializeDecorationView(annotations: Map<string, Annotation>): void {

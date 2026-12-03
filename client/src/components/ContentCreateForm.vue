@@ -18,8 +18,8 @@ const props = defineProps<{
   loading?: boolean;
 }>();
 
-const emit = defineEmits</** The new Content, with its line breaks replaced by spaces */
-(e: "submit", content: ContentNode) => void>();
+const emit =
+  defineEmits</** The new Content, with its line breaks replaced by spaces */ (e: "submit", content: ContentNode) => void>();
 
 const { getContentAttributes, getModelContext } = useConfigStore();
 

@@ -149,7 +149,7 @@ function buildMarkers(doc: PmNode, nodeName: string): DecorationSet {
       return;
     }
 
-    const uuid: string | null = isClickable ? node.attrs.uuid ?? null : null;
+    const uuid: string | null = isClickable ? (node.attrs.uuid ?? null) : null;
     const values: [string, string][] = getSetPropertyValues(node, editableProperties);
 
     decorations.push(

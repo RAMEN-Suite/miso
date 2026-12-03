@@ -215,7 +215,8 @@ export function useInlinePropertySave<T extends PatchableNode>(draft: () => T, s
    */
   function savesOnChange(field: ModelAttribute): boolean {
     return (
-      getValueType(getModelContext(), field) === "Boolean" || (getOptions(getModelContext(), field) !== undefined && !isList(field))
+      getValueType(getModelContext(), field) === "Boolean" ||
+      (getOptions(getModelContext(), field) !== undefined && !isList(field))
     );
   }
 

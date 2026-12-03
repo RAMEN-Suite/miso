@@ -60,8 +60,7 @@ function isSelectable(change: ElementChange): boolean {
         <ul v-if="change.details.length > 0 || change.attributes.length > 0" class="pl-4 mt-0.5 text-xs text-slate-600 list-disc">
           <li v-for="detail in change.details" :key="detail">{{ detail }}</li>
           <li v-for="attribute in change.attributes" :key="attribute.attributeRef">
-            <span class="font-medium">{{ attribute.name }}</span
-            >: {{ attribute.change }}
+            <span class="font-medium">{{ attribute.name }}</span>: {{ attribute.change }}
             <template v-if="attribute.details.length > 0"> ({{ attribute.details.join("; ") }})</template>
             <span v-if="attribute.needsDataMigration" class="text-amber-700"> · data migration</span>
           </li>

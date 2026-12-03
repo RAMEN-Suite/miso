@@ -131,7 +131,7 @@ function groupAnnotationShapes(context: ModelContext, shapes: ModelAnnotationSha
   for (const shape of shapes) {
     const category: string = nativeByShapeRef.value.has(shapeRefOf(shape))
       ? STRUCTURE_ANNOTATION_GROUP
-      : getShapeConfig(context, shape)?.group ?? DEFAULT_ANNOTATION_GROUP;
+      : (getShapeConfig(context, shape)?.group ?? DEFAULT_ANNOTATION_GROUP);
 
     grouped[category] = [...(grouped[category] ?? []), shape];
   }

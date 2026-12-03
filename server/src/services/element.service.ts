@@ -2,7 +2,14 @@ import { QueryResult } from "neo4j-driver";
 import Neo4jDriver from "../database/neo4j.js";
 import NotFoundError from "../errors/notFound.error.js";
 import ValidationError from "../errors/validation.error.js";
-import { ElementResponse, ModelAttribute, ModelContext, NodeUpdateObject, RefResolution, WriteResponse } from "../models/types.js";
+import {
+  ElementResponse,
+  ModelAttribute,
+  ModelContext,
+  NodeUpdateObject,
+  RefResolution,
+  WriteResponse,
+} from "../models/types.js";
 import type { WritePayload } from "../schemas/requestFormats.schema.js";
 import { toNeo4jTypes } from "../utils/helper.js";
 import { getNodeAttributes, isEditable, resolveClassifierRef, validateValue } from "../utils/modelHelper.js";

@@ -52,7 +52,7 @@ const field = computed<ModelAttribute | undefined>(() =>
 /** The value type of the chosen attribute, used by the inputs and the conversions of temporal values */
 const valueType = computed<AttributeValueType | undefined>(() => (field.value ? getValueType(context, field.value) : undefined));
 
-const enumOptions = computed<(string | number)[]>(() => (field.value ? getOptions(context, field.value) ?? [] : []));
+const enumOptions = computed<(string | number)[]>(() => (field.value ? (getOptions(context, field.value) ?? []) : []));
 
 const comparatorOptions = computed<{ label: string; value: FilterComparator }[]>(() =>
   availableComparators(context, field.value).map((comparator: FilterComparator) => ({
@@ -135,7 +135,7 @@ function setBound(index: 0 | 1, value: unknown): void {
  * @returns {unknown} The bound, or null.
  */
 function boundAt(index: number): unknown {
-  return Array.isArray(row.value.value) ? row.value.value[index] ?? null : null;
+  return Array.isArray(row.value.value) ? (row.value.value[index] ?? null) : null;
 }
 
 const defaultProps = {

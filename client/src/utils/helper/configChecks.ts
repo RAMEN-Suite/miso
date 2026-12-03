@@ -98,17 +98,15 @@ function checkShortcuts(context: ModelContext): ConfigFinding[] {
 
   return [...shapesByShortcut].flatMap(([shortcut, shapes]) =>
     shapes.length > 1
-      ? shapes.map(
-          (shape): ConfigFinding => ({
-            severity: "warning",
-            path: `elements.annotations["${shapeRefOf(shape)}"] ("${shape.type}").controls.shortcut`,
-            message: `"${shortcut}" is also configured for ${shapes
-              .filter((other) => other !== shape)
-              .map((other) => `"${other.type}"`)
-              .join(", ")}`,
-            ref: shapeRefOf(shape),
-          }),
-        )
+      ? shapes.map((shape): ConfigFinding => ({
+          severity: "warning",
+          path: `elements.annotations["${shapeRefOf(shape)}"] ("${shape.type}").controls.shortcut`,
+          message: `"${shortcut}" is also configured for ${shapes
+            .filter((other) => other !== shape)
+            .map((other) => `"${other.type}"`)
+            .join(", ")}`,
+          ref: shapeRefOf(shape),
+        }))
       : [],
   );
 }

@@ -131,7 +131,7 @@ const extent = computed<Extent>(() => {
 });
 
 const representation = computed<Representation>(() =>
-  mapping.value ? "structure" : entry.value?.editing?.representation ?? "inline",
+  mapping.value ? "structure" : (entry.value?.editing?.representation ?? "inline"),
 );
 
 /** The kind of styles that doesn't apply to the current extent */
@@ -241,8 +241,9 @@ function setAppearance<K extends keyof AnnotationAppearance>(key: K, value: Anno
       <p class="text-sm text-slate-500">
         Annotation shape on
         <template v-for="(carrier, index) in carriers" :key="carrier.ref">
-          <ElementLink :to="{ kind: 'classifier', ref: carrier.ref }">{{ carrier.name }}</ElementLink
-          >{{ index < carriers.length - 1 ? ", " : "" }}
+          <ElementLink :to="{ kind: 'classifier', ref: carrier.ref }">{{ carrier.name }}</ElementLink>{{
+            index < carriers.length - 1 ? ", " : ""
+          }}
         </template>
         <template v-if="carriers.length === 0">no node</template>
         · <code class="text-xs">{{ shapeRef }}</code> <CopyButton :text="shapeRef" />

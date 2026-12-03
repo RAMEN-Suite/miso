@@ -42,7 +42,7 @@ const breadcrumbItems = computed<BreadcrumbMenuItem[]>(() =>
     const isContent: boolean = getBaseNodeLabel(getModelContext(), item) === "Content";
     const itemLabel: string = isContent
       ? getTypeLabelText(getModelContext(), item)
-      : (item.properties as { label?: string }).label ?? "";
+      : ((item.properties as { label?: string }).label ?? "");
     const shortened: string = ellipsize(itemLabel, LABEL_MAX_LENGTH);
 
     return {

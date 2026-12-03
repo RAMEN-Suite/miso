@@ -10,7 +10,6 @@ import EditorAnnotationPanel from "../components/EditorAnnotationPanel.vue";
 import EditorSidebar from "../components/EditorSidebar.vue";
 import EditorHeader from "../components/EditorHeader.vue";
 import EditorActionButtonsPane from "../components/EditorActionButtonsPane.vue";
-import EditorAnnotations from "../components/EditorAnnotations.vue";
 import EditorError from "../components/EditorError.vue";
 import EditorResizer from "../components/EditorResizer.vue";
 import BlockClassificationLines from "../components/BlockClassificationLines.vue";
@@ -534,7 +533,6 @@ watch(
     <EditorSidebar position="left" :is-collapsed="sidebars['left'].isCollapsed === true" :width="sidebars['left'].width">
       <EditorMetadata v-if="text" v-model:properties="text.properties" :content-uuid="textUuid" :fields="propertyFields" />
       <EditorToC />
-      <EditorAnnotations />
     </EditorSidebar>
     <EditorResizer
       position="left"

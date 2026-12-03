@@ -125,16 +125,13 @@ function submitNode(picked: PickedNode): void {
         v-if="baseNodeLabel === 'Content'"
         :node-type="nodeType"
         submit-label="Add"
-        cancelable
         @submit="handleNodeCreated"
-        @cancel="isCreating = false"
       />
       <EntityCreateForm
         v-else-if="baseNodeLabel === 'Entity'"
         :node-type="nodeType"
         :initial-label="initialLabel"
         @submit="handleNodeCreated"
-        @cancel="isCreating = false"
       />
     </template>
   </div>

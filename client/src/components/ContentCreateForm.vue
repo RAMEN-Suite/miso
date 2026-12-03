@@ -16,15 +16,10 @@ const props = defineProps<{
   submitLabel: string;
   /** Locks the form while the submitted Content is being saved */
   loading?: boolean;
-  /** Shows a "Go back" button, which emits `cancel` */
-  cancelable?: boolean;
 }>();
 
-const emit = defineEmits<{
-  /** The new Content, with its line breaks replaced by spaces */
-  (e: "submit", content: ContentNode): void;
-  (e: "cancel"): void;
-}>();
+const emit = defineEmits</** The new Content, with its line breaks replaced by spaces */
+(e: "submit", content: ContentNode) => void>();
 
 const { getContentAttributes, getModelContext } = useConfigStore();
 
@@ -101,14 +96,6 @@ function handleSubmit(): void {
         :label="submitLabel"
         icon="icon-plus"
         @click="handleSubmit"
-      />
-      <Button
-        v-if="cancelable"
-        label="Go back"
-        icon="icon-arrow-left"
-        severity="secondary"
-        :disabled="loading"
-        @click="emit('cancel')"
       />
     </div>
   </div>

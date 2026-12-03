@@ -15,11 +15,8 @@ const props = defineProps<{
   initialLabel?: string;
 }>();
 
-const emit = defineEmits<{
-  /** The new Entity with a trimmed label, unsaved: it is saved together with whatever refers to it */
-  (e: "submit", entity: EntityNode): void;
-  (e: "cancel"): void;
-}>();
+const emit = defineEmits</** The new Entity with a trimmed label, unsaved: it is saved together with whatever refers to it */
+(e: "submit", entity: EntityNode) => void>();
 
 const { getEntityAttributes, getModelContext } = useConfigStore();
 
@@ -93,7 +90,6 @@ function handleSubmit(): void {
 
     <div class="form-footer flex justify-center gap-2">
       <Button :disabled="!inputIsValid" label="Add" icon="icon-plus" @click="handleSubmit" />
-      <Button label="Go back" icon="icon-arrow-left" severity="secondary" @click="emit('cancel')" />
     </div>
   </div>
 </template>

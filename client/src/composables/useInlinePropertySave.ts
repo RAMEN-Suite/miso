@@ -109,6 +109,9 @@ export function useInlinePropertySave<T extends PatchableNode>(draft: () => T, s
   /** Save state per property name of the shown node. Properties without a state are idle. */
   const fieldStates: Ref<Record<string, FieldSaveState>> = ref({});
 
+  /** The last save per property name. A new save of the property waits for it, so they commit in order. */
+  const lastSaves = new Map<string, Promise<unknown>>();
+
   /**
    * Saves an editable property, validated against the model and the inputs in its row.
    *
@@ -126,7 +129,8 @@ export function useInlinePropertySave<T extends PatchableNode>(draft: () => T, s
 
   /**
    * Saves a single property if it changed and is valid. Invalid values are marked at the field instead.
-   * The value counts as saved right away and is rolled back if the request fails.
+   * The value counts as saved right away and is rolled back if the request fails. Saves of the same property run one
+   * after another.
    *
    * @param {string} name - The property name.
    * @param {(value: unknown) => string | null} validate - Returns a message if the value is invalid.
@@ -156,7 +160,16 @@ export function useInlinePropertySave<T extends PatchableNode>(draft: () => T, s
     pendingUpdates.value++;
 
     try {
-      const updated: T = await api.patchNode(savedNode, { [name]: value ?? null }, AbortSignal.timeout(SAVE_TIMEOUT_MS));
+      const request: Promise<T> = (lastSaves.get(name) ?? Promise.resolve()).then(() =>
+        api.patchNode(savedNode, { [name]: value ?? null }, AbortSignal.timeout(SAVE_TIMEOUT_MS)),
+      );
+
+      lastSaves.set(
+        name,
+        request.catch(() => undefined),
+      );
+
+      const updated: T = await request;
 
       onSaved?.(updated);
 

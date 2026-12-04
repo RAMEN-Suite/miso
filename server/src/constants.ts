@@ -1,4 +1,5 @@
 import { error as neo4jError } from "neo4j-driver";
+import type { ContentMedium } from "./models/types.js";
 import type { Env } from "./schemas/env.schema.js";
 
 /**
@@ -14,6 +15,14 @@ export const CONFIG_DIR: string = "/app/config";
 export const TOOL_URL_MAPPING: Readonly<Record<string, keyof Env & `${string}_URL`>> = {
   tori: "TORI_URL",
   shoyu: "SHOYU_URL",
+};
+
+/**
+ * The attribute holding the body of a Content, per medium (e.g. the `text` of a text Content). It is edited by the
+ * medium's editor, never as a property. Mirrored in `client/src/config/medium.ts`.
+ */
+export const MEDIUM_ATTRIBUTES: Readonly<Partial<Record<ContentMedium, string>>> = {
+  text: "text",
 };
 
 /** The kinds of error responses, stable for clients to branch on. Mirrored in `client/src/config/errors.ts`. */

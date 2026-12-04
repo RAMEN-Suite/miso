@@ -3,6 +3,7 @@ import Neo4jDriver from "../database/neo4j.js";
 import NotFoundError from "../errors/notFound.error.js";
 import ValidationError from "../errors/validation.error.js";
 import {
+  ContentMedium,
   ElementResponse,
   ModelAttribute,
   ModelContext,
@@ -12,7 +13,8 @@ import {
 } from "../models/types.js";
 import type { WritePayload } from "../schemas/requestFormats.schema.js";
 import { toNeo4jTypes } from "../utils/helper.js";
-import { getNodeAttributes, isEditable, resolveClassifierRef, validateValue } from "../utils/modelHelper.js";
+import { getContentMedium, getNodeAttributes, isEditable, resolveClassifierRef, validateValue } from "../utils/modelHelper.js";
+import { MEDIUM_ATTRIBUTES } from "../constants.js";
 import { toNodeChanges } from "../utils/nodeUpdate.js";
 import { StoredNodeRecord, toElementResponse } from "../utils/storedGraph.js";
 import ConfigService from "./config.service.js";
@@ -29,8 +31,8 @@ export default class ElementService {
    * @param {string} uuid - UUID of the node.
    * @param {Record<string, unknown>} properties - The changed properties.
    * @throws {NotFoundError} If no Collection or Content with the given UUID exists.
-   * @throws {ValidationError} If the node's type can't be resolved, or a property is no attribute of it, not editable
-   *   or its value is invalid.
+   * @throws {ValidationError} If the node's type can't be resolved, or a property is no attribute of it, not editable,
+   *   the body of a Content (e.g. its `text`) or its value is invalid.
    * @returns {Promise<ElementResponse>} The updated node as the only node.
    */
   public async patchNodeProperties(uuid: string, properties: Record<string, unknown>): Promise<ElementResponse> {
@@ -67,6 +69,13 @@ export default class ElementService {
       }
 
       const fields: ModelAttribute[] = getNodeAttributes(context, resolution.ref);
+      const medium: ContentMedium | undefined = getContentMedium(context, resolution.ref);
+      const mediumAttribute: string | undefined = medium ? MEDIUM_ATTRIBUTES[medium] : undefined;
+
+      // Changing the body alone would move it under its annotations
+      if (mediumAttribute !== undefined && mediumAttribute in properties) {
+        throw new ValidationError(`"${mediumAttribute}" is changed in the editor, not as a property.`);
+      }
 
       this.validateProperties(context, properties, fields);
 

@@ -35,6 +35,7 @@ import { getMediumAttributeName } from "../config/medium.ts";
 import { useEditStructuralAnnotation } from "../composables/useEditStructuralAnnotation.ts";
 import { useInsertLineBreak } from "../composables/useInsertLineBreak.ts";
 import { useAnnotateSelection } from "../composables/useAnnotateSelection.ts";
+import { Editor } from "@tiptap/core";
 
 interface SidebarConfig {
   isCollapsed: boolean;
@@ -150,8 +151,12 @@ function cleanUpAfterSave(
   updatedAnnotations: { annotations: Annotation[]; structureElements: Annotation[] },
   deletedOrphans: string[],
 ): void {
-  text.value = cloneDeep(updatedText);
   initialText.value = cloneDeep(updatedText);
+
+  // Only the text itself, so metadata edited during the save stays an unsaved change
+  if (text.value) {
+    text.value.properties.text = updatedText.properties.text;
+  }
 
   const savedAnnotations: Map<string, Annotation> = cleanUpAnnotations(
     updatedAnnotations.annotations,
@@ -251,6 +256,12 @@ async function handleSaveChanges(): Promise<void> {
   }
 
   asyncOperationRunning.value = true;
+
+  // Keep editor instance in this variable.
+  const editor: Editor = tiptap.value;
+
+  editor.setEditable(false, false);
+
   try {
     // Inside the try, so a conversion error aborts the save with a message
     const affectedAnnotations = createAnnotationChangeCollector(tiptap.value.state, {
@@ -282,6 +293,7 @@ async function handleSaveChanges(): Promise<void> {
     showMessage("error", getErrorMessage(error, "The changes could not be saved."));
     console.error("Error updating text:", error);
   } finally {
+    editor.setEditable(true, false);
     asyncOperationRunning.value = false;
   }
 }

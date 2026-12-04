@@ -72,11 +72,7 @@ function createStore() {
       () => new Set<string>(multiSelection.value?.items.map((item: HierarchyNode) => item.properties.uuid) ?? []),
     );
 
-    /**
-     * Guards against a slow focus request overwriting a newer one. Every focus load bumps the token,
-     * and a response whose token no longer matches is discarded, without ending `isFetchingFocus`.
-     */
-    let focusRequestToken: number = 0;
+    let focusController: AbortController | null = null;
 
     /**
      * Applies a column's selection: none -> focus on the parent, one -> single selection, more -> multiselection.
@@ -206,7 +202,7 @@ function createStore() {
      * @returns {LevelState} A fresh, empty state. Never shared between levels.
      */
     function createEmptyState(): LevelState {
-      return { cursor: null, pagination: null, isLoading: false, initialized: false, requestToken: 0 };
+      return { cursor: null, pagination: null, isLoading: false, initialized: false };
     }
 
     /**
@@ -261,13 +257,17 @@ function createStore() {
      * with the Collection added as their carrier; a Content loads its node and the annotations its text preview is built from.
      *
      * @param {HierarchyNode} item - The item to focus.
+     * @param {AbortSignal} signal - Aborts the requests.
      * @returns {Promise<FocusData>} The focus data for the pane.
      */
-    async function fetchFocusData(item: HierarchyNode): Promise<FocusData> {
+    async function fetchFocusData(item: HierarchyNode, signal: AbortSignal): Promise<FocusData> {
       const uuid: string = item.properties.uuid;
 
       if (getBaseNodeLabel(getModelContext(), item) === "Collection") {
-        const [collection, graph] = await Promise.all([api.getCollection(uuid), api.getAnnotationGraph(uuid)]);
+        const [collection, graph] = await Promise.all([
+          api.getCollection(uuid, signal),
+          api.getAnnotationGraph(uuid, {}, signal),
+        ]);
 
         addExistingNode(graph, toGraphNode(getModelContext(), cloneDeep(collection)));
 
@@ -279,8 +279,8 @@ function createStore() {
       }
 
       const [content, annotations] = await Promise.all([
-        api.getContent(uuid),
-        api.getAnnotations(uuid, { shapes: getTextPreviewShapeRefs() }),
+        api.getContent(uuid, signal),
+        api.getAnnotations(uuid, { shapes: getTextPreviewShapeRefs() }, signal),
       ]);
 
       return {
@@ -348,13 +348,15 @@ function createStore() {
 
     /**
      * Loads the focus pane data for the last path item. Nothing is loaded for an empty path or a multiselection. A failed
-     * load clears the focus and shows the error. Only the latest request sets the focus and ends `isFetchingFocus`, so
-     * the pane shows the spinner until the current selection is loaded, never the previous focus.
+     * load clears the focus and shows the error. A newer load aborts a running one.
      *
-     * @returns {Promise<void>} Resolves when the focus is set (or the result was discarded as stale).
+     * @returns {Promise<void>} Resolves when the focus is set or the load was aborted.
      */
     async function loadFocus(): Promise<void> {
-      const token: number = ++focusRequestToken;
+      focusController?.abort();
+      focusController = new AbortController();
+
+      const { signal } = focusController;
 
       if (path.value.length === 0 || multiSelection.value) {
         focus.value = null;
@@ -368,26 +370,29 @@ function createStore() {
       let focusData: FocusData | null;
 
       try {
-        focusData = await fetchFocusData(path.value[path.value.length - 1]);
+        focusData = await fetchFocusData(path.value[path.value.length - 1], signal);
       } catch (error: unknown) {
+        if (signal.aborted) {
+          return;
+        }
+
         console.error("Error loading the focus:", error);
         focusData = null;
 
-        if (token === focusRequestToken) {
-          addToastMessage({
-            severity: "error",
-            summary: "Not loaded",
-            detail: getErrorMessage(error, "The selected item could not be loaded."),
-            life: 8000,
-          });
-        }
+        addToastMessage({
+          severity: "error",
+          summary: "Not loaded",
+          detail: getErrorMessage(error, "The selected item could not be loaded."),
+          life: 8000,
+        });
       }
 
-      // A newer selection has been made while this request was in flight — discard the stale result
-      if (token === focusRequestToken) {
-        focus.value = focusData;
-        isFetchingFocus.value = false;
+      if (signal.aborted) {
+        return;
       }
+
+      focus.value = focusData;
+      isFetchingFocus.value = false;
     }
 
     /**

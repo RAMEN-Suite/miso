@@ -100,16 +100,21 @@ export default class ApiService {
    * @param {string} nodeUuid - The UUID of the annotated node.
    * @param {object} [options] - Optional filters.
    * @param {string[]} [options.shapes] - Only top-level annotations of these annotation shapes (refs). All if omitted.
+   * @param {AbortSignal} [signal] - Aborts the request, e.g. when a newer one replaces it.
    * @returns {Promise<EditGraph>} The graph, everything `unchanged`.
    */
-  public async getAnnotationGraph(nodeUuid: string, options: { shapes?: string[] } = {}): Promise<EditGraph> {
+  public async getAnnotationGraph(
+    nodeUuid: string,
+    options: { shapes?: string[] } = {},
+    signal?: AbortSignal,
+  ): Promise<EditGraph> {
     const params: URLSearchParams = new URLSearchParams({ parent: nodeUuid });
 
     if (options.shapes) {
       params.set("shapes", options.shapes.join(","));
     }
 
-    const response: Response = await this.request(`${this.baseUrl}/annotations?${params.toString()}`);
+    const response: Response = await this.request(`${this.baseUrl}/annotations?${params.toString()}`, { signal });
 
     const elements: ElementResponse = await response.json();
 
@@ -124,10 +129,15 @@ export default class ApiService {
    * @param {string} contentUuid - The UUID of the Content.
    * @param {object} [options] - Optional filters.
    * @param {string[]} [options.shapes] - Only annotations of these annotation shapes (refs). All if omitted.
+   * @param {AbortSignal} [signal] - Aborts the request, e.g. when a newer one replaces it.
    * @returns {Promise<Annotation[]>} The annotations, everything `unchanged`.
    */
-  public async getAnnotations(contentUuid: string, options: { shapes?: string[] } = {}): Promise<Annotation[]> {
-    const graph: EditGraph = await this.getAnnotationGraph(contentUuid, options);
+  public async getAnnotations(
+    contentUuid: string,
+    options: { shapes?: string[] } = {},
+    signal?: AbortSignal,
+  ): Promise<Annotation[]> {
+    const graph: EditGraph = await this.getAnnotationGraph(contentUuid, options, signal);
 
     return toAnnotations(graph, contentUuid);
   }
@@ -136,12 +146,13 @@ export default class ApiService {
    * Fetches a Collection node.
    *
    * @param {string} collectionUuid - The UUID of the Collection.
+   * @param {AbortSignal} [signal] - Aborts the request, e.g. when a newer one replaces it.
    * @returns {Promise<CollectionNode>} The Collection node.
    */
-  public async getCollection(collectionUuid: string): Promise<CollectionNode> {
+  public async getCollection(collectionUuid: string, signal?: AbortSignal): Promise<CollectionNode> {
     const url: string = `${this.baseUrl}/collections/${collectionUuid}`;
 
-    const response: Response = await this.request(url);
+    const response: Response = await this.request(url, { signal });
 
     const elements: ElementResponse = await response.json();
 
@@ -201,6 +212,7 @@ export default class ApiService {
    *
    * @param {HierarchyScope} scope - Which set of nodes to list.
    * @param {Object} params - Filters, sort and the opaque cursor string.
+   * @param {AbortSignal} [signal] - Aborts the request, e.g. when a newer one replaces it.
    * @returns {Promise<PaginationResult<HierarchyNode[]>>} A page of nodes plus pagination.
    */
   public async listHierarchyNodes(
@@ -210,6 +222,7 @@ export default class ApiService {
       sort: DeepReadonly<HierarchySort> | HierarchySort;
       cursor: string | null;
     },
+    signal?: AbortSignal,
   ): Promise<PaginationResult<HierarchyNode[]>> {
     const { filters, sort, cursor } = params;
 
@@ -223,7 +236,7 @@ export default class ApiService {
       ...(cursor && { cursor }),
     };
 
-    const response: Response = await this.request(url, this.jsonBodyRequest(payload));
+    const response: Response = await this.request(url, this.jsonBodyRequest(payload, { signal }));
 
     const result: PaginationResult<ElementResponse> = await response.json();
 
@@ -252,12 +265,13 @@ export default class ApiService {
    * Fetches a Content node.
    *
    * @param {string} contentUuid - The UUID of the Content.
+   * @param {AbortSignal} [signal] - Aborts the request, e.g. when a newer one replaces it.
    * @returns {Promise<ContentNode>} The Content node.
    */
-  public async getContent(contentUuid: string): Promise<ContentNode> {
+  public async getContent(contentUuid: string, signal?: AbortSignal): Promise<ContentNode> {
     const url: string = `${this.baseUrl}/contents/${contentUuid}`;
 
-    const response: Response = await this.request(url);
+    const response: Response = await this.request(url, { signal });
 
     const elements: ElementResponse = await response.json();
 

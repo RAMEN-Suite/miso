@@ -1,4 +1,4 @@
-import { computed, MaybeRefOrGetter, Ref, toValue } from "vue";
+import { computed, MaybeRefOrGetter, onScopeDispose, Ref, toValue } from "vue";
 import { useAppStore } from "../store/app";
 import {
   HierarchyEntry,
@@ -45,6 +45,10 @@ export function useHierarchyChildren(
 
   const hasMore = computed<boolean>(() => state.value.initialized && state.value.cursor !== null);
 
+  let controller: AbortController | null = null;
+
+  onScopeDispose(() => controller?.abort());
+
   /**
    * Maps a node from the API into a column entry, deriving the cached base label.
    *
@@ -61,11 +65,7 @@ export function useHierarchyChildren(
 
   /**
    * Fetches one page and either replaces the sink or appends to it (de-duplicating by UUID, since a
-   * freshly created node may sit on top of the list and be re-fetched by the cursor).
-   *
-   * Only the latest request of the level it was started for is applied. The level's `state` object is its identity:
-   * a new parent or root gets a fresh one, a reused column keeps it. An outdated response (another parent, query or
-   * page requested meanwhile) is discarded, its errors included.
+   * freshly created node may sit on top of the list and be re-fetched by the cursor). A newer request aborts a running one.
    *
    * @param {object} fetchOptions - Options controlling how the fetched page is applied.
    * @param {boolean} fetchOptions.replace - Whether to replace the current entries (`true`)
@@ -75,45 +75,41 @@ export function useHierarchyChildren(
   async function fetchPage(fetchOptions: { replace: boolean }): Promise<void> {
     const { replace } = fetchOptions;
 
-    // Captured before the await: afterwards, `state` may already point to another level
-    const target: LevelState = state.value;
-    const token: number = ++target.requestToken;
+    controller?.abort();
+    controller = new AbortController();
 
-    const isLatest = (): boolean => target.requestToken === token;
-    const isShown = (): boolean => state.value === target;
+    const { signal } = controller;
+    const target: LevelState = state.value;
 
     target.isLoading = true;
 
     let result: PaginationResult<HierarchyNode[]>;
 
     try {
-      result = await api.listHierarchyNodes(toValue(scope), {
-        filters: toValue(options.filters),
-        sort: toValue(options.sort),
-        cursor: target.cursor,
-      });
+      result = await api.listHierarchyNodes(
+        toValue(scope),
+        {
+          filters: toValue(options.filters),
+          sort: toValue(options.sort),
+          cursor: target.cursor,
+        },
+        signal,
+      );
     } catch (error: unknown) {
-      if (isLatest()) {
-        target.isLoading = false;
+      if (signal.aborted) {
+        return;
       }
 
-      if (isLatest() && isShown()) {
-        throw error;
-      }
+      target.isLoading = false;
 
-      return;
+      throw error;
     }
 
-    if (!isLatest()) {
+    if (signal.aborted) {
       return;
     }
 
     target.isLoading = false;
-
-    if (!isShown()) {
-      return;
-    }
-
 
     const fetched: HierarchyEntry[] = result.data.map((n: HierarchyNode) => createEntryFromNode(n));
 

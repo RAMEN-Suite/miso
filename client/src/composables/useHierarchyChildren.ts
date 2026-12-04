@@ -63,39 +63,71 @@ export function useHierarchyChildren(
    * Fetches one page and either replaces the sink or appends to it (de-duplicating by UUID, since a
    * freshly created node may sit on top of the list and be re-fetched by the cursor).
    *
+   * Only the latest request of the level it was started for is applied. The level's `state` object is its identity:
+   * a new parent or root gets a fresh one, a reused column keeps it. An outdated response (another parent, query or
+   * page requested meanwhile) is discarded, its errors included.
+   *
    * @param {object} fetchOptions - Options controlling how the fetched page is applied.
    * @param {boolean} fetchOptions.replace - Whether to replace the current entries (`true`)
    * or append new unique entries (`false`).
-   * @returns {Promise<void>} Resolves when the page is applied.
+   * @returns {Promise<void>} Resolves when the page is applied or discarded.
    */
   async function fetchPage(fetchOptions: { replace: boolean }): Promise<void> {
-    state.value.isLoading = true;
-
     const { replace } = fetchOptions;
 
+    // Captured before the await: afterwards, `state` may already point to another level
+    const target: LevelState = state.value;
+    const token: number = ++target.requestToken;
+
+    const isLatest = (): boolean => target.requestToken === token;
+    const isShown = (): boolean => state.value === target;
+
+    target.isLoading = true;
+
+    let result: PaginationResult<HierarchyNode[]>;
+
     try {
-      const result: PaginationResult<HierarchyNode[]> = await api.listHierarchyNodes(toValue(scope), {
+      result = await api.listHierarchyNodes(toValue(scope), {
         filters: toValue(options.filters),
         sort: toValue(options.sort),
-        cursor: toValue(state.value.cursor),
+        cursor: target.cursor,
       });
-
-      const fetched: HierarchyEntry[] = result.data.map((n: HierarchyNode) => createEntryFromNode(n));
-
-      if (replace) {
-        entries.value = fetched;
-      } else {
-        const existingUuids = new Set<string>(entries.value.map((e) => e.node.properties.uuid));
-
-        entries.value.push(...fetched.filter((e) => !existingUuids.has(e.node.properties.uuid)));
+    } catch (error: unknown) {
+      if (isLatest()) {
+        target.isLoading = false;
       }
 
-      state.value.pagination = result.pagination;
-      state.value.cursor = result.pagination.nextCursor ?? null;
-      state.value.initialized = true;
-    } finally {
-      state.value.isLoading = false;
+      if (isLatest() && isShown()) {
+        throw error;
+      }
+
+      return;
     }
+
+    if (!isLatest()) {
+      return;
+    }
+
+    target.isLoading = false;
+
+    if (!isShown()) {
+      return;
+    }
+
+
+    const fetched: HierarchyEntry[] = result.data.map((n: HierarchyNode) => createEntryFromNode(n));
+
+    if (replace) {
+      entries.value = fetched;
+    } else {
+      const existingUuids = new Set<string>(entries.value.map((e) => e.node.properties.uuid));
+
+      entries.value.push(...fetched.filter((e) => !existingUuids.has(e.node.properties.uuid)));
+    }
+
+    target.pagination = result.pagination;
+    target.cursor = result.pagination.nextCursor ?? null;
+    target.initialized = true;
   }
 
   /**

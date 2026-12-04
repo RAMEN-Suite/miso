@@ -58,7 +58,6 @@ const { addToastMessage, createModalInstance, destroyModalInstance } = useAppSto
 const { getAllCollectionAttributes, getHierarchyClassifierRefs, getNodeTypeOptions, getModelContext } = useConfigStore();
 const {
   levels,
-  focus,
   root,
   multiSelection,
   path,
@@ -218,14 +217,6 @@ const scope = computed<HierarchyScope>(() => {
  * There is no place to put it in the database and no reliable validation possible */
 const canCreateNodes = computed<boolean>(() => scope.value.kind === "top" || scope.value.kind === "children");
 
-const focusedUuid = computed<string | null>(() => {
-  if (!focus.value) {
-    return null;
-  }
-
-  return focus.value.kind === "collection" ? focus.value.collection.properties.uuid : focus.value.content.properties.uuid;
-});
-
 // Getters, not the objects themselves: `updateLevels` replaces the whole level on navigation, and a
 // captured reference would keep sending the previous level's query (the column is reused by index,
 // not remounted).
@@ -272,6 +263,15 @@ const hasMultiSelection = computed<boolean>(() => multiSelection.value?.depth ==
  * rather than `focus`, since the focus loads asynchronously and the highlight would lag behind.
  */
 const holdsFocusedItem = computed<boolean>(() => !multiSelection.value && path.value.length - 1 === props.index);
+
+/**
+ * UUID of the focused item if this column holds it, see {@linkcode holdsFocusedItem}. Clicking it again does nothing.
+ * Based on `path` rather than `focus`: the focus of the previous selection may still be shown while the next one
+ * loads, and a click on that item would be swallowed.
+ */
+const focusedUuid = computed<string | null>(() =>
+  holdsFocusedItem.value ? (path.value[path.value.length - 1]?.properties.uuid ?? null) : null,
+);
 
 /**
  * Refetches the listing after a filter, search or sort change. The selection in this column is dropped first
@@ -470,7 +470,7 @@ function handleItemSelected(uuid: string, modifiers: SelectionModifiers): void {
     selectRange(entry.node, props.index);
   } else if (modifiers.toggle && !isOtherColumn) {
     toggleItem(entry.node, props.index);
-  } else if (uuid !== focusedUuid.value || multiSelection.value) {
+  } else if (uuid !== focusedUuid.value) {
     selectItem(entry.node, props.index);
   }
 }

@@ -329,6 +329,8 @@ export interface LevelState {
   isLoading: boolean;
   /** False until the first page has been fetched */
   initialized: boolean;
+  /** Incrementing token bumped by every request. Used for discarding outdated requests. */
+  requestToken: number;
 }
 
 /**

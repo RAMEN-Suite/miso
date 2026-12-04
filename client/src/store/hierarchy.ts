@@ -73,8 +73,8 @@ function createStore() {
     );
 
     /**
-     * Guards against a slow focus request overwriting a newer one. Every path change bumps the token,
-     * and a response whose token no longer matches is discarded.
+     * Guards against a slow focus request overwriting a newer one. Every focus load bumps the token,
+     * and a response whose token no longer matches is discarded, without ending `isFetchingFocus`.
      */
     let focusRequestToken: number = 0;
 
@@ -206,7 +206,7 @@ function createStore() {
      * @returns {LevelState} A fresh, empty state. Never shared between levels.
      */
     function createEmptyState(): LevelState {
-      return { cursor: null, pagination: null, isLoading: false, initialized: false };
+      return { cursor: null, pagination: null, isLoading: false, initialized: false, requestToken: 0 };
     }
 
     /**
@@ -267,39 +267,27 @@ function createStore() {
       const uuid: string = item.properties.uuid;
 
       if (getBaseNodeLabel(getModelContext(), item) === "Collection") {
-        isFetchingFocus.value = true;
+        const [collection, graph] = await Promise.all([api.getCollection(uuid), api.getAnnotationGraph(uuid)]);
 
-        try {
-          const [collection, graph] = await Promise.all([api.getCollection(uuid), api.getAnnotationGraph(uuid)]);
-
-          addExistingNode(graph, toGraphNode(getModelContext(), cloneDeep(collection)));
-
-          return {
-            kind: "collection",
-            collection,
-            graph,
-          };
-        } finally {
-          isFetchingFocus.value = false;
-        }
-      }
-
-      isFetchingFocus.value = true;
-
-      try {
-        const [content, annotations] = await Promise.all([
-          api.getContent(uuid),
-          api.getAnnotations(uuid, { shapes: getTextPreviewShapeRefs() }),
-        ]);
+        addExistingNode(graph, toGraphNode(getModelContext(), cloneDeep(collection)));
 
         return {
-          kind: "content",
-          content,
-          annotations,
+          kind: "collection",
+          collection,
+          graph,
         };
-      } finally {
-        isFetchingFocus.value = false;
       }
+
+      const [content, annotations] = await Promise.all([
+        api.getContent(uuid),
+        api.getAnnotations(uuid, { shapes: getTextPreviewShapeRefs() }),
+      ]);
+
+      return {
+        kind: "content",
+        content,
+        annotations,
+      };
     }
 
     /**
@@ -360,7 +348,8 @@ function createStore() {
 
     /**
      * Loads the focus pane data for the last path item. Nothing is loaded for an empty path or a multiselection. A failed
-     * load clears the focus and shows the error.
+     * load clears the focus and shows the error. Only the latest request sets the focus and ends `isFetchingFocus`, so
+     * the pane shows the spinner until the current selection is loaded, never the previous focus.
      *
      * @returns {Promise<void>} Resolves when the focus is set (or the result was discarded as stale).
      */
@@ -369,9 +358,12 @@ function createStore() {
 
       if (path.value.length === 0 || multiSelection.value) {
         focus.value = null;
+        isFetchingFocus.value = false;
 
         return;
       }
+
+      isFetchingFocus.value = true;
 
       let focusData: FocusData | null;
 
@@ -394,6 +386,7 @@ function createStore() {
       // A newer selection has been made while this request was in flight — discard the stale result
       if (token === focusRequestToken) {
         focus.value = focusData;
+        isFetchingFocus.value = false;
       }
     }
 

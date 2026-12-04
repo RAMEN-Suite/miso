@@ -12,8 +12,17 @@ import {
 } from "../models/types.js";
 import { toNeo4jTypes, toStoredSelector } from "./helper.js";
 import { findShape, getBaseNodeRef, getNodeAttributes, getShapeProperties } from "./modelHelper.js";
-import { BASE_NODE_REF, baseNodePattern, isRelationType } from "./ramen.js";
+import { BASE_NODE_REF, baseNodePattern, isRelationType, RelationType } from "./ramen.js";
 import { HAS_ANNOTATION } from "./storedGraph.js";
+
+/** The relation from an owner down to the nodes it owns */
+interface Ownership {
+  relationType: RelationType;
+  /** Seen from the owner */
+  direction: "outgoing" | "incoming";
+  /** An `apoc.path` label filter for the owned nodes */
+  labelFilter: string;
+}
 
 /**
  * Converts a node for the write query: only labels and properties (the refs are not stored), with the values converted to
@@ -140,51 +149,66 @@ export function toNeo4jChanges(changes: NodeUpdateObject, context: ModelContext)
 }
 
 /**
- * A Cypher subquery that finds the annotations losing their last carrier when the given nodes are deleted: the annotations
- * below them along `HAS_ANNOTATION`, except those with another carrier and everything below those. Deleting is left to
- * the caller.
+ * {@link orphanedDescendantsCypher} for annotations (along `HAS_ANNOTATION`).
  *
  * @param {string} rootsVariable - Name of the variable with the nodes to delete (a list of nodes).
  * @param {string} orphansVariable - Name of the variable the orphans (a list of nodes, without the roots) are returned in.
  * @returns {string} The `CALL` subquery.
  */
 export function orphanedAnnotationsCypher(rootsVariable: string, orphansVariable: string): string {
+  return orphanedDescendantsCypher(rootsVariable, orphansVariable, {
+    relationType: HAS_ANNOTATION,
+    direction: "outgoing",
+    labelFilter: "+Annotation",
+  });
+}
+
+/**
+ * A Cypher subquery that finds the descendants losing their last owner when the given nodes are deleted. Deleting is
+ * left to the caller.
+ *
+ * @param {string} rootsVariable - Name of the variable with the nodes to delete (a list of nodes).
+ * @param {string} orphansVariable - Name of the variable the orphans (a list of nodes, without the roots) are returned in.
+ * @param {Ownership} ownership - The relation that leads from an owner down to its descendants.
+ * @returns {string} The `CALL` subquery.
+ */
+export function orphanedDescendantsCypher(rootsVariable: string, orphansVariable: string, ownership: Ownership): string {
+  const { relationType, direction, labelFilter } = ownership;
+  const relationshipFilter: string = direction === "outgoing" ? `${relationType}>` : `<${relationType}`;
+  const ownerPattern: string = direction === "outgoing" ? `(owner)-[:${relationType}]->(n)` : `(n)-[:${relationType}]->(owner)`;
+  const descendantsOf = (start: string, options: { includeStart: boolean }): string => `
+          CALL apoc.path.subgraphNodes(${start}, {
+            relationshipFilter: '${relationshipFilter}',
+            labelFilter: '${labelFilter}',
+            minLevel: ${options.includeStart ? 0 : 1},
+            maxLevel: -1
+          }) YIELD node`;
+
   return `
       CALL (${rootsVariable}) {
-        // Candidates: all annotations carried by the roots, including sub-annotations
+        // Candidates: all descendants of the roots
         CALL (${rootsVariable}) {
           UNWIND ${rootsVariable} AS root
-
-          CALL apoc.path.subgraphNodes(root, {
-            relationshipFilter: '${HAS_ANNOTATION}>',
-            labelFilter: '+Annotation',
-            minLevel: 1,
-            maxLevel: -1
-          }) YIELD node
+          ${descendantsOf("root", { includeStart: false })}
 
           RETURN collect(DISTINCT node) AS candidates
         }
 
-        // Shared roots: candidates that also have a carrier which is not deleted
-        WITH candidates, [a IN candidates WHERE EXISTS {
-          MATCH (carrier)-[:${HAS_ANNOTATION}]->(a)
-          WHERE NOT carrier IN ${rootsVariable} + candidates
+        // Shared roots: candidates with an owner that is not deleted
+        WITH candidates, [n IN candidates WHERE NOT n IN ${rootsVariable} AND EXISTS {
+          MATCH ${ownerPattern}
+          WHERE NOT owner IN ${rootsVariable} + candidates
         }] AS sharedRoots
 
         // Shared roots and everything below them are kept
         CALL (sharedRoots) {
           UNWIND sharedRoots AS sharedRoot
-
-          CALL apoc.path.subgraphNodes(sharedRoot, {
-            relationshipFilter: '${HAS_ANNOTATION}>',
-            labelFilter: '+Annotation',
-            maxLevel: -1
-          }) YIELD node
+          ${descendantsOf("sharedRoot", { includeStart: true })}
 
           RETURN collect(DISTINCT node) AS kept
         }
 
-        RETURN [a IN candidates WHERE NOT a IN kept] AS ${orphansVariable}
+        RETURN [n IN candidates WHERE NOT n IN kept] AS ${orphansVariable}
       }
 `;
 }

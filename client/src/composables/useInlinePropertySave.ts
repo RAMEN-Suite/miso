@@ -38,7 +38,7 @@ export const SAVE_TIMEOUT_MS: number = 15_000;
  */
 export function describeSaveError(error: unknown): string {
   if (error instanceof NetworkError && error.code === "timeout") {
-    return `No response after ${SAVE_TIMEOUT_MS / 1000} seconds.`;
+    return `No response after ${SAVE_TIMEOUT_MS / 1000} seconds. Reload to see whether it was saved.`;
   }
 
   return getErrorMessage(error, "Unknown error");
@@ -129,8 +129,8 @@ export function useInlinePropertySave<T extends PatchableNode>(draft: () => T, s
 
   /**
    * Saves a single property if it changed and is valid. Invalid values are marked at the field instead.
-   * The value counts as saved right away and is rolled back if the request fails. Saves of the same property run one
-   * after another.
+   * The value counts as saved right away and is rolled back if the request fails, but not after a timeout, since the
+   * server may still save it. Saves of the same property run one after another.
    *
    * @param {string} name - The property name.
    * @param {(value: unknown) => string | null} validate - Returns a message if the value is invalid.
@@ -178,14 +178,16 @@ export function useInlinePropertySave<T extends PatchableNode>(draft: () => T, s
         setFieldState(savedNode, name, null);
       }
     } catch (error: unknown) {
+      // The server may still commit a save the client stopped waiting for, so a timeout keeps the value
+      const timedOut: boolean = error instanceof NetworkError && error.code === "timeout";
       const message: string = describeSaveError(error);
 
-      if (savedNode.properties[name] === value) {
+      if (!timedOut && savedNode.properties[name] === value) {
         savedNode.properties[name] = previous;
       }
 
       setFieldState(savedNode, name, { state: "error", message });
-      addToastMessage({ severity: "error", summary: "Not saved", detail: message, life: 4000 });
+      addToastMessage({ severity: "error", summary: timedOut ? "Maybe not saved" : "Not saved", detail: message, life: 4000 });
     } finally {
       pendingUpdates.value--;
     }

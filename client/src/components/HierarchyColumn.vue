@@ -254,11 +254,7 @@ const hasMultiSelection = computed<boolean>(() => multiSelection.value?.depth ==
  */
 const holdsFocusedItem = computed<boolean>(() => !multiSelection.value && path.value.length - 1 === props.index);
 
-/**
- * UUID of the focused item if this column holds it, see {@linkcode holdsFocusedItem}. Clicking it again does nothing.
- * Based on `path` rather than `focus`: the focus of the previous selection may still be shown while the next one
- * loads, and a click on that item would be swallowed.
- */
+/** UUID of the focused item if this column holds it, see {@linkcode holdsFocusedItem}. Clicking it again does nothing. */
 const focusedUuid = computed<string | null>(() =>
   holdsFocusedItem.value ? (path.value[path.value.length - 1]?.properties.uuid ?? null) : null,
 );

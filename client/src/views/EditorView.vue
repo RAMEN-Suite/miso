@@ -46,6 +46,9 @@ const router = useRouter();
 const confirm: ReturnType<typeof useConfirm> = useConfirm();
 const textUuid = computed<string>(() => route.params.uuid as string);
 
+/** Aborts the load of the previous text when another one is opened. */
+let loadController: AbortController | null = null;
+
 const {
   initialStructuralAnnotations,
   initialAnnotations,
@@ -436,6 +439,10 @@ function preventUserFromPageLeaving(event: BeforeUnloadEvent): void {
 }
 
 function preventUserFromRouteLeaving(): boolean {
+  if (asyncOperationRunning.value) {
+    return false;
+  }
+
   if (!isValidText.value) {
     return true;
   }
@@ -458,11 +465,20 @@ function preventUserFromRouteLeaving(): boolean {
 watch(
   textUuid,
   async () => {
+    loadController?.abort();
+    loadController = new AbortController();
+
+    const { signal } = loadController;
+
     isLoading.value = true;
     editorLoadError.value = null;
 
     // TODO: This needs refactoring. Centralize fetches, split fetch/initialize logic
-    await fetchAndInitializeText(textUuid.value);
+    await fetchAndInitializeText(textUuid.value, { signal });
+
+    if (signal.aborted) {
+      return;
+    }
 
     if (!isValidText.value || !text.value) {
       isLoading.value = false;
@@ -472,7 +488,11 @@ watch(
     let parseIssues: StandoffParseIssue[];
 
     try {
-      const fetchedAnnotations: Annotation[] = await api.getAnnotations(textUuid.value);
+      const fetchedAnnotations: Annotation[] = await api.getAnnotations(textUuid.value, {}, signal);
+
+      if (signal.aborted) {
+        return;
+      }
 
       const standoffObject = { text: text.value.properties.text, annotations: fetchedAnnotations };
 
@@ -482,16 +502,26 @@ watch(
         onAnnotationShortcut: annotateByShapeRef,
       });
     } catch (error: unknown) {
+      if (signal.aborted) {
+        return;
+      }
+
       console.error("Error loading the text:", error);
       editorLoadError.value = error instanceof Error ? error : new AppError("The text could not be loaded.", { cause: error });
 
       return;
     } finally {
-      isLoading.value = false;
+      if (!signal.aborted) {
+        isLoading.value = false;
+      }
     }
 
     // The confirm dialog is part of the editor layout, which is only rendered once loading has finished
     await nextTick();
+
+    if (signal.aborted) {
+      return;
+    }
 
     showParseIssues(parseIssues);
   },

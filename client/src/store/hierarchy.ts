@@ -1,4 +1,5 @@
 import { computed, EffectScope, effectScope, readonly, ref, watch } from "vue";
+import { until } from "@vueuse/core";
 import {
   FilterRule,
   FilterSpec,
@@ -348,7 +349,8 @@ function createStore() {
 
     /**
      * Loads the focus pane data for the last path item. Nothing is loaded for an empty path or a multiselection. A failed
-     * load clears the focus and shows the error. A newer load aborts a running one.
+     * load clears the focus and shows the error. A newer load aborts a running one. Waits for pending saves first, so it
+     * doesn't read a value that is still being saved.
      *
      * @returns {Promise<void>} Resolves when the focus is set or the load was aborted.
      */
@@ -365,12 +367,20 @@ function createStore() {
         return;
       }
 
+      const item: HierarchyNode = path.value[path.value.length - 1];
+
       isFetchingFocus.value = true;
+
+      await until(hasPendingUpdates).toBe(false);
+
+      if (signal.aborted) {
+        return;
+      }
 
       let focusData: FocusData | null;
 
       try {
-        focusData = await fetchFocusData(path.value[path.value.length - 1], signal);
+        focusData = await fetchFocusData(item, signal);
       } catch (error: unknown) {
         if (signal.aborted) {
           return;
@@ -381,8 +391,8 @@ function createStore() {
 
         addToastMessage({
           severity: "error",
-          summary: "Not loaded",
-          detail: getErrorMessage(error, "The selected item could not be loaded."),
+          summary: "Entry not loaded",
+          detail: getErrorMessage(error, "The selected entry could not be loaded."),
           life: 8000,
         });
       }

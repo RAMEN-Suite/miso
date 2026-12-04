@@ -12,6 +12,7 @@ import {
 import { useConfigStore } from "../store/config";
 import { getBaseNodeLabel } from "../utils/helper/modelHelper";
 import ApiError from "../errors/api.error";
+import { getErrorMessage } from "../utils/helper/error";
 
 export interface UseHierarchyChildrenOptions {
   filters: MaybeRefOrGetter<HierarchyFilters>;
@@ -40,7 +41,7 @@ export function useHierarchyChildren(
   state: Readonly<Ref<LevelState>>,
   options: UseHierarchyChildrenOptions,
 ) {
-  const { api } = useAppStore();
+  const { api, addToastMessage } = useAppStore();
   const { getModelContext } = useConfigStore();
 
   const hasMore = computed<boolean>(() => state.value.initialized && state.value.cursor !== null);
@@ -128,21 +129,25 @@ export function useHierarchyChildren(
 
   /**
    * Fetches the first page from scratch (drops the cursor). Call whenever filters, sort, search or
-   * the parent change.
+   * the parent change. A failure is shown in a toast.
    *
-   * @returns {Promise<void>} Resolves when the first page is loaded.
+   * @returns {Promise<void>} Resolves when the first page is loaded or the failure is shown.
    */
   async function fetchFirstPage(): Promise<void> {
     state.value.cursor = null;
 
-    await fetchPage({ replace: true });
+    try {
+      await fetchPage({ replace: true });
+    } catch (error: unknown) {
+      showLoadError(error);
+    }
   }
 
   /**
    * Fetches the next page (infinite scroll). No-op while loading or when there is nothing more.
-   * A stale-cursor rejection (400) is recovered from by refetching the first page.
+   * A stale-cursor rejection (400) is recovered from by refetching the first page, any other failure is shown in a toast.
    *
-   * @returns {Promise<void>} Resolves when the next page is loaded.
+   * @returns {Promise<void>} Resolves when the next page is loaded or the failure is shown.
    */
   async function fetchNextPage(): Promise<void> {
     if (state.value.isLoading || !hasMore.value) {
@@ -158,8 +163,24 @@ export function useHierarchyChildren(
         return;
       }
 
-      throw error;
+      showLoadError(error);
     }
+  }
+
+  /**
+   * Shows a failed listing request in a toast.
+   *
+   * @param {unknown} error - The caught error.
+   * @returns {void} This function does not return any value.
+   */
+  function showLoadError(error: unknown): void {
+    console.error("Error loading the list:", error);
+    addToastMessage({
+      severity: "error",
+      summary: "List not loaded",
+      detail: getErrorMessage(error, "The list could not be loaded."),
+      life: 8000,
+    });
   }
 
   return {

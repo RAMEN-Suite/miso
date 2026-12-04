@@ -2,7 +2,7 @@
 import { computed } from "vue";
 import DataInputComponent from "./DataInputComponent.vue";
 import { useConfigStore } from "../store/config";
-import { getDefaultValue, getValueType, isRequired } from "../utils/helper/modelHelper";
+import { getValueType, isRequired } from "../utils/helper/modelHelper";
 import type { ModelAttribute, ModelContext } from "../models/types";
 import Button from "primevue/button";
 
@@ -28,18 +28,15 @@ const maxItems: number | undefined =
 const itemCount = computed<number>(() => modelValue.value?.length ?? 0);
 
 /**
- * Adds a new input item to the input group. If the input group's value is null (because the entry did not exist before),
- * a new array is created at first.
- *
- * The added element will be the default value for the type of the attribute.
+ * Adds an empty item (`null`), creating the list if it doesn't exist yet.
  *
  * @returns {void} This function does not return any value.
  */
 function handleAddItem(): void {
   if (!modelValue.value) {
-    modelValue.value = [getDefaultValue(context, props.attribute, true)];
+    modelValue.value = [null];
   } else {
-    modelValue.value.push(getDefaultValue(context, props.attribute, true));
+    modelValue.value.push(null);
   }
 }
 

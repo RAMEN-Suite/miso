@@ -1,6 +1,6 @@
 import { useConfigStore } from "../store/config";
 import { Annotation, AnnotationNode, ModelAnnotationShape, ModelAttribute } from "../models/types";
-import { familyRefOf, getDefaultValue, getShapeProperties, isRequired, shapeRefOf } from "../utils/helper/modelHelper";
+import { familyRefOf, getShapeProperties, shapeRefOf } from "../utils/helper/modelHelper";
 import { IAnnotation } from "../models/IAnnotation";
 import { createTextPositionSelector } from "../utils/helper/selector";
 
@@ -24,7 +24,7 @@ interface UseCreateAnnotationReturnType {
  * @returns {UseCreateAnnotationReturnType} An object containing the functions to create annotations.
  */
 export function useCreateAnnotation(scope: "Content" | "Collection"): UseCreateAnnotationReturnType {
-  const { getAnnotationExtent, getModelContext } = useConfigStore();
+  const { getAnnotationExtent } = useConfigStore();
 
   /**
    * Creates an annotation object of the given shape: its node (with the properties of the shape, `shapeRef` and its
@@ -51,8 +51,7 @@ export function useCreateAnnotation(scope: "Content" | "Collection"): UseCreateA
   }
 
   /**
-   * Creates the base properties of an annotation node: the type of the shape and its properties. Required properties
-   * get their default value, optional ones `null`.
+   * Creates the base properties of an annotation node: the type of the shape and its properties, all `null`.
    *
    * @param {ModelAnnotationShape} shape - The annotation shape.
    * @returns {IAnnotation} The base properties.
@@ -61,10 +60,10 @@ export function useCreateAnnotation(scope: "Content" | "Collection"): UseCreateA
     const baseProperties: IAnnotation = {} as IAnnotation;
 
     getShapeProperties(shape).forEach((field: ModelAttribute) => {
-      baseProperties[field.attribute.name] = isRequired(field) ? getDefaultValue(getModelContext(), field) : null;
+      baseProperties[field.attribute.name] = null;
     });
 
-    // Set explicitly after the fields are set to override default values if necessary
+    // Set after the fields, in case the shape declares `type` or `uuid` itself
     baseProperties.type = shape.type;
     baseProperties.uuid = crypto.randomUUID();
 

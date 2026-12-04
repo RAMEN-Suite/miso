@@ -7,7 +7,6 @@ import { useHierarchyStore } from "../store/hierarchy";
 import { getErrorMessage } from "../utils/helper/error";
 import { cloneDeep } from "../utils/helper/helper";
 import {
-  getDefaultValue,
   getOptions,
   getValueType,
   isEditable,
@@ -45,21 +44,18 @@ export function describeSaveError(error: unknown): string {
 }
 
 /**
- * Fills in the missing properties of a node with their default value if required, otherwise `null`, so every field has
- * an input value.
+ * Sets the missing properties of a node to `null`, so every field has an input value.
  *
  * @param {PatchableNode} node - The node to fill in.
  * @param {ModelAttribute[]} fields - The attributes of the node.
  * @returns {void} This function does not return any value.
  */
 export function fillMissingProperties(node: PatchableNode, fields: ModelAttribute[]): void {
-  const { getModelContext } = useConfigStore();
-
   fields.forEach((field) => {
     const name: string = field.attribute.name;
 
     if (!(name in node.properties)) {
-      node.properties[name] = isRequired(field) ? getDefaultValue(getModelContext(), field) : null;
+      node.properties[name] = null;
     }
   });
 }

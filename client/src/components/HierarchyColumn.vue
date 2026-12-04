@@ -451,7 +451,8 @@ async function handleSortTargetChange(key: string): Promise<void> {
 /**
  * Selects an item, adds it to the selection (Cmd/Ctrl) or selects a range (Shift). A modifier click
  * in a column other than the one holding the multiselection starts over with a plain selection, so a
- * selection never spans several columns.
+ * selection never spans several columns. Ignored while the column reloads (the overlay only blocks the mouse,
+ * not Enter/Space).
  *
  * @param {string} uuid - The clicked item's UUID.
  * @param {SelectionModifiers} modifiers - The modifier keys held during the click.
@@ -460,7 +461,7 @@ async function handleSortTargetChange(key: string): Promise<void> {
 function handleItemSelected(uuid: string, modifiers: SelectionModifiers): void {
   const entry: HierarchyEntry | undefined = entries.value.find((e) => e.node.properties.uuid === uuid);
 
-  if (!entry) {
+  if (!entry || isReloading.value) {
     return;
   }
 

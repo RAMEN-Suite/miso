@@ -439,13 +439,20 @@ function createStore() {
     }
 
     /**
-     * Selects all loaded entries of a column.
+     * Selects all loaded entries of a column. Does nothing while the column reloads, since it still lists the entries
+     * of the previous query.
      *
      * @param {number} depth - The level index.
      * @returns {void} This function does not return a value.
      */
     function selectAll(depth: number): void {
-      const items: HierarchyNode[] = (levels.value[depth]?.entries ?? []).map((e: HierarchyEntry) => e.node);
+      const level: Level | undefined = levels.value[depth];
+
+      if (!level || (level.state.isLoading && level.state.cursor === null)) {
+        return;
+      }
+
+      const items: HierarchyNode[] = level.entries.map((e: HierarchyEntry) => e.node);
 
       if (items.length === 0) {
         return;

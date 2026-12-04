@@ -228,3 +228,24 @@ export function collectBlockClassifications(doc: Node): Map<string, DocAnnotatio
 
   return map;
 }
+
+/**
+ * Writes the uuid of its structural node, which it is saved with, onto the annotation. The uuid in the node's
+ * `_annotation` can differ: a split block copies the annotation of the original, and a new block's default annotation
+ * has none. Its relations are new for this uuid, so they become `added`.
+ *
+ * @param {Annotation} annotation - The (cloned) annotation to update.
+ * @param {string} uuid - The uuid of the node.
+ */
+export function stampUuid(annotation: Annotation, uuid: string): void {
+  const oldUuid: string | undefined = annotation.node.properties.uuid;
+
+  if (oldUuid === uuid) {
+    return;
+  }
+
+  annotation.node.properties.uuid = uuid;
+  annotation.relations = annotation.relations
+    .filter((relation) => !(relation.from === oldUuid && relation.status === "removed"))
+    .map((relation) => (relation.from === oldUuid ? { ...relation, from: uuid, status: "added" } : relation));
+}

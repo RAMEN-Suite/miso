@@ -20,6 +20,7 @@ export {
   getAnnotationRevision,
   graphToAnnotation,
   normalizeAnnotation,
+  stampUuid,
   toAnnotation,
 } from "./utils/helper/annotationHelper";
 export { createAnnotationChangeCollector } from "./utils/helper/annotationChangesHelper";

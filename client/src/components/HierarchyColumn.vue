@@ -56,18 +56,8 @@ const dialog: ReturnType<typeof useDialog> = useDialog();
 
 const { addToastMessage, createModalInstance, destroyModalInstance } = useAppStore();
 const { getAllCollectionAttributes, getHierarchyClassifierRefs, getNodeTypeOptions, getModelContext } = useConfigStore();
-const {
-  levels,
-  root,
-  multiSelection,
-  path,
-  selectedUuids,
-  clearSelectionFrom,
-  resetQuery,
-  selectItem,
-  selectRange,
-  toggleItem,
-} = useHierarchyStore();
+const { levels, root, multiSelection, path, selectedUuids, clearSelectionFrom, resetQuery, selectItem, selectRange, toggleItem } =
+  useHierarchyStore();
 const { getTagEntryUuids } = useTagsStore();
 const { getSmartViewScope } = useSmartViewsStore();
 

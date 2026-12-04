@@ -48,23 +48,35 @@ const SELECTOR_BY_MEDIUM: Readonly<{ [M in SelectorMedium]: SelectorDefinition &
 };
 
 /**
- * Whether a value is a plain object (not `null`, not a list).
+ * Checks the selector of an annotation on a Content: an object of the selector type of the Content's medium, valid for
+ * that type. Media without a selector type accept any known one.
  *
- * @param {unknown} value - The value.
- * @returns {boolean} `true` for plain objects.
+ * @param {unknown} selector - The selector.
+ * @param {ContentMedium} medium - The medium of the annotated Content.
+ * @returns {string[]} The problems, empty if the selector is valid.
  */
-export function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
+export function checkSelector(selector: unknown, medium: ContentMedium): string[] {
+  if (!isPlainObject(selector)) {
+    return ["The selector must be an object."];
+  }
 
-/**
- * Whether a value is a char position: an integer that is not negative.
- *
- * @param {unknown} value - The value.
- * @returns {boolean} `true` for positions.
- */
-function isPosition(value: unknown): value is number {
-  return Number.isInteger(value) && (value as number) >= 0;
+  const expected: SelectorDefinition | undefined = (SELECTOR_BY_MEDIUM as Partial<Record<ContentMedium, SelectorDefinition>>)[
+    medium
+  ];
+
+  if (expected && selector.type !== expected.type) {
+    return [`Annotations on ${medium} content need a ${expected.type}, found '${String(selector.type)}'.`];
+  }
+
+  const definition: SelectorDefinition | undefined = Object.values<SelectorDefinition>(SELECTOR_BY_MEDIUM).find(
+    ({ type }) => type === selector.type,
+  );
+
+  if (!definition) {
+    return [`Unknown selector type '${String(selector.type)}'.`];
+  }
+
+  return definition.check(selector);
 }
 
 /**
@@ -96,33 +108,41 @@ function checkTextPositionSelector(selector: Record<string, unknown>): string[] 
 }
 
 /**
- * Checks the selector of an annotation on a Content: an object of the selector type of the Content's medium, valid for
- * that type. Media without a selector type accept any known one.
+ * Checks that a text selector lies within its text: `end` (inclusive) before the end of the text, or a zero point
+ * (`start === end`) right after the last character.
  *
- * @param {unknown} selector - The selector.
- * @param {ContentMedium} medium - The medium of the annotated Content.
- * @returns {string[]} The problems, empty if the selector is valid.
+ * @param {unknown} selector - The selector; one that isn't a valid text selector is left to {@linkcode checkSelector}.
+ * @param {number} length - The length of the text.
+ * @returns {string | undefined} The problem, `undefined` if the selector lies within the text.
  */
-export function checkSelector(selector: unknown, medium: ContentMedium): string[] {
-  if (!isPlainObject(selector)) {
-    return ["The selector must be an object."];
+export function checkTextRange(selector: unknown, length: number): string | undefined {
+  if (!isPlainObject(selector) || !isPosition(selector.start) || !isPosition(selector.end)) {
+    return undefined;
   }
 
-  const expected: SelectorDefinition | undefined = (SELECTOR_BY_MEDIUM as Partial<Record<ContentMedium, SelectorDefinition>>)[
-    medium
-  ];
-
-  if (expected && selector.type !== expected.type) {
-    return [`Annotations on ${medium} content need a ${expected.type}, found '${String(selector.type)}'.`];
+  if (selector.end < length || (selector.start === selector.end && selector.end === length)) {
+    return undefined;
   }
 
-  const definition: SelectorDefinition | undefined = Object.values<SelectorDefinition>(SELECTOR_BY_MEDIUM).find(
-    ({ type }) => type === selector.type,
-  );
+  return `The selector ends at ${selector.end}, beyond the text (${length} characters).`;
+}
 
-  if (!definition) {
-    return [`Unknown selector type '${String(selector.type)}'.`];
-  }
+/**
+ * Whether a value is a plain object (not `null`, not a list).
+ *
+ * @param {unknown} value - The value.
+ * @returns {boolean} `true` for plain objects.
+ */
+export function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 
-  return definition.check(selector);
+/**
+ * Whether a value is a char position: an integer that is not negative.
+ *
+ * @param {unknown} value - The value.
+ * @returns {boolean} `true` for positions.
+ */
+function isPosition(value: unknown): value is number {
+  return Number.isInteger(value) && (value as number) >= 0;
 }

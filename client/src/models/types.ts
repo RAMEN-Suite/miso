@@ -111,6 +111,9 @@ export type ElementRelationStatus = "added" | "removed" | "unchanged";
 /** The status shown on a node: its own, or that of the relation leading to it */
 export type ElementStatus = ElementNodeStatus | ElementRelationStatus;
 
+/** Hash of a stored node, to detect changes since it was read */
+export type Fingerprint = string;
+
 /** A node in the element format: `uuid` inside `properties`, values by attribute name, the model refs next to them */
 export interface ElementNode {
   /** What a write does with the node. Missing on reads. */
@@ -122,6 +125,8 @@ export interface ElementNode {
   /** Reads only: the labels as stored. Writes derive them from `classifierRef`. */
   nodeLabels?: string[];
   properties: BaseNodeProperties & Record<string, unknown>;
+  /** Sent back for `modified` and `deleted` nodes */
+  fingerprint?: Fingerprint;
 }
 
 /** A relation in the element format. Relations have no id of their own: they are identified by `from`, `relationRef` and `to`. */
@@ -158,6 +163,8 @@ export interface WriteResponse {
   diagnostics: ElementDiagnostic[];
   /** uuids of the annotations the write deleted because they had no carrier left */
   deletedOrphans: string[];
+  /** The new fingerprints of the touched nodes that still exist, by uuid */
+  fingerprints: Record<string, Fingerprint>;
 }
 
 /** A node of an {@linkcode EditGraph}, always with a status and its labels */
@@ -414,6 +421,8 @@ export interface Node<T = AnnotationNode | CollectionNode | EntityNode | Content
   classifierRef?: string | null;
   /** Annotations only: qualified ref of the annotation shape, resolved by the server from the carrier and `type` */
   shapeRef?: string | null;
+  /** Sent back for `modified` and `deleted` nodes */
+  fingerprint?: Fingerprint;
 }
 
 export type NodeAncestry = CollectionNode[];

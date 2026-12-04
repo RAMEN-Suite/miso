@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import InternalServerError from "../errors/server.error.js";
 import type {
   BaseNodeProperties,
@@ -6,6 +7,7 @@ import type {
   ElementNode,
   ElementRelation,
   ElementResponse,
+  Fingerprint,
   ModelAnnotationShape,
   ModelContext,
   NodeUpdateObject,
@@ -21,7 +23,7 @@ import {
   resolveRelationRef,
   resolveShapeRef,
 } from "./modelHelper.js";
-import { BASE_NODE_REF } from "./ramen.js";
+import { BASE_NODE_REF, RelationType } from "./ramen.js";
 
 /**
  * A graph by its stored names (labels, relationship types, annotation `type`), as loaded from the database, and its
@@ -30,10 +32,18 @@ import { BASE_NODE_REF } from "./ramen.js";
  * @packageDocumentation
  */
 
+/** A finding of the resolution, with the nodes it concerns (a relation's finding concerns both ends) */
+export interface ResolutionFinding {
+  diagnostic: ElementDiagnostic;
+  uuids: string[];
+}
+
 /** A node by its stored names, with native values */
 export interface StoredGraphNode {
   nodeLabels: string[];
   properties: BaseNodeProperties & Record<string, unknown>;
+  /** See {@linkcode fingerprintOf}, if read with `outgoing` */
+  fingerprint?: Fingerprint;
 }
 
 /** A relationship by its stored type */
@@ -51,54 +61,23 @@ export interface StoredGraph {
   relations: Map<string, StoredGraphRelation>;
 }
 
-/** A finding of the resolution, with the nodes it concerns (a relation's finding concerns both ends) */
-export interface ResolutionFinding {
-  diagnostic: ElementDiagnostic;
-  uuids: string[];
-}
-
-/** The relationship type that connects an annotation to the node it annotates (a RAMEN base relation) */
-export const HAS_ANNOTATION = "HAS_ANNOTATION";
-
-/**
- * The key of a relationship. Relationships have no id: the ends and the type identify them.
- *
- * @param {StoredGraphRelation} relation - The relationship.
- * @returns {string} `<from>|<type>|<to>`.
- */
-export function relationKey(relation: StoredGraphRelation): string {
-  return `${relation.from}|${relation.type}|${relation.to}`;
-}
-
-/**
- * The nodes a write touches: created and updated nodes, both ends of removed and attached relationships, and the
- * former neighbours of deleted nodes and deleted orphans (they lose a relationship), except deleted nodes and orphans.
- *
- * @param {NodeUpdateObject} changes - The changes of the write.
- * @param {string[]} neighboursOfDeleted - uuids of the nodes the deleted nodes and orphans were connected to.
- * @param {string[]} deletedOrphans - uuids of the annotations the write deleted because they had no carrier left.
- * @returns {Set<string>} The uuids.
- */
-export function touchedUuids(changes: NodeUpdateObject, neighboursOfDeleted: string[], deletedOrphans: string[]): Set<string> {
-  const deletedUuids = new Set<string>([...changes.delete.map((node) => uuidOf(node.properties)), ...deletedOrphans]);
-  const uuids = new Set<string>([
-    ...[...changes.create, ...changes.update].map((node) => uuidOf(node.properties)),
-    ...[...changes.remove, ...changes.attach].flatMap((edge) => [edge.startUuid, edge.endUuid]),
-    ...neighboursOfDeleted,
-  ]);
-
-  return new Set<string>([...uuids].filter((uuid) => !deletedUuids.has(uuid)));
-}
-
 /** A node as the queries return it: its properties as stored (with Neo4j types) and its labels */
 export interface StoredNodeRecord {
   properties: object;
   nodeLabels: string[];
+  /** For the fingerprint: the outgoing relationships as `TYPE>uuid`, see {@linkcode storedNodeCypher} */
+  outgoing?: string[];
 }
+
+/** The relationship type that connects an annotation to the node it annotates (a RAMEN base relation) */
+export const HAS_ANNOTATION = "HAS_ANNOTATION" as const satisfies RelationType;
+
+/** The relationships a save writes with a node, so its fingerprint covers them. Not `PART_OF`: a move is no conflict. */
+const SAVED_RELATION_TYPES = ["HAS_ANNOTATION", "REFERS_TO"] as const satisfies readonly RelationType[];
 
 /**
  * Adds a node from a query result with native values (a selector stored as JSON string parsed, see
- * `fromStoredSelector`), unless it is already in the graph.
+ * `fromStoredSelector`) and its fingerprint, unless it is already in the graph.
  *
  * @param {StoredGraph} graph - The graph, changed in place.
  * @param {StoredNodeRecord} record - The node as the query returned it.
@@ -111,7 +90,11 @@ export function addStoredNode(graph: StoredGraph, record: StoredNodeRecord): voi
       toNativeTypes(record.properties) as Record<string, unknown>,
     ) as StoredGraphNode["properties"];
 
-    graph.nodes.set(uuid, { nodeLabels: record.nodeLabels, properties });
+    graph.nodes.set(uuid, {
+      nodeLabels: record.nodeLabels,
+      properties,
+      ...(record.outgoing && { fingerprint: fingerprintOf(properties, record.outgoing) }),
+    });
   }
 }
 
@@ -143,9 +126,60 @@ export function carriersOf(graph: StoredGraph): Map<string, string> {
   return carriers;
 }
 
-/** The uuid in a node's properties */
-function uuidOf(properties: object): string {
-  return (properties as BaseNodeProperties).uuid;
+/**
+ * A hash of a node's values and outgoing {@linkcode SAVED_RELATION_TYPES}, to detect changes since a read.
+ *
+ * @param {Record<string, unknown>} properties - The properties with native values.
+ * @param {string[]} outgoing - The outgoing relationships as `TYPE>uuid`.
+ * @returns {Fingerprint} The fingerprint.
+ */
+export function fingerprintOf(properties: Record<string, unknown>, outgoing: string[]): Fingerprint {
+  return createHash("sha1")
+    .update(JSON.stringify(sortKeys({ properties, relations: [...outgoing].sort() })))
+    .digest("hex");
+}
+
+/**
+ * The key of a relationship. Relationships have no id: the ends and the type identify them.
+ *
+ * @param {StoredGraphRelation} relation - The relationship.
+ * @returns {string} `<from>|<type>|<to>`.
+ */
+export function relationKey(relation: StoredGraphRelation): string {
+  return `${relation.from}|${relation.type}|${relation.to}`;
+}
+
+/**
+ * A copy of a value with the keys of all objects in it sorted, so its JSON doesn't depend on the key order.
+ *
+ * @param {unknown} value - The value, e.g. node properties.
+ * @returns {unknown} The copy.
+ */
+function sortKeys(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(sortKeys);
+  } else if (value !== null && typeof value === "object") {
+    return Object.fromEntries(
+      Object.keys(value)
+        .sort()
+        .map((key) => [key, sortKeys((value as Record<string, unknown>)[key])]),
+    );
+  } else {
+    return value;
+  }
+}
+
+/**
+ * A Cypher map of a node as a {@linkcode StoredNodeRecord}, with `outgoing`.
+ *
+ * @param {string} variable - Name of the node variable.
+ * @returns {string} The map expression.
+ */
+export function storedNodeCypher(variable: string): string {
+  const relation = `${variable}_outgoing`;
+  const end = `${variable}_end`;
+
+  return `{properties: ${variable} {.*}, nodeLabels: labels(${variable}), outgoing: [(${variable})-[${relation}:${SAVED_RELATION_TYPES.join("|")}]->(${end}) | type(${relation}) + '>' + ${end}.uuid]}`;
 }
 
 /**
@@ -181,6 +215,11 @@ export function toElementGraph(
     }
 
     const labelResolution: RefResolution = resolveClassifierRef(context, node.nodeLabels);
+    const stored = {
+      nodeLabels: node.nodeLabels,
+      properties: node.properties,
+      ...(node.fingerprint && { fingerprint: node.fingerprint }),
+    };
     let element: ElementNode;
     let problem: string | undefined = labelResolution.problem;
 
@@ -201,15 +240,10 @@ export function toElementGraph(
 
       const shape: ModelAnnotationShape | undefined = shapeResolution.ref ? findShape(context, shapeResolution.ref) : undefined;
 
-      element = {
-        classifierRef: shape ? familyRefOf(shape) : null,
-        shapeRef: shapeResolution.ref,
-        nodeLabels: node.nodeLabels,
-        properties: node.properties,
-      };
+      element = { ...stored, classifierRef: shape ? familyRefOf(shape) : null, shapeRef: shapeResolution.ref };
       problem = shapeResolution.problem;
     } else {
-      element = { classifierRef: labelResolution.ref, nodeLabels: node.nodeLabels, properties: node.properties };
+      element = { ...stored, classifierRef: labelResolution.ref };
     }
 
     if (problem) {
@@ -284,4 +318,34 @@ export function toElementResponse(
   const { elements, findings } = toElementGraph(context, graph);
 
   return { ...elements, diagnostics: findings.map((finding) => finding.diagnostic) };
+}
+
+/**
+ * The nodes a write touches: created and updated nodes, both ends of removed and attached relationships, and the
+ * former neighbours of deleted nodes and deleted orphans (they lose a relationship), except deleted nodes and orphans.
+ *
+ * @param {NodeUpdateObject} changes - The changes of the write.
+ * @param {string[]} neighboursOfDeleted - uuids of the nodes the deleted nodes and orphans were connected to.
+ * @param {string[]} deletedOrphans - uuids of the annotations the write deleted because they had no carrier left.
+ * @returns {Set<string>} The uuids.
+ */
+export function touchedUuids(changes: NodeUpdateObject, neighboursOfDeleted: string[], deletedOrphans: string[]): Set<string> {
+  const deletedUuids = new Set<string>([...changes.delete.map((node) => uuidOf(node.properties)), ...deletedOrphans]);
+  const uuids = new Set<string>([
+    ...[...changes.create, ...changes.update].map((node) => uuidOf(node.properties)),
+    ...[...changes.remove, ...changes.attach].flatMap((edge) => [edge.startUuid, edge.endUuid]),
+    ...neighboursOfDeleted,
+  ]);
+
+  return new Set<string>([...uuids].filter((uuid) => !deletedUuids.has(uuid)));
+}
+
+/**
+ * The uuid in a node's properties.
+ *
+ * @param {object} properties - The properties of a node.
+ * @returns {string} The uuid.
+ */
+function uuidOf(properties: object): string {
+  return (properties as BaseNodeProperties).uuid;
 }

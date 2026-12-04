@@ -115,8 +115,12 @@ describe("nodes", () => {
     createNode(graph, newAnnotation);
     updateNode(graph, { ...newAnnotation, properties: { uuid: "a2", type: "placeName" } });
 
-    expect(findNode(graph, "p1")).toEqual(expect.objectContaining({ status: "modified", properties: { uuid: "p1", label: "Someone else" } }));
-    expect(findNode(graph, "a2")).toEqual(expect.objectContaining({ status: "created", properties: { uuid: "a2", type: "placeName" } }));
+    expect(findNode(graph, "p1")).toEqual(
+      expect.objectContaining({ status: "modified", properties: { uuid: "p1", label: "Someone else" } }),
+    );
+    expect(findNode(graph, "a2")).toEqual(
+      expect.objectContaining({ status: "created", properties: { uuid: "a2", type: "placeName" } }),
+    );
   });
 
   test("an existing node that is linked and edited at once is modified and its relation added", () => {
@@ -260,11 +264,18 @@ describe("applySavedChanges", () => {
 
     // Another save that finished in the meantime
     addExistingNode(target, node(refs.family, ["Annotation"], { uuid: "a3", type: "persName" }));
-    target.relations.push({ status: "unchanged", relationRef: relationRefs.onText, type: "HAS_ANNOTATION", from: "t1", to: "a3" });
+    target.relations.push({
+      status: "unchanged",
+      relationRef: relationRefs.onText,
+      type: "HAS_ANNOTATION",
+      from: "t1",
+      to: "a3",
+    });
 
-    applySavedChanges(target, copy, []);
+    applySavedChanges(target, copy, { diagnostics: [], deletedOrphans: [], fingerprints: { a1: "new-a1", t1: "new-t1" } });
 
     expect(findNode(target, "a1")?.properties).toEqual({ uuid: "a1", type: "persName", note: "Edited" });
+    expect(target.nodes.map((entry) => entry.fingerprint)).toEqual(["new-t1", "new-a1", undefined, undefined, undefined]);
     expect(target.nodes.map((entry) => [entry.properties.uuid, entry.status])).toEqual([
       ["t1", "unchanged"],
       ["a1", "unchanged"],
@@ -283,12 +294,18 @@ describe("applySavedChanges", () => {
     const target: EditGraph = savedGraph();
 
     addExistingNode(target, node(refs.family, ["Annotation"], { uuid: "s1", type: "note" }));
-    target.relations.push({ status: "unchanged", relationRef: relationRefs.onText, type: "HAS_ANNOTATION", from: "a1", to: "s1" });
+    target.relations.push({
+      status: "unchanged",
+      relationRef: relationRefs.onText,
+      type: "HAS_ANNOTATION",
+      from: "a1",
+      to: "s1",
+    });
 
     const copy: EditGraph = structuredClone(target);
 
     deleteNode(copy, "a1");
-    applySavedChanges(target, copy, ["s1"]);
+    applySavedChanges(target, copy, { diagnostics: [], deletedOrphans: ["s1"], fingerprints: {} });
 
     expect(target.nodes.map((entry) => entry.properties.uuid)).toEqual(["t1", "p1"]);
     expect(target.relations).toEqual([]);

@@ -37,6 +37,9 @@ export type AttributeOwner = Owned<RamenNode> | ModelAnnotationShape;
  */
 export type RefResolution = { ref: string; problem?: undefined } | { ref: null; problem: string };
 
+/** Hash of a stored node, to detect changes since it was read */
+export type Fingerprint = string;
+
 /** A node in the element format: `uuid` inside `properties`, values by attribute name, the model refs next to them */
 export interface ElementNode {
   /** What a write does with the node. Missing on reads. */
@@ -48,6 +51,8 @@ export interface ElementNode {
   /** Reads only: the labels as stored. Writes derive them from `classifierRef`. */
   nodeLabels?: string[];
   properties: BaseNodeProperties & Record<string, unknown>;
+  /** Sent back for `modified` and `deleted` nodes */
+  fingerprint?: Fingerprint;
 }
 
 /** A relation in the element format. Relations have no id of their own: they are identified by `from`, `relationRef` and `to`. */
@@ -84,6 +89,8 @@ export interface WriteResponse {
   diagnostics: ElementDiagnostic[];
   /** uuids of the annotations the write deleted because they had no carrier left */
   deletedOrphans: string[];
+  /** The new fingerprints of the touched nodes that still exist, by uuid */
+  fingerprints: Record<string, Fingerprint>;
 }
 
 /** The status of a node: what a write does with it, or `unchanged`. Unlinking is a status of the relation. */
@@ -241,4 +248,6 @@ export interface NodeUpdateObject {
   /** Relationships by the name of their relation definition */
   remove: { type: string; startUuid: string; endUuid: string }[];
   attach: { type: string; startUuid: string; endUuid: string }[];
+  /** Fingerprints of the updated and deleted nodes, by uuid */
+  fingerprints: Map<string, Fingerprint>;
 }

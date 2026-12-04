@@ -9,7 +9,8 @@ import type {
 } from "../models/types.js";
 import { BASE_NODE_REF } from "./ramen.js";
 import { getBaseNodeRef, getContentMedium, isEmptyValue } from "./modelHelper.js";
-import { checkSelector } from "./selector.js";
+import { checkSelector, checkTextRange } from "./selector.js";
+import { MEDIUM_ATTRIBUTES } from "../constants.js";
 
 /**
  * Validation of data in the element format (see `ElementGraph`) with RAMEN core: the elements are
@@ -56,6 +57,8 @@ export const ELEMENT_DIAGNOSTIC_CODE = {
   SELECTOR_REQUIRED: "MISO_SELECTOR_REQUIRED",
   /** The selector of an annotation on a Content doesn't fit the Content's medium or its selector type */
   SELECTOR_INVALID: "MISO_SELECTOR_INVALID",
+  /** The selector of an annotation on a text Content lies beyond the text */
+  SELECTOR_OUT_OF_RANGE: "MISO_SELECTOR_OUT_OF_RANGE",
   /** An annotation is carried by a Content whose type has no medium (e.g. RAMEN's Content node itself) */
   CONTENT_MEDIUM_MISSING: "MISO_CONTENT_MEDIUM_MISSING",
 } as const;
@@ -65,6 +68,196 @@ type ResolvedRelation = ElementRelation & { relationRef: string };
 
 /** The instance ids RAMEN core accepts: at least 16 characters of `A-Z`, `a-z`, `0-9`, `_` and `-` */
 const INSTANCE_ID_PATTERN = /^[A-Za-z0-9_-]{16,}$/;
+
+/** The instance graph of some elements, and where each instance came from */
+interface InstanceMapping {
+  graph: ModelInstanceGraph;
+  /** The element of each instance node, by index (the index of `graph.nodes`) */
+  nodes: ElementNode[];
+  /** The element of each instance relation, by index (the index of `graph.relations`) */
+  relations: ElementRelation[];
+  /** The app's own findings while mapping */
+  diagnostics: ElementDiagnostic[];
+}
+
+/**
+ * Checks the selector of an annotation on a Content: it is required and must be valid for the Content's medium (see
+ * {@link checkSelector}).
+ *
+ * @param {ElementNode} node - The annotation.
+ * @param {ContentMedium} medium - The medium of the annotated Content.
+ * @returns {ElementDiagnostic[]} The findings.
+ */
+function checkAnnotationSelector(node: ElementNode, medium: ContentMedium): ElementDiagnostic[] {
+  const selector: unknown = node.properties.selector;
+
+  if (selector === undefined || selector === null) {
+    return [
+      {
+        severity: "error",
+        code: ELEMENT_DIAGNOSTIC_CODE.SELECTOR_REQUIRED,
+        message: "Annotations on a Content need a selector.",
+        uuid: node.properties.uuid,
+        attribute: "selector",
+      },
+    ];
+  }
+
+  return checkSelector(selector, medium).map((message) => ({
+    severity: "error",
+    code: ELEMENT_DIAGNOSTIC_CODE.SELECTOR_INVALID,
+    message,
+    uuid: node.properties.uuid,
+    attribute: "selector",
+  }));
+}
+
+/**
+ * Checks the annotations carried by a Content (an incoming relation from a Content node) for what RAMEN core leaves to
+ * the app: their selector on every Content, and on text Contents their range and editor fields. A range finding also
+ * names the carrier relation, so it counts when only the Content was written (e.g. its text shortened).
+ *
+ * @param {ModelContext} context - The model context.
+ * @param {InstanceMapping} mapping - The mapped elements.
+ * @returns {ElementDiagnostic[]} The findings.
+ */
+function checkContentAnnotations(context: ModelContext, mapping: InstanceMapping): ElementDiagnostic[] {
+  const contents = new Map<string, { node: ElementNode; medium: ContentMedium | undefined }>(
+    mapping.nodes.flatMap((node): [string, { node: ElementNode; medium: ContentMedium | undefined }][] =>
+      node.classifierRef && getBaseNodeRef(context, node.classifierRef) === BASE_NODE_REF.Content
+        ? [[node.properties.uuid, { node, medium: getContentMedium(context, node.classifierRef) }]]
+        : [],
+    ),
+  );
+  // The relation from the carrying Content, by the uuid of the annotation
+  const carrierRelations = new Map<string, ElementRelation>();
+
+  for (const relation of mapping.relations) {
+    if (contents.has(relation.from)) {
+      carrierRelations.set(relation.to, relation);
+    }
+  }
+
+  const diagnostics: ElementDiagnostic[] = [];
+
+  for (const node of mapping.nodes) {
+    const relation: ElementRelation | undefined = carrierRelations.get(node.properties.uuid);
+
+    if (!relation || !isAnnotation(context, node)) {
+      continue;
+    }
+
+    const content = contents.get(relation.from) as { node: ElementNode; medium: ContentMedium | undefined };
+    const medium: ContentMedium | undefined = content.medium;
+
+    if (!medium) {
+      diagnostics.push({
+        severity: "error",
+        code: ELEMENT_DIAGNOSTIC_CODE.CONTENT_MEDIUM_MISSING,
+        message: "The annotated Content's type has no medium, so the annotation can't be checked.",
+        uuid: node.properties.uuid,
+      });
+      continue;
+    }
+
+    diagnostics.push(...checkAnnotationSelector(node, medium));
+
+    if (medium === "text") {
+      diagnostics.push(...checkRange(node, content.node, relation));
+      diagnostics.push(...checkEditorFields(node));
+    }
+  }
+
+  return diagnostics;
+}
+
+/**
+ * Checks the editor fields of an annotation on a text Content: the mandatory ones must be present, and all present ones
+ * must have their type, see {@linkcode TEXT_ANNOTATION_EDITOR_FIELDS}.
+ *
+ * @param {ElementNode} node - The annotation.
+ * @returns {ElementDiagnostic[]} The findings.
+ */
+function checkEditorFields(node: ElementNode): ElementDiagnostic[] {
+  const diagnostics: ElementDiagnostic[] = [];
+
+  for (const [name, { type: valueType, required }] of Object.entries(TEXT_ANNOTATION_EDITOR_FIELDS)) {
+    const value: unknown = node.properties[name];
+
+    if (value === undefined || value === null) {
+      if (!required) {
+        continue;
+      }
+
+      diagnostics.push({
+        severity: "error",
+        code: ELEMENT_DIAGNOSTIC_CODE.EDITOR_FIELD_REQUIRED,
+        message: `Property '${name}' is required on text annotations.`,
+        uuid: node.properties.uuid,
+        attribute: name,
+      });
+    } else if (!hasValueType(value, valueType)) {
+      diagnostics.push({
+        severity: "error",
+        code: ELEMENT_DIAGNOSTIC_CODE.EDITOR_FIELD_INVALID,
+        message: `Property '${name}' must be of type ${valueType}.`,
+        uuid: node.properties.uuid,
+        attribute: name,
+      });
+    }
+  }
+
+  return diagnostics;
+}
+
+/**
+ * Checks that the selector of an annotation on a text Content lies within the text (see {@link checkTextRange}).
+ *
+ * @param {ElementNode} node - The annotation.
+ * @param {ElementNode} content - The text Content that carries it.
+ * @param {ElementRelation} relation - The relation from the Content to the annotation.
+ * @returns {ElementDiagnostic[]} The findings.
+ */
+function checkRange(node: ElementNode, content: ElementNode, relation: ElementRelation): ElementDiagnostic[] {
+  const attribute: string | undefined = MEDIUM_ATTRIBUTES.text;
+  const text: unknown = attribute ? content.properties[attribute] : undefined;
+
+  if (typeof text !== "string") {
+    return [];
+  }
+
+  const problem: string | undefined = checkTextRange(node.properties.selector, text.length);
+
+  if (problem === undefined) {
+    return [];
+  }
+
+  return [
+    {
+      severity: "error",
+      code: ELEMENT_DIAGNOSTIC_CODE.SELECTOR_OUT_OF_RANGE,
+      message: problem,
+      uuid: node.properties.uuid,
+      attribute: "selector",
+      relation: { relationRef: relation.relationRef, type: relation.type, from: relation.from, to: relation.to },
+    },
+  ];
+}
+
+/**
+ * Whether a value has one of the editor fields' value types.
+ *
+ * @param {unknown} value - The value.
+ * @param {EditorFieldType} valueType - The expected type.
+ * @returns {boolean} `true` if the value fits.
+ */
+function hasValueType(value: unknown, valueType: EditorFieldType): boolean {
+  if (valueType === "String") {
+    return typeof value === "string";
+  } else {
+    return typeof value === "boolean";
+  }
+}
 
 /**
  * The id RAMEN core gets for a node: its uuid, or for uuids RAMEN core doesn't accept as id (legacy data, e.g. too
@@ -84,15 +277,15 @@ function instanceIdOf(uuid: string): string {
   return `miso-instance-id-${hex}`;
 }
 
-/** The instance graph of some elements, and where each instance came from */
-interface InstanceMapping {
-  graph: ModelInstanceGraph;
-  /** The element of each instance node, by index (the index of `graph.nodes`) */
-  nodes: ElementNode[];
-  /** The element of each instance relation, by index (the index of `graph.relations`) */
-  relations: ElementRelation[];
-  /** The app's own findings while mapping */
-  diagnostics: ElementDiagnostic[];
+/**
+ * Whether a node is an annotation, from its classifier's lineage.
+ *
+ * @param {ModelContext} context - The model context.
+ * @param {ElementNode} node - The node.
+ * @returns {boolean} `true` for annotations.
+ */
+function isAnnotation(context: ModelContext, node: ElementNode): boolean {
+  return node.classifierRef !== null && getBaseNodeRef(context, node.classifierRef) === BASE_NODE_REF.Annotation;
 }
 
 /**
@@ -109,31 +302,40 @@ export function relationInstanceId(relation: ResolvedRelation): string {
 }
 
 /**
- * Whether a node is an annotation, from its classifier's lineage.
+ * Maps one of RAMEN core's findings back to the element it belongs to: by its path (`/nodes/<index>/properties/<name>`,
+ * `/relations/<index>`), otherwise by the affected instance (relation counts only name the node).
  *
- * @param {ModelContext} context - The model context.
- * @param {ElementNode} node - The node.
- * @returns {boolean} `true` for annotations.
+ * @param {Diagnostic} diagnostic - RAMEN core's finding.
+ * @param {InstanceMapping} mapping - The mapped elements.
+ * @returns {ElementDiagnostic} The finding with the element it belongs to, if it could be found.
  */
-function isAnnotation(context: ModelContext, node: ElementNode): boolean {
-  return node.classifierRef !== null && getBaseNodeRef(context, node.classifierRef) === BASE_NODE_REF.Annotation;
-}
+function toElementDiagnostic(diagnostic: Diagnostic, mapping: InstanceMapping): ElementDiagnostic {
+  const result: ElementDiagnostic = { severity: diagnostic.severity, code: diagnostic.code, message: diagnostic.message };
+  const nodeMatch: RegExpMatchArray | null = /^\/nodes\/(\d+)(?:\/properties\/([^/]+))?/.exec(diagnostic.path ?? "");
+  const relationMatch: RegExpMatchArray | null = /^\/relations\/(\d+)/.exec(diagnostic.path ?? "");
+  const node: ElementNode | undefined = nodeMatch ? mapping.nodes[Number(nodeMatch[1])] : undefined;
+  const relation: ElementRelation | undefined = relationMatch ? mapping.relations[Number(relationMatch[1])] : undefined;
 
-/**
- * The properties RAMEN core validates: the node's properties without empty values, and for annotations without the editor fields.
- *
- * @param {ModelContext} context - The model context.
- * @param {ElementNode} node - The node.
- * @returns {Record<string, unknown>} The properties.
- */
-function toInstanceProperties(context: ModelContext, node: ElementNode): Record<string, unknown> {
-  const annotation: boolean = isAnnotation(context, node);
+  if (node) {
+    result.uuid = node.properties.uuid;
 
-  return Object.fromEntries(
-    Object.entries(node.properties).filter(
-      ([name, value]) => !isEmptyValue(value) && !(annotation && name in TEXT_ANNOTATION_EDITOR_FIELDS),
-    ),
-  );
+    if (nodeMatch?.[2]) {
+      result.attribute = nodeMatch[2];
+    }
+  } else if (relation) {
+    result.relation = { relationRef: relation.relationRef, type: relation.type, from: relation.from, to: relation.to };
+  } else {
+    const instanceId: string | undefined = diagnostic.instanceId ?? diagnostic.ref;
+    const byInstance: ElementNode | undefined = mapping.nodes.find(
+      (candidate) => instanceIdOf(candidate.properties.uuid) === instanceId,
+    );
+
+    if (byInstance) {
+      result.uuid = byInstance.properties.uuid;
+    }
+  }
+
+  return result;
 }
 
 /**
@@ -191,180 +393,20 @@ export function toInstanceGraph(context: ModelContext, elements: ElementGraph): 
 }
 
 /**
- * Checks the annotations carried by a Content (an incoming relation from a Content node) for what RAMEN core leaves to
- * the app: their selector on every Content, and their editor fields on text Contents.
+ * The properties RAMEN core validates: the node's properties without empty values, and for annotations without the editor fields.
  *
  * @param {ModelContext} context - The model context.
- * @param {InstanceMapping} mapping - The mapped elements.
- * @returns {ElementDiagnostic[]} The findings.
+ * @param {ElementNode} node - The node.
+ * @returns {Record<string, unknown>} The properties.
  */
-function checkContentAnnotations(context: ModelContext, mapping: InstanceMapping): ElementDiagnostic[] {
-  const mediumByContent = new Map<string, ContentMedium | undefined>(
-    mapping.nodes.flatMap((node): [string, ContentMedium | undefined][] =>
-      node.classifierRef && getBaseNodeRef(context, node.classifierRef) === BASE_NODE_REF.Content
-        ? [[node.properties.uuid, getContentMedium(context, node.classifierRef)]]
-        : [],
+function toInstanceProperties(context: ModelContext, node: ElementNode): Record<string, unknown> {
+  const annotation: boolean = isAnnotation(context, node);
+
+  return Object.fromEntries(
+    Object.entries(node.properties).filter(
+      ([name, value]) => !isEmptyValue(value) && !(annotation && name in TEXT_ANNOTATION_EDITOR_FIELDS),
     ),
   );
-  // Annotations carried by a Content, with the Content's medium (`undefined` if its type has none)
-  const carrierMediumByUuid = new Map<string, ContentMedium | undefined>();
-
-  for (const relation of mapping.relations) {
-    if (mediumByContent.has(relation.from)) {
-      carrierMediumByUuid.set(relation.to, mediumByContent.get(relation.from));
-    }
-  }
-
-  const diagnostics: ElementDiagnostic[] = [];
-
-  for (const node of mapping.nodes) {
-    if (!carrierMediumByUuid.has(node.properties.uuid) || !isAnnotation(context, node)) {
-      continue;
-    }
-
-    const medium: ContentMedium | undefined = carrierMediumByUuid.get(node.properties.uuid);
-
-    if (!medium) {
-      diagnostics.push({
-        severity: "error",
-        code: ELEMENT_DIAGNOSTIC_CODE.CONTENT_MEDIUM_MISSING,
-        message: "The annotated Content's type has no medium, so the annotation can't be checked.",
-        uuid: node.properties.uuid,
-      });
-      continue;
-    }
-
-    diagnostics.push(...checkAnnotationSelector(node, medium));
-
-    if (medium === "text") {
-      diagnostics.push(...checkEditorFields(node));
-    }
-  }
-
-  return diagnostics;
-}
-
-/**
- * Checks the selector of an annotation on a Content: it is required and must be valid for the Content's medium (see
- * {@link checkSelector}).
- *
- * @param {ElementNode} node - The annotation.
- * @param {ContentMedium} medium - The medium of the annotated Content.
- * @returns {ElementDiagnostic[]} The findings.
- */
-function checkAnnotationSelector(node: ElementNode, medium: ContentMedium): ElementDiagnostic[] {
-  const selector: unknown = node.properties.selector;
-
-  if (selector === undefined || selector === null) {
-    return [
-      {
-        severity: "error",
-        code: ELEMENT_DIAGNOSTIC_CODE.SELECTOR_REQUIRED,
-        message: "Annotations on a Content need a selector.",
-        uuid: node.properties.uuid,
-        attribute: "selector",
-      },
-    ];
-  }
-
-  return checkSelector(selector, medium).map((message) => ({
-    severity: "error",
-    code: ELEMENT_DIAGNOSTIC_CODE.SELECTOR_INVALID,
-    message,
-    uuid: node.properties.uuid,
-    attribute: "selector",
-  }));
-}
-
-/**
- * Checks the editor fields of an annotation on a text Content: the mandatory ones must be present, and all present ones
- * must have their type, see {@linkcode TEXT_ANNOTATION_EDITOR_FIELDS}.
- *
- * @param {ElementNode} node - The annotation.
- * @returns {ElementDiagnostic[]} The findings.
- */
-function checkEditorFields(node: ElementNode): ElementDiagnostic[] {
-  const diagnostics: ElementDiagnostic[] = [];
-
-  for (const [name, { type: valueType, required }] of Object.entries(TEXT_ANNOTATION_EDITOR_FIELDS)) {
-    const value: unknown = node.properties[name];
-
-    if (value === undefined || value === null) {
-      if (!required) {
-        continue;
-      }
-
-      diagnostics.push({
-        severity: "error",
-        code: ELEMENT_DIAGNOSTIC_CODE.EDITOR_FIELD_REQUIRED,
-        message: `Property '${name}' is required on text annotations.`,
-        uuid: node.properties.uuid,
-        attribute: name,
-      });
-    } else if (!hasValueType(value, valueType)) {
-      diagnostics.push({
-        severity: "error",
-        code: ELEMENT_DIAGNOSTIC_CODE.EDITOR_FIELD_INVALID,
-        message: `Property '${name}' must be of type ${valueType}.`,
-        uuid: node.properties.uuid,
-        attribute: name,
-      });
-    }
-  }
-
-  return diagnostics;
-}
-
-/**
- * Whether a value has one of the editor fields' value types.
- *
- * @param {unknown} value - The value.
- * @param {EditorFieldType} valueType - The expected type.
- * @returns {boolean} `true` if the value fits.
- */
-function hasValueType(value: unknown, valueType: EditorFieldType): boolean {
-  if (valueType === "String") {
-    return typeof value === "string";
-  } else {
-    return typeof value === "boolean";
-  }
-}
-
-/**
- * Maps one of RAMEN core's findings back to the element it belongs to: by its path (`/nodes/<index>/properties/<name>`,
- * `/relations/<index>`), otherwise by the affected instance (relation counts only name the node).
- *
- * @param {Diagnostic} diagnostic - RAMEN core's finding.
- * @param {InstanceMapping} mapping - The mapped elements.
- * @returns {ElementDiagnostic} The finding with the element it belongs to, if it could be found.
- */
-function toElementDiagnostic(diagnostic: Diagnostic, mapping: InstanceMapping): ElementDiagnostic {
-  const result: ElementDiagnostic = { severity: diagnostic.severity, code: diagnostic.code, message: diagnostic.message };
-  const nodeMatch: RegExpMatchArray | null = /^\/nodes\/(\d+)(?:\/properties\/([^/]+))?/.exec(diagnostic.path ?? "");
-  const relationMatch: RegExpMatchArray | null = /^\/relations\/(\d+)/.exec(diagnostic.path ?? "");
-  const node: ElementNode | undefined = nodeMatch ? mapping.nodes[Number(nodeMatch[1])] : undefined;
-  const relation: ElementRelation | undefined = relationMatch ? mapping.relations[Number(relationMatch[1])] : undefined;
-
-  if (node) {
-    result.uuid = node.properties.uuid;
-
-    if (nodeMatch?.[2]) {
-      result.attribute = nodeMatch[2];
-    }
-  } else if (relation) {
-    result.relation = { relationRef: relation.relationRef, type: relation.type, from: relation.from, to: relation.to };
-  } else {
-    const instanceId: string | undefined = diagnostic.instanceId ?? diagnostic.ref;
-    const byInstance: ElementNode | undefined = mapping.nodes.find(
-      (candidate) => instanceIdOf(candidate.properties.uuid) === instanceId,
-    );
-
-    if (byInstance) {
-      result.uuid = byInstance.properties.uuid;
-    }
-  }
-
-  return result;
 }
 
 /**

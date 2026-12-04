@@ -47,54 +47,6 @@ const SELECTOR_BY_MEDIUM: Readonly<{ [M in SelectorMedium]: SelectorDefinition &
 };
 
 /**
- * Whether a value is a plain object (not `null`, not a list).
- *
- * @param {unknown} value - The value.
- * @returns {boolean} `true` for plain objects.
- */
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/**
- * Whether a value is a char position: an integer that is not negative.
- *
- * @param {unknown} value - The value.
- * @returns {boolean} `true` for positions.
- */
-function isPosition(value: unknown): value is number {
-  return Number.isInteger(value) && (value as number) >= 0;
-}
-
-/**
- * Checks a `TextPositionSelector`: `start` and `end` are positions, `start` is not after `end`, no other properties.
- *
- * @param {Record<string, unknown>} selector - The selector, its `type` already checked.
- * @returns {string[]} The problems, empty if the selector is valid.
- */
-function checkTextPositionSelector(selector: Record<string, unknown>): string[] {
-  const problems: string[] = [];
-
-  for (const key of ["start", "end"]) {
-    if (!isPosition(selector[key])) {
-      problems.push(`Selector property '${key}' must be an integer of at least 0.`);
-    }
-  }
-
-  if (isPosition(selector.start) && isPosition(selector.end) && selector.start > selector.end) {
-    problems.push("Selector property 'start' must not be greater than 'end'.");
-  }
-
-  for (const key of Object.keys(selector)) {
-    if (!["type", "start", "end"].includes(key)) {
-      problems.push(`Selector property '${key}' is not allowed for a TextPositionSelector.`);
-    }
-  }
-
-  return problems;
-}
-
-/**
  * Checks the selector of an annotation on a Content: an object of the selector type of the Content's medium, valid for
  * that type. Media without a selector type accept any known one.
  *
@@ -126,10 +78,56 @@ export function checkSelector(selector: unknown, medium: ContentMedium): string[
   return definition.check(selector);
 }
 
-// ----- Client only -----
+/**
+ * Checks a `TextPositionSelector`: `start` and `end` are positions, `start` is not after `end`, no other properties.
+ *
+ * @param {Record<string, unknown>} selector - The selector, its `type` already checked.
+ * @returns {string[]} The problems, empty if the selector is valid.
+ */
+function checkTextPositionSelector(selector: Record<string, unknown>): string[] {
+  const problems: string[] = [];
+
+  for (const key of ["start", "end"]) {
+    if (!isPosition(selector[key])) {
+      problems.push(`Selector property '${key}' must be an integer of at least 0.`);
+    }
+  }
+
+  if (isPosition(selector.start) && isPosition(selector.end) && selector.start > selector.end) {
+    problems.push("Selector property 'start' must not be greater than 'end'.");
+  }
+
+  for (const key of Object.keys(selector)) {
+    if (!["type", "start", "end"].includes(key)) {
+      problems.push(`Selector property '${key}' is not allowed for a TextPositionSelector.`);
+    }
+  }
+
+  return problems;
+}
 
 /**
- * Creates a `TextPositionSelector`.
+ * Checks that a text selector lies within its text: `end` (inclusive) before the end of the text, or a zero point
+ * (`start === end`) right after the last character.
+ *
+ * @param {unknown} selector - The selector; one that isn't a valid text selector is left to {@linkcode checkSelector}.
+ * @param {number} length - The length of the text.
+ * @returns {string | undefined} The problem, `undefined` if the selector lies within the text.
+ */
+export function checkTextRange(selector: unknown, length: number): string | undefined {
+  if (!isPlainObject(selector) || !isPosition(selector.start) || !isPosition(selector.end)) {
+    return undefined;
+  }
+
+  if (selector.end < length || (selector.start === selector.end && selector.end === length)) {
+    return undefined;
+  }
+
+  return `The selector ends at ${selector.end}, beyond the text (${length} characters).`;
+}
+
+/**
+ * Creates a `TextPositionSelector`. Client only, not mirrored on the server.
  *
  * @param {number} start - The first char of a range, or the offset of a zero point.
  * @param {number} end - The last char of a range (inclusive), or the offset of a zero point.
@@ -137,4 +135,24 @@ export function checkSelector(selector: unknown, medium: ContentMedium): string[
  */
 export function createTextPositionSelector(start: number, end: number): TextPositionSelector {
   return { type: "TextPositionSelector", start, end };
+}
+
+/**
+ * Whether a value is a plain object (not `null`, not a list).
+ *
+ * @param {unknown} value - The value.
+ * @returns {boolean} `true` for plain objects.
+ */
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Whether a value is a char position: an integer that is not negative.
+ *
+ * @param {unknown} value - The value.
+ * @returns {boolean} `true` for positions.
+ */
+function isPosition(value: unknown): value is number {
+  return Number.isInteger(value) && (value as number) >= 0;
 }

@@ -21,7 +21,7 @@ if (!dialogRef) {
 
 const emit = defineEmits<{
   /** The graph as it was saved, with its statuses, and the annotations the server deleted as orphans */
-  saved: [graph: EditGraph, deletedOrphans: string[]];
+  saved: [graph: EditGraph, result: WriteResponse];
 }>();
 
 const route = useRoute();
@@ -111,7 +111,7 @@ async function handleSubmit(): Promise<void> {
     const prepared: EditGraph = prepareGraph();
     const result: WriteResponse = await api.saveGraph(prepared);
 
-    emit("saved", prepared, result.deletedOrphans);
+    emit("saved", prepared, result);
     closeModal();
   } catch (error: unknown) {
     addToastMessage({

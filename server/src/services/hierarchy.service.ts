@@ -4,7 +4,7 @@ import { orderDirection } from "../utils/cypher.js";
 import { valueToNativeType } from "../utils/helper.js";
 import { StoredGraphRelation, StoredNodeRecord, toElementResponse } from "../utils/storedGraph.js";
 import { CURSOR_VERSION, encodeCursor, HierarchyCursor } from "../utils/cursor.js";
-import { orphanedAnnotationsCypher } from "../utils/nodeUpdate.js";
+import { orphanedAnnotationsCypher, orphanedDescendantsCypher } from "../utils/nodeUpdate.js";
 import ConfigService from "./config.service.js";
 import { buildFilterCypher, SORT_KEY_MAX_LENGTH, targetExpression } from "../utils/filter.js";
 import {
@@ -251,8 +251,7 @@ export default class HierarchyService {
 
   /**
    * Deletes nodes in one transaction, together with their whole PART_OF subtree (descendant Collections and Contents)
-   * and every annotation owned via HAS_ANNOTATION by those nodes, including sub-annotations. An annotation that also has an owner
-   * outside the deletion is kept, together with everything below it.
+   * and their annotations. Descendants and annotations with another owner outside the deletion are kept.
    * Unknown UUIDs are skipped instead of failing the batch, since a node may already be gone together with a deleted
    * parent (e.g. a Collection and its Content both selected in a tag listing).
    *
@@ -264,15 +263,14 @@ export default class HierarchyService {
     const query: string = `
       MATCH (root:Collection|Content)
       WHERE root.uuid IN $uuids
+      WITH collect(root) AS roots
+      ${orphanedDescendantsCypher("roots", "descendants", {
+        relationType: "PART_OF",
+        direction: "incoming",
+        labelFilter: "+Collection|+Content",
+      })}
 
-      // Strictly downwards along a PART_OF hierarchy
-      CALL apoc.path.subgraphNodes(root, {
-        relationshipFilter: '<PART_OF',
-        labelFilter: '+Collection|+Content',
-        maxLevel: -1
-      }) YIELD node AS hierarchyNode
-
-      WITH collect(DISTINCT hierarchyNode) AS hierarchyNodes
+      WITH roots + [n IN descendants WHERE NOT n IN roots] AS hierarchyNodes
       ${orphanedAnnotationsCypher("hierarchyNodes", "annotations")}
       WITH hierarchyNodes, annotations, [n IN hierarchyNodes | n.uuid] AS deleted
 

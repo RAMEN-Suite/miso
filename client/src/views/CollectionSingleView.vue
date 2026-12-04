@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, Ref } from "vue";
+import { computed, onMounted, onScopeDispose, ref, Ref } from "vue";
 import { useRouter } from "vue-router";
 import { CollectionNode, HierarchyPath, NodeAncestry } from "../models/types";
 import HierarchyBreadcrumbs from "../components/HierarchyBreadcrumbs.vue";
@@ -22,9 +22,23 @@ const ancestryPaths = ref<NodeAncestry[]>([]);
 
 const hasChoice = computed<boolean>(() => collection.value !== null && ancestryPaths.value.length > 1);
 
+/** Aborts the loading when the page is left, so it doesn't navigate afterwards. */
+const controller = new AbortController();
+
+onScopeDispose(() => controller.abort());
+
 onMounted(async () => {
+  const { signal } = controller;
+
   try {
-    const [paths, node] = await Promise.all([api.getHierarchyNodeAncestry(props.uuid), api.getCollection(props.uuid)]);
+    const [paths, node] = await Promise.all([
+      api.getHierarchyNodeAncestry(props.uuid, signal),
+      api.getCollection(props.uuid, signal),
+    ]);
+
+    if (signal.aborted) {
+      return;
+    }
 
     if (paths.length <= 1) {
       await openInHierarchy([...(paths[0] ?? []), node]);
@@ -35,6 +49,10 @@ onMounted(async () => {
     ancestryPaths.value = paths;
     collection.value = node;
   } catch (error: unknown) {
+    if (signal.aborted) {
+      return;
+    }
+
     addToastMessage({
       severity: "error",
       summary: "Collection could not be opened",

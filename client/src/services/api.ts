@@ -165,12 +165,13 @@ export default class ApiService {
    * Fetches the ancestries of a hierarchy node: the paths of Collections above it, read in the element format.
    *
    * @param {string} nodeUuid - The UUID of the Collection or Content.
+   * @param {AbortSignal} [signal] - Aborts the request, e.g. when the page is left.
    * @returns {Promise<NodeAncestry[]>} One path per ancestry, top-level Collection first, without the node itself.
    */
-  public async getHierarchyNodeAncestry(nodeUuid: string): Promise<NodeAncestry[]> {
+  public async getHierarchyNodeAncestry(nodeUuid: string, signal?: AbortSignal): Promise<NodeAncestry[]> {
     const url: string = `${this.hierarchyUrl}/ancestry/${nodeUuid}`;
 
-    const response: Response = await this.request(url);
+    const response: Response = await this.request(url, { signal });
 
     const elements: ElementResponse = await response.json();
 
@@ -183,16 +184,20 @@ export default class ApiService {
    * Fetches one page of the nodes of a type (refinements included) whose label or text contains the search input.
    *
    * @param {SearchQuery} query - The node type, search input, sort direction and pagination, sent as query parameters.
+   * @param {AbortSignal} [signal] - Aborts the request, e.g. when a newer one replaces it.
    * @returns {Promise<PaginationResult<(CollectionNode | EntityNode | ContentNode)[]>>} The page.
    */
-  public async searchNodes(query: SearchQuery): Promise<PaginationResult<(CollectionNode | EntityNode | ContentNode)[]>> {
+  public async searchNodes(
+    query: SearchQuery,
+    signal?: AbortSignal,
+  ): Promise<PaginationResult<(CollectionNode | EntityNode | ContentNode)[]>> {
     const urlParams: URLSearchParams = new URLSearchParams(
       Object.entries(query).map(([name, value]): [string, string] => [name, String(value)]),
     );
 
     const fetchUrl: string = `${this.baseUrl}/search?${urlParams.toString()}`;
 
-    const response: Response = await this.request(fetchUrl);
+    const response: Response = await this.request(fetchUrl, { signal });
 
     const result: PaginationResult<ElementResponse> = await response.json();
 

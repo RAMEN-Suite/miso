@@ -26,24 +26,21 @@ interface Ownership {
 
 /**
  * Converts a node for the write query: only labels and properties (the refs are not stored), with the values converted to
- * Neo4j types by the attributes of its classifier (Collections) or its annotation shape (annotations), and the selector
- * of an annotation as JSON string (see `toStoredSelector`). The values of Contents and Entities are stored as sent.
+ * Neo4j types by the attributes of its annotation shape (annotations) or its classifier (all other nodes), and the
+ * selector of an annotation as JSON string (see `toStoredSelector`).
  */
 function convertNodeToNeo4jFormat(node: Node<object>, context: ModelContext): Node<object> {
   const baseNodeRef: string | undefined = node.classifierRef ? getBaseNodeRef(context, node.classifierRef) : undefined;
 
-  if (baseNodeRef === BASE_NODE_REF.Collection && node.classifierRef) {
-    return {
-      nodeLabels: node.nodeLabels,
-      properties: toNeo4jTypes(context, node.properties, getNodeAttributes(context, node.classifierRef)),
-    };
-  } else if (baseNodeRef === BASE_NODE_REF.Annotation) {
+  if (baseNodeRef === BASE_NODE_REF.Annotation) {
     const shape: ModelAnnotationShape | undefined = node.shapeRef ? findShape(context, node.shapeRef) : undefined;
     const fields: ModelAttribute[] = shape ? getShapeProperties(shape) : [];
 
     return { nodeLabels: node.nodeLabels, properties: toStoredSelector(toNeo4jTypes(context, node.properties, fields)) };
   } else {
-    return { nodeLabels: node.nodeLabels, properties: node.properties };
+    const fields: ModelAttribute[] = node.classifierRef ? getNodeAttributes(context, node.classifierRef) : [];
+
+    return { nodeLabels: node.nodeLabels, properties: toNeo4jTypes(context, node.properties, fields) };
   }
 }
 
@@ -94,14 +91,15 @@ function toEdge(context: ModelContext, relation: ElementRelation): NodeUpdateObj
 }
 
 /**
- * Converts a write payload into the changes of the write, with the values as sent. The labels of created and updated
- * nodes come from their `classifierRef`, the relationship types from the `relationRef`s; the client sends no labels.
+ * Converts a write payload into the changes of the write, as {@link buildSubgraphUpdateQuery} takes them. The labels of
+ * created and updated nodes come from their `classifierRef`, their values are converted to Neo4j types (see
+ * `convertNodeToNeo4jFormat`), the relationship types come from the `relationRef`s; the client sends no labels.
  *
  * @param {ModelContext} context - The model context.
  * @param {WritePayload} payload - The nodes (`created`, `modified`, `deleted`) and relations (`added`, `removed`), as
  *   parsed by `writePayloadSchema`.
  * @returns {NodeUpdateObject} The changes, grouped by operation.
- * @throws {ValidationError} If a node or relation references unknown model elements.
+ * @throws {ValidationError} If a node or relation references unknown model elements, or a value can't be converted.
  */
 export function toNodeChanges(context: ModelContext, payload: WritePayload): NodeUpdateObject {
   const changes: NodeUpdateObject = { create: [], update: [], delete: [], remove: [], attach: [] };
@@ -117,7 +115,7 @@ export function toNodeChanges(context: ModelContext, payload: WritePayload): Nod
         properties: node.properties,
       };
 
-      (node.status === "created" ? changes.create : changes.update).push(stored);
+      (node.status === "created" ? changes.create : changes.update).push(convertNodeToNeo4jFormat(stored, context));
     }
   }
 
@@ -130,22 +128,6 @@ export function toNodeChanges(context: ModelContext, payload: WritePayload): Nod
   }
 
   return changes;
-}
-
-/**
- * Converts the values of created and updated nodes to Neo4j types, using the attributes of the model, for
- * {@link buildSubgraphUpdateQuery}.
- *
- * @param changes - The changes, as returned by {@link toNodeChanges}.
- * @param context - The model context, used to resolve the attributes of Annotation and Collection nodes.
- * @returns The changes with converted values.
- */
-export function toNeo4jChanges(changes: NodeUpdateObject, context: ModelContext): NodeUpdateObject {
-  return {
-    ...changes,
-    create: changes.create.map((node) => convertNodeToNeo4jFormat(node, context)),
-    update: changes.update.map((node) => convertNodeToNeo4jFormat(node, context)),
-  };
 }
 
 /**
@@ -222,8 +204,7 @@ export function orphanedDescendantsCypher(rootsVariable: string, orphansVariable
  * Orphans are annotations that lost their last carrier in the write, and the annotations below them (see
  * {@link orphanedAnnotationsCypher}). They are deleted last, so an annotation moved to another carrier is kept.
  *
- * Expected parameters: `$delete`, `$create`, `$update`, `$remove`, `$attach` — as produced by {@link toNodeChanges}
- * and {@link toNeo4jChanges}.
+ * Expected parameters: `$delete`, `$create`, `$update`, `$remove`, `$attach` — as produced by {@link toNodeChanges}.
  */
 export function buildSubgraphUpdateQuery(): string {
   return `

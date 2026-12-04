@@ -7,7 +7,7 @@ import ValidationError from "../errors/validation.error.js";
 import logger from "../logger.js";
 import type { BaseNodeProperties, ElementDiagnostic, ModelContext, NodeUpdateObject, WriteResponse } from "../models/types.js";
 import { ELEMENT_DIAGNOSTIC_CODE, validateElements } from "../utils/instanceMapper.js";
-import { buildSubgraphUpdateQuery, toNeo4jChanges } from "../utils/nodeUpdate.js";
+import { buildSubgraphUpdateQuery } from "../utils/nodeUpdate.js";
 import { baseNodePattern } from "../utils/ramen.js";
 import {
   addStoredNode,
@@ -45,19 +45,17 @@ export default class WriteValidationService {
    * the findings and commits anyway, `enforce` rolls back writes with errors.
    *
    * @param {ModelContext} context - The model context.
-   * @param {NodeUpdateObject} changes - The changes of the write, with the values as sent.
+   * @param {NodeUpdateObject} changes - The changes of the write, as `toNodeChanges` returns them.
    * @returns {Promise<WriteResponse>} The findings and the deleted orphans.
    * @throws {NotFoundError} If a modified node or the end of an added relation doesn't exist (rolled back).
    * @throws {ConflictError} If a modified node would get another classifier or shape (rolled back).
    * @throws {ValidationError} In `enforce` mode, if there are errors (rolled back).
    */
   public async write(context: ModelContext, changes: NodeUpdateObject): Promise<WriteResponse> {
-    const params = toNeo4jChanges(changes, context);
-
     // Returning from the callback commits the transaction, throwing rolls it back
     return Neo4jDriver.commitOrRollback(async (tx) => {
       const query: string = buildSubgraphUpdateQuery();
-      const writeResult: QueryResult = await tx.run(query, params);
+      const writeResult: QueryResult = await tx.run(query, changes);
       const record = writeResult.records[0];
       const missing: string[] = (record?.get("missing") ?? []) as string[];
 

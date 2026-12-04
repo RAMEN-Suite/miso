@@ -189,7 +189,8 @@ export function fromStoredSelector(properties: Record<string, unknown>): Record<
  * @param {ModelAttribute | undefined} entry - The attribute of the value. Values without one are kept as they are.
  * @param {boolean} [asItem] - The value is one item of a list attribute, not the whole list.
  * @returns {unknown}
- * @throws {ValidationError} If a value is given for a property of type `Object`.
+ * @throws {ValidationError} If a value is given for a property of type `Object`, or an Integer property gets no whole
+ *   number.
  */
 function valueToNeo4jType(
   context: ModelContext,
@@ -241,8 +242,10 @@ function valueToNeo4jType(
       } else {
         return 0;
       }
+    } else if (Number.isInteger(value)) {
+      return types.Integer.fromValue(value as number);
     } else {
-      return types.Integer.fromValue(value as number | string);
+      throw new ValidationError(`Property "${entry.attribute.name}" must be a whole number, got ${JSON.stringify(value)}.`);
     }
   } else if (isObject(valueType)) {
     if (valueIsNull) {

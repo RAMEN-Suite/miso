@@ -246,7 +246,7 @@ function carrierRelationOf(annotation: AnnotationNode): ElementRelation {
 }
 
 /**
- * Fills in the missing properties of the collection's type with their default value.
+ * Fills in the missing properties of the collection's type with `null`.
  *
  * @returns {void} This function does not return any value.
  */

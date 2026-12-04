@@ -481,36 +481,6 @@ export function validateValue(context: ModelContext, entry: ModelAttribute, valu
 }
 
 /**
- * The value a new required attribute starts with.
- *
- * @param {ModelContext} context - The model context.
- * @param {ModelAttribute} entry - The attribute.
- * @param {boolean} [asItem] - The value of one item of a list attribute, instead of the whole list.
- * @returns {unknown} The default value.
- */
-export function getDefaultValue(context: ModelContext, entry: ModelAttribute, asItem: boolean = false): unknown {
-  const valueType: AttributeValueType = getValueType(context, entry);
-
-  if (isList(entry) && !asItem) {
-    return [];
-  } else if (valueType === "Boolean") {
-    return false;
-  } else if (valueType === "Date") {
-    // Today (UTC) as YYYY-MM-DD
-    return new Date().toISOString().slice(0, 10);
-  } else if (valueType === "DateTime") {
-    // Now (UTC), cut to whole seconds like the values the inputs produce
-    return `${new Date().toISOString().slice(0, 19)}.000Z`;
-  } else if (valueType === "Integer" || valueType === "Float") {
-    return 0;
-  } else if (valueType === "String") {
-    return "";
-  } else {
-    return null;
-  }
-}
-
-/**
  * Whether the user can edit an attribute.
  *
  * @param {ModelContext} context - The model context.

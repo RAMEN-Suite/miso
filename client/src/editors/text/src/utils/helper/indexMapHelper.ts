@@ -3,6 +3,7 @@ import { DocAnnotation, IndexMap } from "../../models/types";
 import { Decoration } from "@tiptap/pm/view";
 import { Node } from "@tiptap/pm/model";
 import { EditorState } from "@tiptap/pm/state";
+import { positionsToIndices } from "./positionHelper";
 
 /**
  * Creates a builder for the standoff-annotation index maps of the given editor state.
@@ -126,41 +127,17 @@ export function createIndexMapBuilder(state: EditorState) {
   }
 
   /**
-   * Converts ProseMirror doc positions for every decoration's `from`/`to` into plain-text char
-   * indices by walking only text nodes and counting characters. The end is stored as
-   * `to - 1` so both start and end are inclusive char offsets.
+   * Converts the `from`/`to` doc positions of every decoration into plain-text char indices (see
+   * {@link positionsToIndices}). The end is stored as `to - 1` so both start and end are inclusive char offsets.
    *
    * @returns The populated `IndexMap` keyed by decoration `_uuid`.
+   * @throws {Error} If a position can't be converted, so the save is aborted instead of the annotation being deleted.
    */
   function buildDecorationIndexMap(): IndexMap {
-    // All available decoration positions that need remapping
-    const sortedPositions: number[] = [...new Set(decorations.flatMap((d) => [d.from, d.to]))].sort((a, b) => a - b);
-    const positionMap = new Map<number, number>();
-
-    // The index of the character in the plain text (counts only char positions, not doc positions)
-    let charIndex: number = 0;
-
-    // Loop index for sortedPositions array
-    let i: number = 0;
-
-    doc.descendants((node: Node, nodePos: number) => {
-      if (i >= sortedPositions.length) {
-        return false;
-      }
-
-      if (node.isText) {
-        const nodeEnd: number = nodePos + node.nodeSize;
-
-        // For each doc position inside the current text node, the same mapping can be applied
-        while (i < sortedPositions.length && sortedPositions[i] <= nodeEnd) {
-          const curr: number = sortedPositions[i];
-          i++;
-          positionMap.set(curr, charIndex + (curr - nodePos));
-        }
-
-        charIndex += node.nodeSize;
-      }
-    });
+    const positionMap: Map<number, number> = positionsToIndices(
+      doc,
+      decorations.flatMap((d) => [d.from, d.to]),
+    );
 
     const map: IndexMap = new Map();
 
@@ -169,9 +146,9 @@ export function createIndexMapBuilder(state: EditorState) {
       const end: number | undefined = positionMap.get(deco.to);
 
       if (start === undefined || end === undefined) {
-        console.error("Decoration position not found in position map:", deco);
-        continue;
+        throw new Error(`No text position found for annotation ${deco.spec._uuid}.`);
       }
+
       map.set(deco.spec._uuid, {
         start,
         end: end - 1,

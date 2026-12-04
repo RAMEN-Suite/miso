@@ -35,6 +35,7 @@ import { getMediumAttributeName } from "../config/medium.ts";
 import { useEditStructuralAnnotation } from "../composables/useEditStructuralAnnotation.ts";
 import { useInsertLineBreak } from "../composables/useInsertLineBreak.ts";
 import { useAnnotateSelection } from "../composables/useAnnotateSelection.ts";
+import { Editor } from "@tiptap/core";
 
 interface SidebarConfig {
   isCollapsed: boolean;
@@ -45,6 +46,9 @@ const route: RouteLocationNormalizedLoaded = useRoute();
 const router = useRouter();
 const confirm: ReturnType<typeof useConfirm> = useConfirm();
 const textUuid = computed<string>(() => route.params.uuid as string);
+
+/** Aborts the load of the previous text when another one is opened. */
+let loadController: AbortController | null = null;
 
 const {
   initialStructuralAnnotations,
@@ -147,8 +151,12 @@ function cleanUpAfterSave(
   updatedAnnotations: { annotations: Annotation[]; structureElements: Annotation[] },
   deletedOrphans: string[],
 ): void {
-  text.value = cloneDeep(updatedText);
   initialText.value = cloneDeep(updatedText);
+
+  // Only the text itself, so metadata edited during the save stays an unsaved change
+  if (text.value) {
+    text.value.properties.text = updatedText.properties.text;
+  }
 
   const savedAnnotations: Map<string, Annotation> = cleanUpAnnotations(
     updatedAnnotations.annotations,
@@ -247,27 +255,34 @@ async function handleSaveChanges(): Promise<void> {
     return;
   }
 
-  const affectedAnnotations = createAnnotationChangeCollector(tiptap.value.state, {
-    annotations: initialAnnotations.value,
-    structuralAnnotations: initialStructuralAnnotations.value,
-  }).collectAnnotationChanges();
-
-  const { structureElements, annotations } = affectedAnnotations;
-
-  // All properties, since the save replaces the stored ones
-  const savedContent: ContentNode = {
-    properties: {
-      ...cloneDeep(text.value.properties),
-      text: tiptap.value.state.doc.textContent,
-    },
-    nodeLabels: [...text.value.nodeLabels],
-    classifierRef: text.value.classifierRef,
-  };
-
-  const graph: EditGraph = toContentSaveGraph(getModelContext(), savedContent, [...structureElements, ...annotations]);
-
   asyncOperationRunning.value = true;
+
+  // Keep editor instance in this variable.
+  const editor: Editor = tiptap.value;
+
+  editor.setEditable(false, false);
+
   try {
+    // Inside the try, so a conversion error aborts the save with a message
+    const affectedAnnotations = createAnnotationChangeCollector(tiptap.value.state, {
+      annotations: initialAnnotations.value,
+      structuralAnnotations: initialStructuralAnnotations.value,
+    }).collectAnnotationChanges();
+
+    const { structureElements, annotations } = affectedAnnotations;
+
+    // All properties, since the save replaces the stored ones
+    const savedContent: ContentNode = {
+      properties: {
+        ...cloneDeep(text.value.properties),
+        text: tiptap.value.state.doc.textContent,
+      },
+      nodeLabels: [...text.value.nodeLabels],
+      classifierRef: text.value.classifierRef,
+    };
+
+    const graph: EditGraph = toContentSaveGraph(getModelContext(), savedContent, [...structureElements, ...annotations]);
+
     const result: WriteResponse = await api.saveGraph(graph);
 
     // Update all initial values: Annotations, structuralAnnotations and text
@@ -278,6 +293,7 @@ async function handleSaveChanges(): Promise<void> {
     showMessage("error", getErrorMessage(error, "The changes could not be saved."));
     console.error("Error updating text:", error);
   } finally {
+    editor.setEditable(true, false);
     asyncOperationRunning.value = false;
   }
 }
@@ -435,6 +451,10 @@ function preventUserFromPageLeaving(event: BeforeUnloadEvent): void {
 }
 
 function preventUserFromRouteLeaving(): boolean {
+  if (asyncOperationRunning.value) {
+    return false;
+  }
+
   if (!isValidText.value) {
     return true;
   }
@@ -457,11 +477,20 @@ function preventUserFromRouteLeaving(): boolean {
 watch(
   textUuid,
   async () => {
+    loadController?.abort();
+    loadController = new AbortController();
+
+    const { signal } = loadController;
+
     isLoading.value = true;
     editorLoadError.value = null;
 
     // TODO: This needs refactoring. Centralize fetches, split fetch/initialize logic
-    await fetchAndInitializeText(textUuid.value);
+    await fetchAndInitializeText(textUuid.value, { signal });
+
+    if (signal.aborted) {
+      return;
+    }
 
     if (!isValidText.value || !text.value) {
       isLoading.value = false;
@@ -471,7 +500,11 @@ watch(
     let parseIssues: StandoffParseIssue[];
 
     try {
-      const fetchedAnnotations: Annotation[] = await api.getAnnotations(textUuid.value);
+      const fetchedAnnotations: Annotation[] = await api.getAnnotations(textUuid.value, {}, signal);
+
+      if (signal.aborted) {
+        return;
+      }
 
       const standoffObject = { text: text.value.properties.text, annotations: fetchedAnnotations };
 
@@ -481,16 +514,26 @@ watch(
         onAnnotationShortcut: annotateByShapeRef,
       });
     } catch (error: unknown) {
+      if (signal.aborted) {
+        return;
+      }
+
       console.error("Error loading the text:", error);
       editorLoadError.value = error instanceof Error ? error : new AppError("The text could not be loaded.", { cause: error });
 
       return;
     } finally {
-      isLoading.value = false;
+      if (!signal.aborted) {
+        isLoading.value = false;
+      }
     }
 
     // The confirm dialog is part of the editor layout, which is only rendered once loading has finished
     await nextTick();
+
+    if (signal.aborted) {
+      return;
+    }
 
     showParseIssues(parseIssues);
   },

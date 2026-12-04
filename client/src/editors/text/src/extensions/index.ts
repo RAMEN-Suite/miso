@@ -16,7 +16,7 @@ import { BlockDecorations } from "./blockDecorations";
 import { AnnotatedHardBreak } from "./hardBreak";
 import { SpecialCharacters } from "./specialCharacters";
 import { TableRowWithoutHeader } from "./tableRow";
-import { UniqueIDWithDuplicateCheck } from "./uniqueId";
+import { UniqueIDWithReuseCheck } from "./uniqueId";
 import { ZeroPointAnnotation } from "./zeroPointAnnotation";
 
 /** What the host provides to configure the editor's extensions. */
@@ -68,7 +68,7 @@ export function createExtensions(options: ExtensionOptions): Extensions {
     }),
     AnnotationDecoration.configure({ getAppearance }),
     BlockDecorations,
-    UniqueIDWithDuplicateCheck.configure({
+    UniqueIDWithReuseCheck.configure({
       types: "all",
       attributeName: "uuid",
       generateID: () => crypto.randomUUID(),

@@ -15,7 +15,7 @@ import {
   shapeRefOf,
   useConfigStore,
 } from "../../external";
-import { collectInlineAnnotations, collectBlockClassifications, toAnnotation } from "./annotationHelper";
+import { collectInlineAnnotations, collectBlockClassifications, stampUuid, toAnnotation } from "./annotationHelper";
 import { createIndexMapBuilder } from "./indexMapHelper";
 
 /** The annotations of the last saved state, keyed by uuid. */
@@ -297,6 +297,13 @@ export function createAnnotationChangeCollector(state: EditorState, initial: Ini
       // Always "modified" (not worth to fine-tune an it is likely anyway (text changes all the time))
       const status: ElementNodeStatus = initial.structuralAnnotations?.has(uuid) ? "modified" : "created";
 
+      // References under the node's uuid, since the one in `_annotation` is stale for split blocks
+      const stored: Annotation | null = docAnnotation ? toAnnotation(docAnnotation, status) : null;
+
+      if (stored) {
+        stampUuid(stored, uuid);
+      }
+
       const annotation: Annotation = {
         node: {
           properties: assembleStructuralAnnotationData(docNode, { native, shape }) as IAnnotation,
@@ -305,8 +312,8 @@ export function createAnnotationChangeCollector(state: EditorState, initial: Ini
           classifierRef: familyRefOf(shape),
         },
         status,
-        nodes: cloneDeep(docAnnotation?.nodes ?? []),
-        relations: cloneDeep(docAnnotation?.relations ?? []),
+        nodes: stored?.nodes ?? [],
+        relations: stored?.relations ?? [],
       };
 
       // Structural zero-points (hardBreaks) are treated like any other zero-point annotation

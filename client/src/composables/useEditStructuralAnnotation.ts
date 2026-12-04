@@ -3,7 +3,7 @@ import { Node as PmNode } from "@tiptap/pm/model";
 import { Annotation, ElementNodeStatus, ModelAnnotationShape, ModelAttribute } from "../models/types";
 import { isNativeType } from "../editors/text/src/config/constants";
 import { getShapeProperties } from "../utils/helper/modelHelper";
-import { type DocAnnotation, findNodePosByUuid, toAnnotation } from "../editors/text/src";
+import { type DocAnnotation, findNodePosByUuid, stampUuid, toAnnotation } from "../editors/text/src";
 import { useTiptapStore } from "../store/tiptap";
 import { useConfigStore } from "../store/config";
 import { useAppStore } from "../store/app";
@@ -63,7 +63,10 @@ export function useEditStructuralAnnotation() {
     const isEditableInForm = (field: ModelAttribute): boolean => !editorOwned.includes(field.attribute.name);
 
     const status: ElementNodeStatus = initialStructuralAnnotations.value?.has(uuid) ? "unchanged" : "created";
+    // The node's uuid, which the annotation is saved with (the one in `_annotation` is stale for split or new blocks)
     const annotation: Annotation = toAnnotation(node.attrs._annotation as DocAnnotation, status);
+
+    stampUuid(annotation, uuid);
 
     createModalInstance(
       dialog.open(AnnotationDetailsModal, {

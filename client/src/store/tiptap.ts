@@ -143,6 +143,9 @@ function initializeTiptap(
 ): StandoffParseIssue[] {
   setEditorContentType(textNode);
 
+  // The editor of a previously opened text would otherwise keep its listeners
+  destroyTiptap();
+
   const extensions: Extensions = createExtensions({
     getAppearance: getTextAnnotationAppearance,
     annotationShortcuts: getAnnotationShortcuts(),

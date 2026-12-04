@@ -189,7 +189,11 @@ export const AnnotatedHardBreak = HardBreak.extend<AnnotatedHardBreakOptions>({
       insertAnnotatedHardBreak:
         (annotation: Annotation, range: { from: number; to: number }) =>
         ({ commands }) =>
-          commands.insertContentAt(range, { type: this.name, attrs: { _annotation: toDocAnnotation(annotation) } }),
+          // With the annotation's uuid, so the references created with it belong to the node
+          commands.insertContentAt(range, {
+            type: this.name,
+            attrs: { uuid: annotation.node.properties.uuid, _annotation: toDocAnnotation(annotation) },
+          }),
     };
   },
 

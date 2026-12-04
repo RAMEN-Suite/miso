@@ -184,3 +184,78 @@ export function getVisibleDocRange(editorView: EditorView): { from: number; to: 
 
   return { from, to };
 }
+
+/**
+ * Converts document positions into plain-text character indices (the number of text characters before each position).
+ * Atoms and block boundaries count as no characters.
+ *
+ * @param {Node} doc - The document the positions belong to.
+ * @param {number[]} positions - The document positions to convert.
+ * @returns {Map<number, number>} The character index of every given position.
+ */
+export function positionsToIndices(doc: Node, positions: number[]): Map<number, number> {
+  const sortedPositions: number[] = [...new Set(positions)].sort((a, b) => a - b);
+  const indices = new Map<number, number>();
+
+  let charIndex: number = 0;
+  let i: number = 0;
+
+  doc.descendants((node: Node, nodePos: number) => {
+    if (i >= sortedPositions.length) {
+      return false;
+    }
+
+    if (node.isText) {
+      const nodeEnd: number = nodePos + node.nodeSize;
+
+      // Positions in front of this text node get the index of its first character
+      while (i < sortedPositions.length && sortedPositions[i] <= nodeEnd) {
+        indices.set(sortedPositions[i], charIndex + Math.max(0, sortedPositions[i] - nodePos));
+        i++;
+      }
+
+      charIndex += node.nodeSize;
+    }
+  });
+
+  for (; i < sortedPositions.length; i++) {
+    indices.set(sortedPositions[i], charIndex);
+  }
+
+  return indices;
+}
+
+/**
+ * Shrinks a document range to the text inside it, dropping atoms and block boundaries at its edges.
+ *
+ * @param {Node} doc - The document the range belongs to.
+ * @param {number} from - The start position of the range.
+ * @param {number} to - The end position of the range.
+ * @returns {Range | null} The shrunk range, or null if the range contains no text.
+ */
+export function trimRangeToText(doc: Node, from: number, to: number): Range | null {
+  let trimmedFrom: number | null = null;
+  let trimmedTo: number | null = null;
+
+  doc.nodesBetween(from, to, (node: Node, pos: number) => {
+    if (!node.isText) {
+      return true;
+    }
+
+    const textFrom: number = Math.max(pos, from);
+    const textTo: number = Math.min(pos + node.nodeSize, to);
+
+    if (textFrom < textTo) {
+      trimmedFrom ??= textFrom;
+      trimmedTo = textTo;
+    }
+
+    return false;
+  });
+
+  if (trimmedFrom === null || trimmedTo === null) {
+    return null;
+  }
+
+  return { from: trimmedFrom, to: trimmedTo };
+}

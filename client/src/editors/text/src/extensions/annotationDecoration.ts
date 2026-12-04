@@ -1,5 +1,6 @@
 import { Plugin, PluginKey, Transaction, EditorState } from "@tiptap/pm/state";
 import { Mapping } from "@tiptap/pm/transform";
+import { closeHistory } from "@tiptap/pm/history";
 import { Extension } from "@tiptap/core";
 import { Node } from "@tiptap/pm/model";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
@@ -8,9 +9,16 @@ import { Annotation, AnnotationAppearance, cloneDeep, useConfigStore } from "../
 import { getHighlightStyle } from "../rendering/highlight";
 import { RemoveAnnotationStep } from "../steps/removeAnnotationStep";
 import { UpdateAnnotationStep } from "../steps/updateAnnotationStep";
-import { indexToPosition } from "../utils/helper/positionHelper";
+import { indexToPosition, trimRangeToText } from "../utils/helper/positionHelper";
+import { Range } from "../models/types";
 
 const { isZeroPoint } = useConfigStore();
+
+/**
+ * Whether range annotations may overflow their text, i.e. grow over a line break, zero-point or new paragraph
+ * inserted at their start or end (and the text typed after it).
+ */
+const ALLOW_ANNOTATION_OVERFLOW = false as const;
 
 export const ANNOTATION_DECORATION_KEY = new PluginKey<AnnotationDecorationState>("annotationDecoration");
 
@@ -142,6 +150,18 @@ function createFilteredDecorations(
   return DecorationSet.create(doc, filteredDecorations);
 }
 
+/**
+ * Whether a change clips the decoration, i.e. deletes the text at its start or end (or all of it). Pure shifts by
+ * changes before the decoration don't count.
+ *
+ * @param {Decoration} deco - The decoration, in the coordinates before the change.
+ * @param {Mapping} mapping - The mapping of the change.
+ * @returns {boolean} Whether a boundary of the decoration lies in a deleted range.
+ */
+export function isClippedBy(deco: Decoration, mapping: Mapping): boolean {
+  return mapping.mapResult(deco.from, 1).deleted || mapping.mapResult(deco.to, -1).deleted;
+}
+
 export const AnnotationDecoration = Extension.create<AnnotationDecorationOptions>({
   name: "annotationDecoration",
 
@@ -149,6 +169,22 @@ export const AnnotationDecoration = Extension.create<AnnotationDecorationOptions
     return {
       getAppearance: () => undefined,
     };
+  },
+
+  /**
+   * Starts a new undo group with every transaction that clips an annotation. Undo restores the clipped range from the
+   * positions before the transaction, which are only right if no earlier edit is grouped with it.
+   */
+  dispatchTransaction({ transaction, next }) {
+    if (transaction.docChanged) {
+      const decorationSet: DecorationSet | undefined = ANNOTATION_DECORATION_KEY.getState(this.editor.state)?.all;
+
+      if (decorationSet?.find().some((deco: Decoration) => isClippedBy(deco, transaction.mapping))) {
+        closeHistory(transaction);
+      }
+    }
+
+    next(transaction);
   },
 
   addCommands() {
@@ -327,10 +363,57 @@ export const AnnotationDecoration = Extension.create<AnnotationDecorationOptions
         const from: number = indexToPosition(doc, start);
         const to: number = indexToPosition(doc, end + 1);
 
-        decos.push(createDecoration(from, to, annotation));
+        // A range without text is kept, since a missing decoration counts as deleted on save
+        const range: Range = (!ALLOW_ANNOTATION_OVERFLOW ? trimRangeToText(doc, from, to) : null) ?? { from, to };
+
+        decos.push(createDecoration(range.from, range.to, annotation));
       }
 
       return decos;
+    }
+
+    /**
+     * Shrinks the decorations touched by the transaction to their text, so they don't grow over inserted atoms or
+     * new paragraphs. Decorations without text are removed.
+     *
+     * @param {DecorationSet} decorationSet - The decorations, already mapped through the transaction.
+     * @param {Transaction} tr - The transaction that changed the document.
+     * @returns {DecorationSet} The decorations with trimmed ranges.
+     */
+    function trimDecorationsToText(decorationSet: DecorationSet, tr: Transaction): DecorationSet {
+      const doc: Node = tr.doc;
+      const touched = new Set<Decoration>();
+
+      tr.mapping.maps.forEach((stepMap, i) => {
+        // Changed ranges in the coordinates of the final document
+        const laterMapping: Mapping = tr.mapping.slice(i + 1);
+
+        stepMap.forEach((_oldStart, _oldEnd, newStart, newEnd) => {
+          decorationSet
+            .find(laterMapping.map(newStart, -1), laterMapping.map(newEnd, 1))
+            .forEach((deco: Decoration) => touched.add(deco));
+        });
+      });
+
+      let trimmedSet: DecorationSet = decorationSet;
+
+      for (const deco of touched) {
+        const range: Range | null = trimRangeToText(doc, deco.from, deco.to);
+
+        if (range?.from === deco.from && range.to === deco.to) {
+          continue;
+        }
+
+        trimmedSet = trimmedSet.remove([deco]);
+
+        if (range) {
+          const { _annotation: annotation } = deco.spec as AnnotationDecorationSpec;
+
+          trimmedSet = trimmedSet.add(doc, [createDecoration(range.from, range.to, annotation)]);
+        }
+      }
+
+      return trimmedSet;
     }
 
     return [
@@ -451,6 +534,10 @@ export const AnnotationDecoration = Extension.create<AnnotationDecorationOptions
             // AddAnnotationStep positions (including those from undo of eviction) are in
             // post-transaction space and must be added after this remap, not before.
             newAll = newAll.map(tr.mapping, doc);
+
+            if (!ALLOW_ANNOTATION_OVERFLOW && tr.docChanged) {
+              newAll = trimDecorationsToText(newAll, tr);
+            }
 
             // Loop over transaction steps to discover if any of them are annotation steps.
             for (const step of tr.steps) {
@@ -590,7 +677,7 @@ export const AnnotationDecoration = Extension.create<AnnotationDecorationOptions
               // Completely removed by a delete operations — add Remove step so history can
               // invert it to Add on undo, restoring the decoration with the text.
               tr.step(new RemoveAnnotationStep(annotation, oldDeco.from, oldDeco.to));
-            } else if (composedMapping.mapResult(oldDeco.from, 1).deleted || composedMapping.mapResult(oldDeco.to, -1).deleted) {
+            } else if (isClippedBy(oldDeco, composedMapping)) {
               // A boundary was clipped (landed inside a deleted range and snapped
               // to the deletion start). Pure shifts — deletions entirely before the
               // decoration — have deleted=false for both endpoints and are skipped.

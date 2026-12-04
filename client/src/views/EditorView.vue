@@ -15,7 +15,7 @@ import EditorResizer from "../components/EditorResizer.vue";
 import BlockClassificationLines from "../components/BlockClassificationLines.vue";
 import EditorMetadata from "../components/EditorMetadata.vue";
 import LoadingSpinner from "../components/LoadingSpinner.vue";
-import { Annotation, ContentNode, EditGraph, ModelAttribute, WriteResponse } from "../models/types.ts";
+import { Annotation, ContentNode, EditGraph, Fingerprint, ModelAttribute, WriteResponse } from "../models/types.ts";
 import { useTextStore } from "../store/text.ts";
 import { useAppStore } from "../store/app.ts";
 import PageOverlay from "../components/PageOverlay.vue";
@@ -30,6 +30,7 @@ import AppError from "../errors/app.error.ts";
 import { type StandoffParseIssue, createAnnotationChangeCollector, normalizeAnnotation } from "../editors/text/src";
 import { isNativeType } from "../editors/text/src/config/constants";
 import { toContentSaveGraph } from "../utils/helper/writePayload.ts";
+import { stampFingerprints } from "../utils/helper/editGraph.ts";
 import { isVisible, validateValue } from "../utils/helper/modelHelper.ts";
 import { getMediumAttributeName } from "../config/medium.ts";
 import { useEditStructuralAnnotation } from "../composables/useEditStructuralAnnotation.ts";
@@ -49,6 +50,9 @@ const textUuid = computed<string>(() => route.params.uuid as string);
 
 /** Aborts the load of the previous text when another one is opened. */
 let loadController: AbortController | null = null;
+
+/** Fingerprints of the Content and its annotations as last loaded or saved, by uuid. The editor's copies can be stale. */
+const fingerprints = new Map<string, Fingerprint>();
 
 const {
   initialStructuralAnnotations,
@@ -283,7 +287,11 @@ async function handleSaveChanges(): Promise<void> {
 
     const graph: EditGraph = toContentSaveGraph(getModelContext(), savedContent, [...structureElements, ...annotations]);
 
+    stampFingerprints(graph, fingerprints);
+
     const result: WriteResponse = await api.saveGraph(graph);
+
+    Object.entries(result.fingerprints).forEach(([uuid, fingerprint]) => fingerprints.set(uuid, fingerprint));
 
     // Update all initial values: Annotations, structuralAnnotations and text
     cleanUpAfterSave(savedContent, affectedAnnotations, result.deletedOrphans);
@@ -505,6 +513,13 @@ watch(
       if (signal.aborted) {
         return;
       }
+
+      fingerprints.clear();
+      [text.value, ...fetchedAnnotations.flatMap((annotation) => [annotation.node, ...annotation.nodes])].forEach((node) => {
+        if (node.fingerprint) {
+          fingerprints.set(node.properties.uuid, node.fingerprint);
+        }
+      });
 
       const standoffObject = { text: text.value.properties.text, annotations: fetchedAnnotations };
 

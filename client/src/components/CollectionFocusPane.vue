@@ -200,7 +200,7 @@ async function saveGraph(changed: EditGraph): Promise<boolean> {
   try {
     const result: WriteResponse = await api.saveGraph(changed);
 
-    applySavedChanges(target, changed, result.deletedOrphans);
+    applySavedChanges(target, changed, result);
 
     return true;
   } catch (error: unknown) {
@@ -216,11 +216,11 @@ async function saveGraph(changed: EditGraph): Promise<boolean> {
  * Applies a graph the {@linkcode CreateCollectionAnnotationModal} saved.
  *
  * @param {EditGraph} saved - The graph as it was saved.
- * @param {string[]} deletedOrphans - uuids of the annotations the server deleted as orphans.
+ * @param {WriteResponse} result - The server's response to the save.
  * @returns {void} This function does not return any value.
  */
-function handleAnnotationSaved(saved: EditGraph, deletedOrphans: string[]): void {
-  applySavedChanges(graph.value, saved, deletedOrphans);
+function handleAnnotationSaved(saved: EditGraph, result: WriteResponse): void {
+  applySavedChanges(graph.value, saved, result);
 }
 
 /**

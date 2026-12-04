@@ -99,12 +99,21 @@ function toEdge(context: ModelContext, relation: ElementRelation): NodeUpdateObj
  * @param {WritePayload} payload - The nodes (`created`, `modified`, `deleted`) and relations (`added`, `removed`), as
  *   parsed by `writePayloadSchema`.
  * @returns {NodeUpdateObject} The changes, grouped by operation.
- * @throws {ValidationError} If a node or relation references unknown model elements, or a value can't be converted.
+ * @throws {ValidationError} If a node or relation references unknown model elements, a value can't be converted, or a
+ *   modified or deleted node has no fingerprint.
  */
 export function toNodeChanges(context: ModelContext, payload: WritePayload): NodeUpdateObject {
-  const changes: NodeUpdateObject = { create: [], update: [], delete: [], remove: [], attach: [] };
+  const changes: NodeUpdateObject = { create: [], update: [], delete: [], remove: [], attach: [], fingerprints: {} };
 
   for (const node of payload.nodes) {
+    if (node.status !== "created") {
+      if (!node.fingerprint) {
+        throw new ValidationError(`The ${node.status} node ${node.properties.uuid} has no fingerprint.`);
+      }
+
+      changes.fingerprints[node.properties.uuid] = node.fingerprint;
+    }
+
     if (node.status === "deleted") {
       changes.delete.push({ nodeLabels: [], properties: { uuid: node.properties.uuid } });
     } else {

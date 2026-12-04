@@ -4,8 +4,10 @@ import type {
   EditNode,
   EditRelation,
   ElementRelation,
+  Fingerprint,
   ModelContext,
   Node as DataNode,
+  WriteResponse,
 } from "../../models/types";
 import type { RelationType } from "../../config/ramen";
 import { cloneDeep } from "./helper";
@@ -88,16 +90,17 @@ export function applySaveResult(graph: EditGraph, deletedOrphans: string[]): voi
 
 /**
  * Applies the changes of a saved copy to the saved state it was copied from, which may have received other saves in the
- * meantime: changed and new nodes are taken over, deleted nodes and orphans dropped, added and removed relations applied.
+ * meantime: changed and new nodes are taken over, deleted nodes and orphans dropped, added and removed relations applied,
+ * new fingerprints set.
  *
  * @param {EditGraph} target - The saved state, changed in place. Everything in it stays `unchanged`.
  * @param {EditGraph} saved - The copy as it was saved, with its statuses.
- * @param {string[]} deletedOrphans - uuids of the annotations the server deleted as orphans.
+ * @param {WriteResponse} result - The server's response to the save.
  */
-export function applySavedChanges(target: EditGraph, saved: EditGraph, deletedOrphans: string[]): void {
+export function applySavedChanges(target: EditGraph, saved: EditGraph, result: WriteResponse): void {
   const droppedUuids = new Set<string>([
     ...saved.nodes.filter((node) => node.status === "deleted").map((node) => node.properties.uuid),
-    ...deletedOrphans,
+    ...result.deletedOrphans,
   ]);
 
   for (const node of saved.nodes) {
@@ -122,6 +125,8 @@ export function applySavedChanges(target: EditGraph, saved: EditGraph, deletedOr
 
   target.nodes = target.nodes.filter((node) => !droppedUuids.has(node.properties.uuid));
   target.relations = target.relations.filter((relation) => !droppedUuids.has(relation.from) && !droppedUuids.has(relation.to));
+
+  stampFingerprints(target, new Map(Object.entries(result.fingerprints)));
 }
 
 /**
@@ -298,6 +303,22 @@ export function removeRelation(graph: EditGraph, relation: ElementRelation): voi
 }
 
 /**
+ * Sets the fingerprints of the graph's nodes that are in the map.
+ *
+ * @param {EditGraph} graph - The graph, changed in place.
+ * @param {Map<string, Fingerprint>} fingerprints - Fingerprints by uuid.
+ */
+export function stampFingerprints(graph: EditGraph, fingerprints: Map<string, Fingerprint>): void {
+  for (const node of graph.nodes) {
+    const fingerprint: Fingerprint | undefined = fingerprints.get(node.properties.uuid);
+
+    if (fingerprint !== undefined) {
+      node.fingerprint = fingerprint;
+    }
+  }
+}
+
+/**
  * A client node as graph node, with its classifier resolved from the labels if it has none.
  *
  * @param {ModelContext} context - The model context.
@@ -308,6 +329,7 @@ export function toGraphNode(context: ModelContext, node: DataNode<BaseNodeProper
   return {
     classifierRef: getClassifierRef(context, node),
     ...(node.shapeRef !== undefined ? { shapeRef: node.shapeRef } : {}),
+    ...(node.fingerprint !== undefined ? { fingerprint: node.fingerprint } : {}),
     nodeLabels: node.nodeLabels,
     properties: node.properties as EditNode["properties"],
   };

@@ -2,7 +2,7 @@ import { QueryResult } from "neo4j-driver";
 import Neo4jDriver from "../database/neo4j.js";
 import { ElementResponse, ModelContext } from "../models/types.js";
 import ConfigService from "./config.service.js";
-import { StoredGraphRelation, StoredNodeRecord, toElementResponse } from "../utils/storedGraph.js";
+import { StoredGraphRelation, StoredNodeRecord, storedNodeCypher, toElementResponse } from "../utils/storedGraph.js";
 import { findShape } from "../utils/modelHelper.js";
 import ValidationError from "../errors/validation.error.js";
 
@@ -38,7 +38,8 @@ export default class AnnotationService {
    * @param {object} [options] - Optional filters.
    * @param {string[]} [options.shapes] - Only top-level annotations of these annotation shapes (refs), matched by their
    *   stored `type`. All if omitted.
-   * @return {Promise<ElementResponse>} The nodes, relations and diagnostics. Empty if the node has no annotations.
+   * @return {Promise<ElementResponse>} The nodes (with fingerprints), relations and diagnostics. Empty if the node has
+   *   no annotations.
    * @throws {ValidationError} If a shape ref is not in the model.
    */
   public async getAnnotations(nodeUuid: string, options: { shapes?: string[] } = {}): Promise<ElementResponse> {
@@ -69,8 +70,8 @@ export default class AnnotationService {
     WITH n, topLevel, annotations, nested, collect(DISTINCT leaf) AS leaves, collect(r) AS references
 
     RETURN
-        {properties: n {.*}, nodeLabels: labels(n)} AS carrier,
-        [x IN annotations + leaves | {properties: x {.*}, nodeLabels: labels(x)}] AS nodes,
+        ${storedNodeCypher("n")} AS carrier,
+        [x IN annotations + leaves | ${storedNodeCypher("x")}] AS nodes,
         [t IN topLevel | {type: 'HAS_ANNOTATION', from: n.uuid, to: t.uuid}]
             + [rel IN references + nested | {type: type(rel), from: startNode(rel).uuid, to: endNode(rel).uuid}] AS relations
     `;

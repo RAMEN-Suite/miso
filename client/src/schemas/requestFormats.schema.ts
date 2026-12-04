@@ -206,6 +206,8 @@ const writeNodeSchema = z.looseObject({
   classifierRef: z.string().nullable(),
   shapeRef: z.string().nullish(),
   properties: z.looseObject({ uuid: uuidSchema }),
+  /** Required for `modified` and `deleted` nodes */
+  fingerprint: z.string().optional(),
 });
 
 /** A relation of a write payload. Its relation definition is checked against the model on the server. */

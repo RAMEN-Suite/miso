@@ -5,10 +5,18 @@ import ConflictError from "../errors/conflict.error.js";
 import NotFoundError from "../errors/notFound.error.js";
 import ValidationError from "../errors/validation.error.js";
 import logger from "../logger.js";
-import type { BaseNodeProperties, ElementDiagnostic, ModelContext, NodeUpdateObject, WriteResponse } from "../models/types.js";
+import type {
+  BaseNodeProperties,
+  ElementDiagnostic,
+  Fingerprint,
+  ModelContext,
+  NodeUpdateObject,
+  WriteResponse,
+} from "../models/types.js";
 import { ELEMENT_DIAGNOSTIC_CODE, validateElements } from "../utils/instanceMapper.js";
 import { buildSubgraphUpdateQuery } from "../utils/nodeUpdate.js";
 import { baseNodePattern } from "../utils/ramen.js";
+import { Timer } from "../utils/timer.js";
 import {
   addStoredNode,
   addStoredRelation,
@@ -18,6 +26,7 @@ import {
   StoredGraph,
   StoredGraphRelation,
   StoredNodeRecord,
+  storedNodeCypher,
   toElementGraph,
   touchedUuids,
 } from "../utils/storedGraph.js";
@@ -46,16 +55,22 @@ export default class WriteValidationService {
    *
    * @param {ModelContext} context - The model context.
    * @param {NodeUpdateObject} changes - The changes of the write, as `toNodeChanges` returns them.
-   * @returns {Promise<WriteResponse>} The findings and the deleted orphans.
+   * @returns {Promise<WriteResponse>} The findings, the deleted orphans and the new fingerprints of the touched nodes.
    * @throws {NotFoundError} If a modified node or the end of an added relation doesn't exist (rolled back).
-   * @throws {ConflictError} If a modified node would get another classifier or shape (rolled back).
+   * @throws {ConflictError} If a modified or deleted node changed since it was read, or would get another classifier or
+   *   shape (rolled back).
    * @throws {ValidationError} In `enforce` mode, if there are errors (rolled back).
    */
   public async write(context: ModelContext, changes: NodeUpdateObject): Promise<WriteResponse> {
+    // TODO: remove the timer once the cost of the fingerprints is known
+    const timer = new Timer("Write");
+
     // Returning from the callback commits the transaction, throwing rolls it back
-    return Neo4jDriver.commitOrRollback(async (tx) => {
+    const response: WriteResponse = await Neo4jDriver.commitOrRollback(async (tx) => {
+      await timer.measure("fingerprint check", () => this.checkFingerprints(tx, changes.fingerprints));
+
       const query: string = buildSubgraphUpdateQuery();
-      const writeResult: QueryResult = await tx.run(query, changes);
+      const writeResult: QueryResult = await timer.measure("write", () => tx.run(query, changes));
       const record = writeResult.records[0];
       const missing: string[] = (record?.get("missing") ?? []) as string[];
 
@@ -71,10 +86,81 @@ export default class WriteValidationService {
 
       const deletedOrphans: string[] = record.get("deletedOrphans") as string[];
       const touched: Set<string> = touchedUuids(changes, record.get("neighboursOfDeleted") as string[], deletedOrphans);
-      const diagnostics: ElementDiagnostic[] = await this.validate(tx, context, touched);
+      const diagnostics: ElementDiagnostic[] = await timer.measure("validation", () => this.validate(tx, context, touched));
+      const fingerprints: Map<string, Fingerprint> = await timer.measure("new fingerprints", () =>
+        this.readFingerprints(tx, [...touched], { lock: false }),
+      );
 
-      return { diagnostics, deletedOrphans };
+      return { diagnostics, deletedOrphans, fingerprints: Object.fromEntries(fingerprints) };
     });
+
+    timer.log({
+      created: changes.create.length,
+      updated: changes.update.length,
+      deleted: changes.delete.length,
+      checked: Object.keys(changes.fingerprints).length,
+      touched: Object.keys(response.fingerprints).length,
+    });
+
+    return response;
+  }
+
+  /**
+   * Locks the updated and deleted nodes and compares their fingerprints. Missing nodes are left to the write (404).
+   *
+   * @param {ManagedTransaction} tx - The transaction of the write.
+   * @param {Record<string, Fingerprint>} expected - The fingerprints as read, by uuid.
+   * @throws {ConflictError} If a node changed since it was read.
+   */
+  private async checkFingerprints(tx: ManagedTransaction, expected: Record<string, Fingerprint>): Promise<void> {
+    const uuids: string[] = Object.keys(expected);
+
+    if (uuids.length === 0) {
+      return;
+    }
+
+    const current: Map<string, Fingerprint> = await this.readFingerprints(tx, uuids, { lock: true });
+    const changed: string[] = uuids.filter((uuid) => current.has(uuid) && current.get(uuid) !== expected[uuid]);
+
+    if (changed.length > 0) {
+      throw new ConflictError(
+        `Someone else changed this in the meantime. Copy your edits, then reload to see their changes (${changed.join(", ")}).`,
+      );
+    }
+  }
+
+  /**
+   * The current fingerprints of nodes.
+   *
+   * @param {ManagedTransaction} tx - The transaction.
+   * @param {string[]} uuids - uuids of the nodes; unknown ones are skipped.
+   * @param {object} options - Options.
+   * @param {boolean} options.lock - Write-lock the nodes first (released when the transaction ends).
+   * @returns {Promise<Map<string, Fingerprint>>} The fingerprints by uuid.
+   */
+  private async readFingerprints(
+    tx: ManagedTransaction,
+    uuids: string[],
+    options: { lock: boolean },
+  ): Promise<Map<string, Fingerprint>> {
+    const result: QueryResult = await tx.run(
+      `
+      UNWIND $uuids AS uuid
+      MATCH ${baseNodePattern("n", "uuid: uuid")}
+      WITH collect(n) AS nodes
+      ${options.lock ? "CALL apoc.lock.nodes(nodes)" : ""}
+      UNWIND nodes AS n
+      RETURN ${storedNodeCypher("n")} AS node
+      `,
+      { uuids },
+    );
+    const graph: StoredGraph = { nodes: new Map(), relations: new Map() };
+
+    for (const record of result.records) {
+      addStoredNode(graph, record.get("node") as StoredNodeRecord);
+    }
+
+    return new Map([...graph.nodes].map(([uuid, node]): [string, Fingerprint] => [uuid, node.fingerprint ?? ""]));
   }
 
   /**

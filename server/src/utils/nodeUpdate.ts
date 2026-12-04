@@ -215,8 +215,9 @@ export function orphanedDescendantsCypher(rootsVariable: string, orphansVariable
 
 /**
  * Returns a Cypher query string that executes a full CRUD update cycle for a graph. Returns the uuids of the modified
- * nodes and relation ends that don't exist (`missing`, the caller rolls back), the uuids of the neighbours the deleted
- * nodes and orphans had (`neighboursOfDeleted`) and the uuids of the deleted orphans (`deletedOrphans`).
+ * nodes and relation ends that don't exist (`missing`), of the modified nodes that would get another classifier or
+ * shape (`reclassified`; for both the caller rolls back), of the neighbours the deleted nodes and orphans had
+ * (`neighboursOfDeleted`) and of the deleted orphans (`deletedOrphans`).
  *
  * Orphans are annotations that lost their last carrier in the write, and the annotations below them (see
  * {@link orphanedAnnotationsCypher}). They are deleted last, so an annotation moved to another carrier is kept.
@@ -250,14 +251,24 @@ export function buildSubgraphUpdateQuery(): string {
       RETURN count(n) AS created
   }
 
-  // Update properties and labels of existing nodes
+  // A saved node must keep its classifier and shape: updated nodes with other labels or another annotation type
+  CALL () {
+      UNWIND $update AS nodeToUpdate
+
+      MATCH ${baseNodePattern("n", "uuid: nodeToUpdate.properties.uuid")}
+      WHERE 
+        NOT apoc.coll.isEqualCollection(labels(n), nodeToUpdate.nodeLabels)
+        OR (n:Annotation AND n.type <> nodeToUpdate.properties.type)
+
+      RETURN collect(n.uuid) AS reclassified
+  }
+
+  // Update properties of existing nodes
   CALL () {
       UNWIND $update AS nodeToUpdate
 
       MATCH ${baseNodePattern("n", "uuid: nodeToUpdate.properties.uuid")}
       SET n = nodeToUpdate.properties
-      REMOVE n:$([label IN labels(n) WHERE NOT label IN nodeToUpdate.nodeLabels])
-      SET n:$(nodeToUpdate.nodeLabels)
 
       RETURN count(n) AS updated
   }
@@ -320,6 +331,6 @@ export function buildSubgraphUpdateQuery(): string {
       RETURN deletedOrphanUuids, neighbours AS neighboursOfOrphans
   }
 
-  RETURN missing, neighboursOfDeleted + neighboursOfOrphans AS neighboursOfDeleted, deletedOrphanUuids AS deletedOrphans
+  RETURN missing, reclassified, neighboursOfDeleted + neighboursOfOrphans AS neighboursOfDeleted, deletedOrphanUuids AS deletedOrphans
   `;
 }

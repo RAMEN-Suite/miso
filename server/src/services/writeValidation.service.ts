@@ -1,6 +1,7 @@
 import { ManagedTransaction, QueryResult } from "neo4j-driver";
 import { describeErrorChain } from "../utils/error.js";
 import Neo4jDriver from "../database/neo4j.js";
+import ConflictError from "../errors/conflict.error.js";
 import NotFoundError from "../errors/notFound.error.js";
 import ValidationError from "../errors/validation.error.js";
 import logger from "../logger.js";
@@ -47,6 +48,7 @@ export default class WriteValidationService {
    * @param {NodeUpdateObject} changes - The changes of the write, with the values as sent.
    * @returns {Promise<WriteResponse>} The findings and the deleted orphans.
    * @throws {NotFoundError} If a modified node or the end of an added relation doesn't exist (rolled back).
+   * @throws {ConflictError} If a modified node would get another classifier or shape (rolled back).
    * @throws {ValidationError} In `enforce` mode, if there are errors (rolled back).
    */
   public async write(context: ModelContext, changes: NodeUpdateObject): Promise<WriteResponse> {
@@ -61,6 +63,12 @@ export default class WriteValidationService {
 
       if (!record || missing.length > 0) {
         throw new NotFoundError(`Nodes not found: ${missing.join(", ")}`);
+      }
+
+      const reclassified: string[] = record.get("reclassified") as string[];
+
+      if (reclassified.length > 0) {
+        throw new ConflictError(`A saved node can't change its classifier or shape: ${reclassified.join(", ")}`);
       }
 
       const deletedOrphans: string[] = record.get("deletedOrphans") as string[];

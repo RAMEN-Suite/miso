@@ -334,10 +334,7 @@ function createStore() {
     /**
      * Builds the initial levels for the current root when nothing has been selected yet.
      *
-     * Called by the hierarchy view on mount. It deliberately does nothing when levels already exist:
-     * a deep link seeds the path in a router guard *before* the view mounts, and rebuilding here
-     * would throw that selection away. It also preserves the selection when navigating back from
-     * another route.
+     * Called by the hierarchy view on mount. Existing levels are kept, e.g. those of a deep link.
      *
      * @returns {void} This function does not return a value.
      */

@@ -8,7 +8,7 @@ import HierarchySidebar from "../components/HierarchySidebar.vue";
 import FocusPane from "../components/FocusPane.vue";
 import { useAppStore } from "../store/app.ts";
 import { MenuItem } from "primevue/menuitem";
-import { computed, DeepReadonly, nextTick, onMounted, useTemplateRef, watch } from "vue";
+import { computed, DeepReadonly, nextTick, onMounted, onUnmounted, useTemplateRef, watch } from "vue";
 import { useSmartViewsStore } from "../store/smartViews.ts";
 import { SmartView, Tag } from "../models/types.ts";
 import { useTagsStore } from "../store/tags.ts";
@@ -28,6 +28,7 @@ const {
   clearSelection,
   initialize,
   selectAll,
+  setRoot,
   updatePath,
 } = useHierarchyStore();
 const { deleteSelection } = useDeleteHierarchySelection();
@@ -52,6 +53,8 @@ const columnsContainer = useTemplateRef<HTMLDivElement>("columns-container");
 const columnsTrack = useTemplateRef<HTMLDivElement>("columns-track");
 
 initialize();
+
+onUnmounted(() => setRoot({ kind: "database" }));
 
 // Hotkeys only fire while the focus is inside the columns (not in their search inputs) and no modal is open
 const canUseHotkeys = (): boolean => !activeModal.value;

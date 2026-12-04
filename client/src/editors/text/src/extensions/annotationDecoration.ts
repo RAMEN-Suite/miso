@@ -8,9 +8,16 @@ import { Annotation, AnnotationAppearance, cloneDeep, useConfigStore } from "../
 import { getHighlightStyle } from "../rendering/highlight";
 import { RemoveAnnotationStep } from "../steps/removeAnnotationStep";
 import { UpdateAnnotationStep } from "../steps/updateAnnotationStep";
-import { indexToPosition } from "../utils/helper/positionHelper";
+import { indexToPosition, trimRangeToText } from "../utils/helper/positionHelper";
+import { Range } from "../models/types";
 
 const { isZeroPoint } = useConfigStore();
+
+/**
+ * Whether range annotations may overflow their text, i.e. grow over a line break, zero-point or new paragraph
+ * inserted at their start or end (and the text typed after it).
+ */
+const ALLOW_ANNOTATION_OVERFLOW = false as const;
 
 export const ANNOTATION_DECORATION_KEY = new PluginKey<AnnotationDecorationState>("annotationDecoration");
 
@@ -327,10 +334,57 @@ export const AnnotationDecoration = Extension.create<AnnotationDecorationOptions
         const from: number = indexToPosition(doc, start);
         const to: number = indexToPosition(doc, end + 1);
 
-        decos.push(createDecoration(from, to, annotation));
+        // A range without text is kept, since a missing decoration counts as deleted on save
+        const range: Range = (!ALLOW_ANNOTATION_OVERFLOW ? trimRangeToText(doc, from, to) : null) ?? { from, to };
+
+        decos.push(createDecoration(range.from, range.to, annotation));
       }
 
       return decos;
+    }
+
+    /**
+     * Shrinks the decorations touched by the transaction to their text, so they don't grow over inserted atoms or
+     * new paragraphs. Decorations without text are removed.
+     *
+     * @param {DecorationSet} decorationSet - The decorations, already mapped through the transaction.
+     * @param {Transaction} tr - The transaction that changed the document.
+     * @returns {DecorationSet} The decorations with trimmed ranges.
+     */
+    function trimDecorationsToText(decorationSet: DecorationSet, tr: Transaction): DecorationSet {
+      const doc: Node = tr.doc;
+      const touched = new Set<Decoration>();
+
+      tr.mapping.maps.forEach((stepMap, i) => {
+        // Changed ranges in the coordinates of the final document
+        const laterMapping: Mapping = tr.mapping.slice(i + 1);
+
+        stepMap.forEach((_oldStart, _oldEnd, newStart, newEnd) => {
+          decorationSet
+            .find(laterMapping.map(newStart, -1), laterMapping.map(newEnd, 1))
+            .forEach((deco: Decoration) => touched.add(deco));
+        });
+      });
+
+      let trimmedSet: DecorationSet = decorationSet;
+
+      for (const deco of touched) {
+        const range: Range | null = trimRangeToText(doc, deco.from, deco.to);
+
+        if (range?.from === deco.from && range.to === deco.to) {
+          continue;
+        }
+
+        trimmedSet = trimmedSet.remove([deco]);
+
+        if (range) {
+          const { _annotation: annotation } = deco.spec as AnnotationDecorationSpec;
+
+          trimmedSet = trimmedSet.add(doc, [createDecoration(range.from, range.to, annotation)]);
+        }
+      }
+
+      return trimmedSet;
     }
 
     return [
@@ -451,6 +505,10 @@ export const AnnotationDecoration = Extension.create<AnnotationDecorationOptions
             // AddAnnotationStep positions (including those from undo of eviction) are in
             // post-transaction space and must be added after this remap, not before.
             newAll = newAll.map(tr.mapping, doc);
+
+            if (!ALLOW_ANNOTATION_OVERFLOW && tr.docChanged) {
+              newAll = trimDecorationsToText(newAll, tr);
+            }
 
             // Loop over transaction steps to discover if any of them are annotation steps.
             for (const step of tr.steps) {

@@ -247,27 +247,28 @@ async function handleSaveChanges(): Promise<void> {
     return;
   }
 
-  const affectedAnnotations = createAnnotationChangeCollector(tiptap.value.state, {
-    annotations: initialAnnotations.value,
-    structuralAnnotations: initialStructuralAnnotations.value,
-  }).collectAnnotationChanges();
-
-  const { structureElements, annotations } = affectedAnnotations;
-
-  // All properties, since the save replaces the stored ones
-  const savedContent: ContentNode = {
-    properties: {
-      ...cloneDeep(text.value.properties),
-      text: tiptap.value.state.doc.textContent,
-    },
-    nodeLabels: [...text.value.nodeLabels],
-    classifierRef: text.value.classifierRef,
-  };
-
-  const graph: EditGraph = toContentSaveGraph(getModelContext(), savedContent, [...structureElements, ...annotations]);
-
   asyncOperationRunning.value = true;
   try {
+    // Inside the try, so a conversion error aborts the save with a message
+    const affectedAnnotations = createAnnotationChangeCollector(tiptap.value.state, {
+      annotations: initialAnnotations.value,
+      structuralAnnotations: initialStructuralAnnotations.value,
+    }).collectAnnotationChanges();
+
+    const { structureElements, annotations } = affectedAnnotations;
+
+    // All properties, since the save replaces the stored ones
+    const savedContent: ContentNode = {
+      properties: {
+        ...cloneDeep(text.value.properties),
+        text: tiptap.value.state.doc.textContent,
+      },
+      nodeLabels: [...text.value.nodeLabels],
+      classifierRef: text.value.classifierRef,
+    };
+
+    const graph: EditGraph = toContentSaveGraph(getModelContext(), savedContent, [...structureElements, ...annotations]);
+
     const result: WriteResponse = await api.saveGraph(graph);
 
     // Update all initial values: Annotations, structuralAnnotations and text

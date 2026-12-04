@@ -56,19 +56,8 @@ const dialog: ReturnType<typeof useDialog> = useDialog();
 
 const { addToastMessage, createModalInstance, destroyModalInstance } = useAppStore();
 const { getAllCollectionAttributes, getHierarchyClassifierRefs, getNodeTypeOptions, getModelContext } = useConfigStore();
-const {
-  levels,
-  focus,
-  root,
-  multiSelection,
-  path,
-  selectedUuids,
-  clearSelectionFrom,
-  resetQuery,
-  selectItem,
-  selectRange,
-  toggleItem,
-} = useHierarchyStore();
+const { levels, root, multiSelection, path, selectedUuids, clearSelectionFrom, resetQuery, selectItem, selectRange, toggleItem } =
+  useHierarchyStore();
 const { getTagEntryUuids } = useTagsStore();
 const { getSmartViewScope } = useSmartViewsStore();
 
@@ -218,14 +207,6 @@ const scope = computed<HierarchyScope>(() => {
  * There is no place to put it in the database and no reliable validation possible */
 const canCreateNodes = computed<boolean>(() => scope.value.kind === "top" || scope.value.kind === "children");
 
-const focusedUuid = computed<string | null>(() => {
-  if (!focus.value) {
-    return null;
-  }
-
-  return focus.value.kind === "collection" ? focus.value.collection.properties.uuid : focus.value.content.properties.uuid;
-});
-
 // Getters, not the objects themselves: `updateLevels` replaces the whole level on navigation, and a
 // captured reference would keep sending the previous level's query (the column is reused by index,
 // not remounted).
@@ -272,6 +253,11 @@ const hasMultiSelection = computed<boolean>(() => multiSelection.value?.depth ==
  * rather than `focus`, since the focus loads asynchronously and the highlight would lag behind.
  */
 const holdsFocusedItem = computed<boolean>(() => !multiSelection.value && path.value.length - 1 === props.index);
+
+/** UUID of the focused item if this column holds it, see {@linkcode holdsFocusedItem}. Clicking it again does nothing. */
+const focusedUuid = computed<string | null>(() =>
+  holdsFocusedItem.value ? (path.value[path.value.length - 1]?.properties.uuid ?? null) : null,
+);
 
 /**
  * Refetches the listing after a filter, search or sort change. The selection in this column is dropped first
@@ -451,7 +437,8 @@ async function handleSortTargetChange(key: string): Promise<void> {
 /**
  * Selects an item, adds it to the selection (Cmd/Ctrl) or selects a range (Shift). A modifier click
  * in a column other than the one holding the multiselection starts over with a plain selection, so a
- * selection never spans several columns.
+ * selection never spans several columns. Ignored while the column reloads (the overlay only blocks the mouse,
+ * not Enter/Space).
  *
  * @param {string} uuid - The clicked item's UUID.
  * @param {SelectionModifiers} modifiers - The modifier keys held during the click.
@@ -460,7 +447,7 @@ async function handleSortTargetChange(key: string): Promise<void> {
 function handleItemSelected(uuid: string, modifiers: SelectionModifiers): void {
   const entry: HierarchyEntry | undefined = entries.value.find((e) => e.node.properties.uuid === uuid);
 
-  if (!entry) {
+  if (!entry || isReloading.value) {
     return;
   }
 
@@ -470,7 +457,7 @@ function handleItemSelected(uuid: string, modifiers: SelectionModifiers): void {
     selectRange(entry.node, props.index);
   } else if (modifiers.toggle && !isOtherColumn) {
     toggleItem(entry.node, props.index);
-  } else if (uuid !== focusedUuid.value || multiSelection.value) {
+  } else if (uuid !== focusedUuid.value) {
     selectItem(entry.node, props.index);
   }
 }

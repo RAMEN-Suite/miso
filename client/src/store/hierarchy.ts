@@ -1,4 +1,5 @@
 import { computed, EffectScope, effectScope, readonly, ref, watch } from "vue";
+import { until } from "@vueuse/core";
 import {
   FilterRule,
   FilterSpec,
@@ -72,11 +73,7 @@ function createStore() {
       () => new Set<string>(multiSelection.value?.items.map((item: HierarchyNode) => item.properties.uuid) ?? []),
     );
 
-    /**
-     * Guards against a slow focus request overwriting a newer one. Every path change bumps the token,
-     * and a response whose token no longer matches is discarded.
-     */
-    let focusRequestToken: number = 0;
+    let focusController: AbortController | null = null;
 
     /**
      * Applies a column's selection: none -> focus on the parent, one -> single selection, more -> multiselection.
@@ -261,45 +258,37 @@ function createStore() {
      * with the Collection added as their carrier; a Content loads its node and the annotations its text preview is built from.
      *
      * @param {HierarchyNode} item - The item to focus.
+     * @param {AbortSignal} signal - Aborts the requests.
      * @returns {Promise<FocusData>} The focus data for the pane.
      */
-    async function fetchFocusData(item: HierarchyNode): Promise<FocusData> {
+    async function fetchFocusData(item: HierarchyNode, signal: AbortSignal): Promise<FocusData> {
       const uuid: string = item.properties.uuid;
 
       if (getBaseNodeLabel(getModelContext(), item) === "Collection") {
-        isFetchingFocus.value = true;
-
-        try {
-          const [collection, graph] = await Promise.all([api.getCollection(uuid), api.getAnnotationGraph(uuid)]);
-
-          addExistingNode(graph, toGraphNode(getModelContext(), cloneDeep(collection)));
-
-          return {
-            kind: "collection",
-            collection,
-            graph,
-          };
-        } finally {
-          isFetchingFocus.value = false;
-        }
-      }
-
-      isFetchingFocus.value = true;
-
-      try {
-        const [content, annotations] = await Promise.all([
-          api.getContent(uuid),
-          api.getAnnotations(uuid, { shapes: getTextPreviewShapeRefs() }),
+        const [collection, graph] = await Promise.all([
+          api.getCollection(uuid, signal),
+          api.getAnnotationGraph(uuid, {}, signal),
         ]);
 
+        addExistingNode(graph, toGraphNode(getModelContext(), cloneDeep(collection)));
+
         return {
-          kind: "content",
-          content,
-          annotations,
+          kind: "collection",
+          collection,
+          graph,
         };
-      } finally {
-        isFetchingFocus.value = false;
       }
+
+      const [content, annotations] = await Promise.all([
+        api.getContent(uuid, signal),
+        api.getAnnotations(uuid, { shapes: getTextPreviewShapeRefs() }, signal),
+      ]);
+
+      return {
+        kind: "content",
+        content,
+        annotations,
+      };
     }
 
     /**
@@ -360,41 +349,60 @@ function createStore() {
 
     /**
      * Loads the focus pane data for the last path item. Nothing is loaded for an empty path or a multiselection. A failed
-     * load clears the focus and shows the error.
+     * load clears the focus and shows the error. A newer load aborts a running one. Waits for pending saves first, so it
+     * doesn't read a value that is still being saved.
      *
-     * @returns {Promise<void>} Resolves when the focus is set (or the result was discarded as stale).
+     * @returns {Promise<void>} Resolves when the focus is set or the load was aborted.
      */
     async function loadFocus(): Promise<void> {
-      const token: number = ++focusRequestToken;
+      focusController?.abort();
+      focusController = new AbortController();
+
+      const { signal } = focusController;
 
       if (path.value.length === 0 || multiSelection.value) {
         focus.value = null;
+        isFetchingFocus.value = false;
 
+        return;
+      }
+
+      const item: HierarchyNode = path.value[path.value.length - 1];
+
+      isFetchingFocus.value = true;
+
+      await until(hasPendingUpdates).toBe(false);
+
+      if (signal.aborted) {
         return;
       }
 
       let focusData: FocusData | null;
 
       try {
-        focusData = await fetchFocusData(path.value[path.value.length - 1]);
+        focusData = await fetchFocusData(item, signal);
       } catch (error: unknown) {
+        if (signal.aborted) {
+          return;
+        }
+
         console.error("Error loading the focus:", error);
         focusData = null;
 
-        if (token === focusRequestToken) {
-          addToastMessage({
-            severity: "error",
-            summary: "Not loaded",
-            detail: getErrorMessage(error, "The selected item could not be loaded."),
-            life: 8000,
-          });
-        }
+        addToastMessage({
+          severity: "error",
+          summary: "Entry not loaded",
+          detail: getErrorMessage(error, "The selected entry could not be loaded."),
+          life: 8000,
+        });
       }
 
-      // A newer selection has been made while this request was in flight — discard the stale result
-      if (token === focusRequestToken) {
-        focus.value = focusData;
+      if (signal.aborted) {
+        return;
       }
+
+      focus.value = focusData;
+      isFetchingFocus.value = false;
     }
 
     /**
@@ -441,13 +449,20 @@ function createStore() {
     }
 
     /**
-     * Selects all loaded entries of a column.
+     * Selects all loaded entries of a column. Does nothing while the column reloads, since it still lists the entries
+     * of the previous query.
      *
      * @param {number} depth - The level index.
      * @returns {void} This function does not return a value.
      */
     function selectAll(depth: number): void {
-      const items: HierarchyNode[] = (levels.value[depth]?.entries ?? []).map((e: HierarchyEntry) => e.node);
+      const level: Level | undefined = levels.value[depth];
+
+      if (!level || (level.state.isLoading && level.state.cursor === null)) {
+        return;
+      }
+
+      const items: HierarchyNode[] = level.entries.map((e: HierarchyEntry) => e.node);
 
       if (items.length === 0) {
         return;

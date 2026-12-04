@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ComponentPublicInstance, computed, ref, useTemplateRef, watch } from "vue";
+import { ComponentPublicInstance, computed, onScopeDispose, ref, useTemplateRef, watch } from "vue";
 import AutoComplete from "primevue/autocomplete";
 import InputGroup from "primevue/inputgroup";
 import InputGroupAddon from "primevue/inputgroupaddon";
@@ -84,8 +84,7 @@ const isLoading = ref<boolean>(false);
 const isLoadingMore = ref<boolean>(false);
 const isReloading = computed<boolean>(() => isLoading.value && !isLoadingMore.value);
 
-/** Guards against out-of-order responses overwriting the results of a newer search. */
-let latestRequestId: number = 0;
+let controller: AbortController | null = null;
 
 const resultList = ref<HTMLElement | null>(null);
 const searchbar = useTemplateRef<InstanceType<typeof AutoComplete> & ComponentPublicInstance>("searchbar");
@@ -95,6 +94,8 @@ const { width: searchbarWidth } = useElementSize(searchbar, undefined, { box: "b
 watch(searchState, handleSearchStateChange, {
   deep: true,
 });
+
+onScopeDispose(() => controller?.abort());
 
 useInfiniteScroll(resultList, fetchNextPage, {
   distance: NEXT_PAGE_SCROLL_DISTANCE,
@@ -170,18 +171,24 @@ function applyPagination(pagination: PaginationData, pageSize: number): void {
  * Fetches one page of nodes matching the current search parameters.
  *
  * @param {number} offset - The number of results to skip, i.e. how many were already fetched.
+ * @param {AbortSignal} signal - Aborts the request.
  * @returns {Promise<PaginationResult<(CollectionNode | EntityNode | ContentNode)[]>>} The fetched page plus pagination.
  */
-async function fetchData(offset: number = 0): Promise<PaginationResult<(CollectionNode | EntityNode | ContentNode)[]>> {
-  const { data, pagination } = await api.searchNodes({ classifierRef: props.classifierRef, ...searchState.value, offset });
+async function fetchData(
+  offset: number,
+  signal: AbortSignal,
+): Promise<PaginationResult<(CollectionNode | EntityNode | ContentNode)[]>> {
+  const { data, pagination } = await api.searchNodes(
+    { classifierRef: props.classifierRef, ...searchState.value, offset },
+    signal,
+  );
 
   return { data, pagination };
 }
 
 /**
  * Fetches the next page of the current search and appends it to the result list. No-op while a
- * request is running or when everything is fetched. A search started in the meantime wins: the
- * page of the outdated search is dropped.
+ * request is running or when everything is fetched. A search started in the meantime aborts it.
  *
  * @returns {Promise<void>} Resolves when the next page is applied.
  */
@@ -190,27 +197,29 @@ async function fetchNextPage(): Promise<void> {
     return;
   }
 
-  const requestId: number = ++latestRequestId;
+  const signal: AbortSignal = startRequest();
+
   isLoading.value = true;
   isLoadingMore.value = true;
 
   try {
-    const { data, pagination } = await fetchData(resultPagination.value?.offset ?? fetchedItems.value.length);
+    const { data, pagination } = await fetchData(resultPagination.value?.offset ?? fetchedItems.value.length, signal);
 
-    if (requestId !== latestRequestId) {
+    if (signal.aborted) {
       return;
     }
 
     appendData(data);
     applyPagination(pagination, data.length);
   } catch (error: unknown) {
-    showSearchError(error);
+    if (!signal.aborted) {
+      showSearchError(error);
+    }
   } finally {
     // A search that started in the meantime is a reload, whatever happened to this page
     isLoadingMore.value = false;
 
-    // Only the newest request can end the loading state
-    if (requestId === latestRequestId) {
+    if (!signal.aborted) {
       isLoading.value = false;
     }
   }
@@ -255,24 +264,31 @@ function handleSearchInputChange(newInput: string) {
   updateSearchState({ search: newInput }, { immediate: false });
 }
 
-async function handleSearchStateChange() {
-  const requestId: number = ++latestRequestId;
+/**
+ * Runs the search from its first page. A newer search aborts a running one.
+ *
+ * @returns {Promise<void>} Resolves when the results are replaced or the search was aborted.
+ */
+async function handleSearchStateChange(): Promise<void> {
+  const signal: AbortSignal = startRequest();
+
   isLoading.value = true;
 
   try {
-    const { data, pagination } = await fetchData();
+    const { data, pagination } = await fetchData(0, signal);
 
-    if (requestId !== latestRequestId) {
+    if (signal.aborted) {
       return;
     }
 
     replaceData(data);
     applyPagination(pagination, data.length);
   } catch (error: unknown) {
-    showSearchError(error);
+    if (!signal.aborted) {
+      showSearchError(error);
+    }
   } finally {
-    // Only the newest request can end the loading state
-    if (requestId === latestRequestId) {
+    if (!signal.aborted) {
       isLoading.value = false;
     }
   }
@@ -316,6 +332,18 @@ function setPagination(newPagination: PaginationData | null) {
  */
 function setResultList(element: Element | ComponentPublicInstance | null): void {
   resultList.value = element as HTMLElement | null;
+}
+
+/**
+ * Aborts the running request and returns the signal for the next one.
+ *
+ * @returns {AbortSignal} The signal of the new request.
+ */
+function startRequest(): AbortSignal {
+  controller?.abort();
+  controller = new AbortController();
+
+  return controller.signal;
 }
 
 defineExpose({ focus });

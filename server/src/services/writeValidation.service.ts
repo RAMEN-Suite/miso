@@ -16,7 +16,6 @@ import type {
 import { ELEMENT_DIAGNOSTIC_CODE, validateElements } from "../utils/instanceMapper.js";
 import { buildSubgraphUpdateQuery } from "../utils/nodeUpdate.js";
 import { baseNodePattern } from "../utils/ramen.js";
-import { Timer } from "../utils/timer.js";
 import {
   addStoredNode,
   addStoredRelation,
@@ -62,15 +61,12 @@ export default class WriteValidationService {
    * @throws {ValidationError} In `enforce` mode, if there are errors (rolled back).
    */
   public async write(context: ModelContext, changes: NodeUpdateObject): Promise<WriteResponse> {
-    // TODO: remove the timer once the cost of the fingerprints is known
-    const timer = new Timer("Write");
-
     // Returning from the callback commits the transaction, throwing rolls it back
-    const response: WriteResponse = await Neo4jDriver.commitOrRollback(async (tx) => {
-      await timer.measure("fingerprint check", () => this.checkFingerprints(tx, changes.fingerprints));
+    return Neo4jDriver.commitOrRollback(async (tx) => {
+      await this.checkFingerprints(tx, changes.fingerprints);
 
       const query: string = buildSubgraphUpdateQuery();
-      const writeResult: QueryResult = await timer.measure("write", () => tx.run(query, changes));
+      const writeResult: QueryResult = await tx.run(query, changes);
       const record = writeResult.records[0];
       const missing: string[] = (record?.get("missing") ?? []) as string[];
 
@@ -92,23 +88,11 @@ export default class WriteValidationService {
 
       const deletedOrphans: string[] = record.get("deletedOrphans") as string[];
       const touched: Set<string> = touchedUuids(changes, record.get("neighboursOfDeleted") as string[], deletedOrphans);
-      const diagnostics: ElementDiagnostic[] = await timer.measure("validation", () => this.validate(tx, context, touched));
-      const fingerprints: Map<string, Fingerprint> = await timer.measure("new fingerprints", () =>
-        this.readFingerprints(tx, [...touched], { lock: false }),
-      );
+      const diagnostics: ElementDiagnostic[] = await this.validate(tx, context, touched);
+      const fingerprints: Map<string, Fingerprint> = await this.readFingerprints(tx, [...touched], { lock: false });
 
       return { diagnostics, deletedOrphans, fingerprints: Object.fromEntries(fingerprints) };
     });
-
-    timer.log({
-      created: changes.create.length,
-      updated: changes.update.length,
-      deleted: changes.delete.length,
-      checked: Object.keys(changes.fingerprints).length,
-      touched: Object.keys(response.fingerprints).length,
-    });
-
-    return response;
   }
 
   /**

@@ -99,18 +99,18 @@ export default class WriteValidationService {
    * Locks the updated and deleted nodes and compares their fingerprints. Missing nodes are left to the write (404).
    *
    * @param {ManagedTransaction} tx - The transaction of the write.
-   * @param {Record<string, Fingerprint>} expected - The fingerprints as read, by uuid.
+   * @param {Map<string, Fingerprint>} expected - The fingerprints as read, by uuid.
    * @throws {ConflictError} If a node changed since it was read.
    */
-  private async checkFingerprints(tx: ManagedTransaction, expected: Record<string, Fingerprint>): Promise<void> {
-    const uuids: string[] = Object.keys(expected);
+  private async checkFingerprints(tx: ManagedTransaction, expected: Map<string, Fingerprint>): Promise<void> {
+    const uuids: string[] = [...expected.keys()];
 
     if (uuids.length === 0) {
       return;
     }
 
     const current: Map<string, Fingerprint> = await this.readFingerprints(tx, uuids, { lock: true });
-    const changed: string[] = uuids.filter((uuid) => current.has(uuid) && current.get(uuid) !== expected[uuid]);
+    const changed: string[] = uuids.filter((uuid) => current.has(uuid) && current.get(uuid) !== expected.get(uuid));
 
     if (changed.length > 0) {
       throw new ConflictError(

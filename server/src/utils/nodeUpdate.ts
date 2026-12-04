@@ -103,7 +103,7 @@ function toEdge(context: ModelContext, relation: ElementRelation): NodeUpdateObj
  *   modified or deleted node has no fingerprint.
  */
 export function toNodeChanges(context: ModelContext, payload: WritePayload): NodeUpdateObject {
-  const changes: NodeUpdateObject = { create: [], update: [], delete: [], remove: [], attach: [], fingerprints: {} };
+  const changes: NodeUpdateObject = { create: [], update: [], delete: [], remove: [], attach: [], fingerprints: new Map() };
 
   for (const node of payload.nodes) {
     if (node.status !== "created") {
@@ -111,7 +111,7 @@ export function toNodeChanges(context: ModelContext, payload: WritePayload): Nod
         throw new ValidationError(`The ${node.status} node ${node.properties.uuid} has no fingerprint.`);
       }
 
-      changes.fingerprints[node.properties.uuid] = node.fingerprint;
+      changes.fingerprints.set(node.properties.uuid, node.fingerprint);
     }
 
     if (node.status === "deleted") {

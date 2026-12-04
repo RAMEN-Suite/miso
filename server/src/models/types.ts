@@ -249,5 +249,5 @@ export interface NodeUpdateObject {
   remove: { type: string; startUuid: string; endUuid: string }[];
   attach: { type: string; startUuid: string; endUuid: string }[];
   /** Fingerprints of the updated and deleted nodes, by uuid */
-  fingerprints: Record<string, Fingerprint>;
+  fingerprints: Map<string, Fingerprint>;
 }

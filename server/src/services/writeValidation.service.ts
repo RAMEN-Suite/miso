@@ -58,7 +58,7 @@ export default class WriteValidationService {
    * @returns {Promise<WriteResponse>} The findings, the deleted orphans and the new fingerprints of the touched nodes.
    * @throws {NotFoundError} If a modified node or the end of an added relation doesn't exist (rolled back).
    * @throws {ConflictError} If a modified or deleted node changed since it was read, or would get another classifier or
-   *   shape (rolled back).
+   *   shape, or an added `PART_OF` would put a node below itself (rolled back).
    * @throws {ValidationError} In `enforce` mode, if there are errors (rolled back).
    */
   public async write(context: ModelContext, changes: NodeUpdateObject): Promise<WriteResponse> {
@@ -82,6 +82,12 @@ export default class WriteValidationService {
 
       if (reclassified.length > 0) {
         throw new ConflictError(`A saved node can't change its classifier or shape: ${reclassified.join(", ")}`);
+      }
+
+      const cyclic: string[] = record.get("cyclic") as string[];
+
+      if (cyclic.length > 0) {
+        throw new ConflictError(`A collection can't be placed inside itself or one of its own parts (${cyclic.join(", ")}).`);
       }
 
       const deletedOrphans: string[] = record.get("deletedOrphans") as string[];

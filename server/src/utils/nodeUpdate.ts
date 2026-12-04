@@ -205,15 +205,14 @@ export function orphanedDescendantsCypher(rootsVariable: string, orphansVariable
 }
 
 /**
- * Returns a Cypher query string that executes a full CRUD update cycle for a graph. Returns the uuids of the modified
- * nodes and relation ends that don't exist (`missing`), of the modified nodes that would get another classifier or
- * shape (`reclassified`; for both the caller rolls back), of the neighbours the deleted nodes and orphans had
- * (`neighboursOfDeleted`) and of the deleted orphans (`deletedOrphans`).
+ * A Cypher query that writes the changes of a graph. It returns the uuids of:
+ * - `missing`: modified nodes and relation ends that don't exist,
+ * - `reclassified`: modified nodes that would get another classifier or shape,
+ * - `cyclic`: start nodes of added `PART_OF` relations that would put a node below itself,
+ * - `neighboursOfDeleted`: the neighbours of deleted nodes and orphans,
+ * - `deletedOrphans`: annotations without a carrier left (see {@link orphanedAnnotationsCypher}), deleted last.
  *
- * Orphans are annotations that lost their last carrier in the write, and the annotations below them (see
- * {@link orphanedAnnotationsCypher}). They are deleted last, so an annotation moved to another carrier is kept.
- *
- * Expected parameters: `$delete`, `$create`, `$update`, `$remove`, `$attach` — as produced by {@link toNodeChanges}.
+ * The caller rolls back on `missing`, `reclassified` and `cyclic`. Parameters as {@link toNodeChanges} returns them.
  */
 export function buildSubgraphUpdateQuery(): string {
   return `
@@ -273,7 +272,7 @@ export function buildSubgraphUpdateQuery(): string {
       DELETE r
   }
 
-  // Create relationships with dynamic type
+  // Create relationships
   CALL () {
       UNWIND $attach AS edge
 
@@ -282,6 +281,17 @@ export function buildSubgraphUpdateQuery(): string {
       MERGE (start)-[rel:$(edge.type)]->(end)
 
       RETURN count(rel) AS attached
+  }
+
+  // Miso rule, not RAMEN (RAMEN allows cycles): added PART_OF relations must not put a node below itself
+  CALL () {
+      UNWIND [edge IN $attach WHERE edge.type = 'PART_OF'] AS edge
+
+      MATCH ${baseNodePattern("start", "uuid: edge.startUuid")}
+      MATCH ${baseNodePattern("end", "uuid: edge.endUuid")}
+      WHERE EXISTS { (end)-[:PART_OF*1..]->(start) }
+
+      RETURN collect(DISTINCT start.uuid) AS cyclic
   }
 
   // Modified nodes and ends of added relations that don't exist, before the orphans are deleted
@@ -321,6 +331,6 @@ export function buildSubgraphUpdateQuery(): string {
       RETURN deletedOrphanUuids, neighbours AS neighboursOfOrphans
   }
 
-  RETURN missing, reclassified, neighboursOfDeleted + neighboursOfOrphans AS neighboursOfDeleted, deletedOrphanUuids AS deletedOrphans
+  RETURN missing, reclassified, cyclic, neighboursOfDeleted + neighboursOfOrphans AS neighboursOfDeleted, deletedOrphanUuids AS deletedOrphans
   `;
 }

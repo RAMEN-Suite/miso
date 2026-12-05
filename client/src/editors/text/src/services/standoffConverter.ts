@@ -9,6 +9,8 @@ import {
   ModelAnnotationShape,
   NativeType,
   TextAnnotationRepresentation,
+  checkSelector,
+  checkTextRange,
   cloneDeep,
   createTextPositionSelector,
   familyRefOf,
@@ -464,6 +466,7 @@ export default class StandoffConverter {
 
   public convertStandoffToTipTap(): void {
     this.createAnnotationUuidMaps();
+    this.reportInvalidSelectors();
 
     const allStructural: Annotation[] = [...this.structuralAnnotations.values()];
     const topLevelAnnos: Annotation[] = this.findTopLevelAnnotations(allStructural);
@@ -678,6 +681,33 @@ export default class StandoffConverter {
     }
 
     return `It lies in ${parentName}.`;
+  }
+
+  /**
+   * Tells why the selector of an annotation is invalid, if it is. Every annotation needs a valid text selector; inline
+   * annotations must also lie within the text, and zero-points need the same start and end. Structural annotations
+   * are checked by their placement.
+   *
+   * @param {Annotation} annotation The annotation.
+   * @returns {string | null} The reason, `null` if the selector is valid.
+   */
+  private describeInvalidSelector(annotation: Annotation): string | null {
+    const selector: unknown = annotation.node.properties.selector;
+    const problems: string[] = checkSelector(selector, "text");
+
+    if (problems.length > 0) {
+      return problems.join(" ");
+    } else if (!this.inlineAnnotations.has(annotation.node.properties.uuid)) {
+      return null;
+    }
+
+    const { start, end } = annotation.node.properties.selector;
+
+    if (isZeroPoint(annotation.node) && start !== end) {
+      return `It is a zero-point annotation, but its start (${start}) differs from its end (${end}).`;
+    }
+
+    return checkTextRange(selector, this.standoffJson.text.length) ?? null;
   }
 
   /**
@@ -904,9 +934,54 @@ export default class StandoffConverter {
       console.error(`[standoffConverter] A structural annotation could not be placed. ${this.describeDroppedStructure(a)}`, {
         type: a.node.properties.type,
         uuid: a.node.properties.uuid,
-        start,
-        end,
+        selector: a.node.properties.selector,
         text: this.standoffJson.text.slice(start, end + 1),
+      });
+    }
+  }
+
+  /**
+   * Records a parse error for annotations with an invalid selector and leaves them out of the document, since they
+   * can't be placed. Saving would delete them, so the editor blocks saving.
+   *
+   * @returns {void} This function does not return any value.
+   */
+  private reportInvalidSelectors(): void {
+    const stores: Map<string, Annotation>[] = [
+      this.structuralAnnotations,
+      this.blockClassificationAnnotations,
+      this.inlineAnnotations,
+    ];
+    const invalid: { annotation: Annotation; reason: string }[] = [];
+
+    for (const store of stores) {
+      for (const [uuid, annotation] of store) {
+        const reason: string | null = this.describeInvalidSelector(annotation);
+
+        if (reason) {
+          invalid.push({ annotation, reason });
+          store.delete(uuid);
+        }
+      }
+    }
+
+    if (invalid.length === 0) {
+      return;
+    }
+
+    const types: string = [...new Set(invalid.map(({ annotation }) => annotation.node.properties.type))].join(", ");
+
+    this.issues.push({
+      severity: "error",
+      reason: "invalidSelector",
+      message: `${invalid.length} annotation(s) (${types}) have no valid position in the text.`,
+    });
+
+    for (const { annotation, reason } of invalid) {
+      console.error(`[standoffConverter] An annotation has no valid position in the text. ${reason}`, {
+        type: annotation.node.properties.type,
+        uuid: annotation.node.properties.uuid,
+        selector: annotation.node.properties.selector,
       });
     }
   }

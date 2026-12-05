@@ -138,6 +138,7 @@ const activeResizer = ref<string>("");
 const PARSE_ISSUE_CONSEQUENCES: Record<StandoffParseIssue["reason"], string> = {
   clampedGap: "The repaired structure is stored with the next save.",
   droppedStructure: "Saving would delete these structure elements, so saving is disabled.",
+  invalidSelector: "These annotations can't be shown, and saving would delete them, so saving is disabled.",
   textMismatch: "Annotations may be shown at the wrong place, and saving would store the wrong text, so saving is disabled.",
   unconfiguredType: "Saving removes the data of these annotations that the guidelines don't define.",
 };
@@ -149,6 +150,8 @@ const parseErrors = ref<StandoffParseIssue[]>([]);
 const saveBlockedReason = computed<string | undefined>(() => {
   if (parseErrors.value.some((e) => e.reason === "droppedStructure")) {
     return "Saving is disabled, since some structure elements don't fit into the document structure.";
+  } else if (parseErrors.value.some((e) => e.reason === "invalidSelector")) {
+    return "Saving is disabled, since some annotations have no valid position in the text.";
   } else if (parseErrors.value.some((e) => e.reason === "textMismatch")) {
     return "Saving is disabled, since the displayed text differs from the saved text.";
   }

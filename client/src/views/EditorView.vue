@@ -138,19 +138,23 @@ const activeResizer = ref<string>("");
 const PARSE_ISSUE_CONSEQUENCES: Record<StandoffParseIssue["reason"], string> = {
   clampedGap: "The repaired structure is stored with the next save.",
   droppedStructure: "Saving would delete these structure elements, so saving is disabled.",
-  textMismatch: "Annotations may be shown at the wrong place, and saving would store them there.",
+  textMismatch: "Annotations may be shown at the wrong place, and saving would store the wrong text, so saving is disabled.",
   unconfiguredType: "Saving removes the data of these annotations that the guidelines don't define.",
 };
 
 /** The parse errors of the current document, displayed in the parse error dialog. */
 const parseErrors = ref<StandoffParseIssue[]>([]);
 
-/** Why the document can't be saved, `undefined` if it can. Parse errors that would delete data block saving. */
-const saveBlockedReason = computed<string | undefined>(() =>
-  parseErrors.value.some((e) => e.reason === "droppedStructure")
-    ? "Saving is disabled, since some structure elements don't fit into the document structure."
-    : undefined,
-);
+/** Why the document can't be saved, `undefined` if it can. Parse errors that saving would turn into wrong data block it. */
+const saveBlockedReason = computed<string | undefined>(() => {
+  if (parseErrors.value.some((e) => e.reason === "droppedStructure")) {
+    return "Saving is disabled, since some structure elements don't fit into the document structure.";
+  } else if (parseErrors.value.some((e) => e.reason === "textMismatch")) {
+    return "Saving is disabled, since the displayed text differs from the saved text.";
+  }
+
+  return undefined;
+});
 
 /** The consequences of the current parse errors, one per kind of error. */
 const parseErrorConsequences = computed<string[]>(() =>

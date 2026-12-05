@@ -13,18 +13,20 @@ const TEXT_ANNOTATION_TYPES: { type: string; settings: AnnotationShapeConfig }[]
 ];
 
 /**
- * Builds a minimal Miso config for the tests: a `Text` content type of medium `text`, one text annotation family with the native
- * structure types (see `addNativeShapes`, mapped) and the types above (with their settings in `elements.annotations`).
+ * Builds a minimal Miso config for the tests: a `Text` content type of medium `text`, one text annotation family with an
+ * optional `note` attribute on the annotation node, the native structure types (see `addNativeShapes`, mapped) and the
+ * types above (with their settings in `elements.annotations`).
  * The model is built with RAMEN core, so it stays valid when the library changes, and the config is validated the same
  * way the app does on load.
  *
- * @returns {{ parsed: ParsedMisoConfig; shapeRefByType: Record<string, string> }} The validated config with its
- *   imported model, and the ref of each annotation shape by its type.
+ * @returns {{ parsed: ParsedMisoConfig; familyRef: string; shapeRefByType: Record<string, string> }} The validated
+ *   config with its imported model, the ref of the annotation family, and the ref of each annotation shape by its type.
  */
-function buildTestConfig(): { parsed: ParsedMisoConfig; shapeRefByType: Record<string, string> } {
+function buildTestConfig(): { parsed: ParsedMisoConfig; familyRef: string; shapeRefByType: Record<string, string> } {
   const edition = RamenModel.create("Test edition");
   const text = edition.createNode({ name: "Text", refines: RAMEN_ELEMENT.CONTENT }).element;
   const family = edition.createNode({ name: "TextAnnotation", refines: RAMEN_ELEMENT.ANNOTATION }).element;
+  edition.createAttribute(family, { name: "note", typeId: "String" });
   const onText = edition.hasAnnotation(text, family).element;
   const modelId: string = edition.getModel().id;
   const relations: AnnotationShapeInput["relations"] = [
@@ -49,13 +51,16 @@ function buildTestConfig(): { parsed: ParsedMisoConfig; shapeRefByType: Record<s
     editors: { text: { mappings } },
   });
 
-  return { parsed, shapeRefByType };
+  return { parsed, familyRef: `${modelId}:${family.id}`, shapeRefByType };
 }
 
 const built = buildTestConfig();
 
 /** The validated Miso config the unit tests initialize the config store with. */
 export const testConfig: ParsedMisoConfig = built.parsed;
+
+/** The ref of the annotation family of {@linkcode testConfig}, the classifier of every annotation with a shape. */
+export const testFamilyRef: string = built.familyRef;
 
 /** The ref of each annotation shape of {@linkcode testConfig} by its type, e.g. for fixture annotations. */
 export const testShapeRefByType: Readonly<Record<string, string>> = built.shapeRefByType;

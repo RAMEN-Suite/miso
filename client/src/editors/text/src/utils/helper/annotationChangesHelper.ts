@@ -55,7 +55,7 @@ export function createAnnotationChangeCollector(state: EditorState, initial: Ini
    * Collects and returns the properties a structural annotation node is saved with.
    *
    * Single assembly point for a structural node's data which merges the different sources of truth:
-   * - Domain props from the tiptap node's `_annotation` attribute (as declared in the config),
+   * - Domain props from the tiptap node's `_annotation` attribute (of the annotation shape and the annotation node),
    * - Editor-owned props from the live tiptap-native attrs (e.g. `level` for headings),
    * - uuid from the UniqueID extension
    * - The annotation type itself from the shape mapped to the node's native type
@@ -67,13 +67,17 @@ export function createAnnotationChangeCollector(state: EditorState, initial: Ini
   function assembleStructuralAnnotationData(node: DocNode, { native, shape }: NativeShape): Record<string, unknown> {
     const savedProperties: Record<string, unknown> = {};
 
-    const annotationData: Record<string, unknown> = (node.attrs._annotation as DocAnnotation | null)?.node.properties ?? {};
+    const docAnnotation: DocAnnotation | null = node.attrs._annotation as DocAnnotation | null;
+    const annotationData: Record<string, unknown> = docAnnotation?.node.properties ?? {};
 
     const editorOwned = getEditorOwnedProperties(native);
 
-    // 1. Domain properties: read from `_annotation`, skipping the editor-owned ones. Only the properties of the
-    // annotation shape in the model are taken.
-    const names: string[] = getShapeProperties(shape).map((field) => field.attribute.name);
+    // 1. Domain properties: read from `_annotation`, skipping the editor-owned ones. Taken are the properties of the
+    // annotation shape and of the annotation node (as in `pruneAnnotationData`), since the node is saved as a whole.
+    const names: string[] = [
+      ...getShapeProperties(shape).map((field) => field.attribute.name),
+      ...(docAnnotation ? getAnnotationNodeProperties(docAnnotation.node) : []),
+    ];
 
     names.forEach((name: string) => {
       if (editorOwned.some((map) => map.property === name)) {
@@ -111,6 +115,8 @@ export function createAnnotationChangeCollector(state: EditorState, initial: Ini
 
     if (getAnnotationExtent(shape) === "zeroPoint") {
       savedProperties.isZeroPoint = true;
+    } else {
+      delete savedProperties.isZeroPoint;
     }
 
     return savedProperties;

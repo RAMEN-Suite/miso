@@ -23,9 +23,8 @@ export function validateSelection(selection: Selection | undefined, shape: Model
   const extent: AnnotationExtent = getAnnotationExtent(shape);
   // Line breaks and zero-points have no text, so a selection of only those would be saved with start after end
   const hasText: boolean = selection.$from.doc.textBetween(selection.from, selection.to) !== "";
-  debugger;
 
-  if (!isCaret && extent === "range" && representation === "inline") {
+  if (!hasText && extent === "range" && representation === "inline") {
     throw new AnnotationRangeError("Select some text to annotate.");
   }
 

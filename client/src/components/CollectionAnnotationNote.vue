@@ -15,7 +15,7 @@ const props = defineProps<{
   annotationUuid: string;
   /** Blocks all interaction with the note, e.g. while it is being deleted. */
   disabled?: boolean;
-  /** The model requires the annotation on its carrier, so it can't be removed. */
+  /** The model requires the annotation on its carrier, so it can't be deleted. */
   required?: boolean;
 }>();
 
@@ -23,8 +23,8 @@ const annotation = computed<AnnotationNode>(() => findNode(props.graph, props.an
 
 const emit = defineEmits<{
   edit: [];
-  /** Removal requested, the parent asks for confirmation. */
-  remove: [event: Event];
+  /** Deletion requested, the parent asks for confirmation. */
+  delete: [event: Event];
 }>();
 
 const { getAnnotationShape, getAnnotationProperties } = useConfigStore();
@@ -38,13 +38,13 @@ const shape: ComputedRef<ModelAnnotationShape | undefined> = computed(() => getA
 const label: ComputedRef<string> = computed(() => annotation.value.properties.type);
 
 /**
- * Shows or hides the details popover. Ignores remove clicks (not stopped, the confirmation needs them to position).
+ * Shows or hides the details popover. Ignores delete clicks (not stopped, the confirmation needs them to position).
  *
  * @param {Event} event - The click or key event, used to anchor the popover.
  * @returns {void} This function does not return any value.
  */
 function handleTogglePopover(event: Event): void {
-  if (props.disabled || (event.target as HTMLElement).closest(".note-remove")) {
+  if (props.disabled || (event.target as HTMLElement).closest(".note-delete")) {
     return;
   }
 
@@ -81,15 +81,15 @@ function handleEditFromPopover(event: MouseEvent): void {
       <span class="note-label">{{ label }}</span>
     </div>
     <Button
-      class="note-remove"
+      class="note-delete"
       icon="icon-x"
       severity="secondary"
       variant="text"
       size="small"
-      :aria-label="`Remove ${label}`"
-      :title="props.required ? `The model requires at least this ${label}` : `Remove ${label}`"
+      :aria-label="`Delete ${label}`"
+      :title="props.required ? `The model requires at least this ${label}` : `Delete ${label}`"
       :disabled="props.disabled || props.required"
-      @click="emit('remove', $event)"
+      @click="emit('delete', $event)"
     />
 
     <NodePreviewPopover ref="popover">
@@ -154,7 +154,7 @@ function handleEditFromPopover(event: MouseEvent): void {
   text-overflow: ellipsis;
 }
 
-.note-remove {
+.note-delete {
   flex-shrink: 0;
   width: 1.75rem !important;
   height: 1.75rem !important;
@@ -163,8 +163,8 @@ function handleEditFromPopover(event: MouseEvent): void {
   transition: opacity 0.15s;
 }
 
-.note:hover .note-remove,
-.note:focus-within .note-remove {
+.note:hover .note-delete,
+.note:focus-within .note-delete {
   opacity: 1;
 }
 

@@ -19,12 +19,7 @@ import { cloneDeep } from "../utils/helper/helper";
 import { addRelation, annotationsOf, applySavedChanges, createNode, deleteNode, toGraphNode } from "../utils/helper/editGraph";
 import { relationRefOf } from "../utils/helper/writePayload";
 import { BASE_NODE_REF } from "../config/ramen";
-import {
-  canAddCarriedAnnotation,
-  canDeleteCarriedAnnotation,
-  getClassifierRef,
-  isVisible,
-} from "../utils/helper/modelHelper";
+import { canAddCarriedAnnotation, canDeleteCarriedAnnotation, getClassifierRef, isVisible } from "../utils/helper/modelHelper";
 import { filterBaseNodeLabels } from "../config/ramen";
 import InlinePropertiesTable from "./InlinePropertiesTable.vue";
 import { useDialog } from "primevue";
@@ -89,9 +84,9 @@ const graph = ref<EditGraph>(cloneDeep(props.focus.graph));
 
 const annotations = computed<EditNode[]>(() => annotationsOf(graph.value, temporaryWorkData.value.collection.properties.uuid));
 
-// The annotation the removal confirmation is open for, and whether its deletion is running
-const annotationPendingRemoval = ref<string | null>(null);
-const removalRunning = ref<boolean>(false);
+/** The annotation the deletion confirmation is open for, and whether its deletion is running */
+const annotationPendingDeletion = ref<string | null>(null);
+const deletionRunning = ref<boolean>(false);
 
 /** Whether an annotation without constraints is being saved right away (guards "Add annotation" against double clicks) */
 const annotationCreationRunning = ref<boolean>(false);
@@ -132,6 +127,25 @@ const annotationMenuItems: ComputedRef<MenuItem[]> = computed(() => {
 /** Whether the model allows no further annotation of any type on the Collection */
 const isAnnotationLimitReached = computed<boolean>(() => annotationMenuItems.value.every((item) => item.disabled));
 
+enrichCollectionData();
+
+watch(
+  () => props.focus.collection.properties.uuid,
+  () => {
+    // Runs before the DOM switches, so a field that is still being edited is saved to the previous Collection
+    commitActiveField();
+
+    temporaryWorkData.value = cloneDeep(props.focus);
+    initialTemporaryWorkData.value = cloneDeep(props.focus);
+    graph.value = cloneDeep(props.focus.graph);
+    fieldStates.value = {};
+
+    enrichCollectionData();
+  },
+);
+
+onBeforeUnmount(commitActiveField);
+
 /**
  * Whether the model allows another annotation of the shape on the Collection (upper bound of its `HAS_ANNOTATION`
  * relation per carrier). Without a resolvable classifier, nothing is restricted.
@@ -159,115 +173,6 @@ function canDeleteAnnotation(annotation: Pick<EditNode, "shapeRef">): boolean {
 }
 
 /**
- * Opens the annotation type menu, or creates the annotation directly if there is only one type.
- *
- * @param {Event} event - The click event, used to anchor the menu.
- * @returns {void} This function does not return any value.
- */
-function handleAddAnnotationClick(event: Event): void {
-  const items: MenuItem[] = annotationMenuItems.value;
-
-  if (items.length === 1) {
-    items[0].command?.({ originalEvent: event, item: items[0] });
-  } else {
-    annotationMenu.value?.toggle(event);
-  }
-}
-
-enrichCollectionData();
-
-watch(
-  () => props.focus.collection.properties.uuid,
-  () => {
-    // Runs before the DOM switches, so a field that is still being edited is saved to the previous Collection
-    commitActiveField();
-
-    temporaryWorkData.value = cloneDeep(props.focus);
-    initialTemporaryWorkData.value = cloneDeep(props.focus);
-    graph.value = cloneDeep(props.focus.graph);
-    fieldStates.value = {};
-
-    enrichCollectionData();
-  },
-);
-
-onBeforeUnmount(commitActiveField);
-
-/**
- * Blurs the focused element inside the pane, which saves it via the focusout/blur handlers.
- *
- * @returns {void} This function does not return any value.
- */
-function commitActiveField(): void {
-  const active: Element | null = document.activeElement;
-
-  if (active instanceof HTMLElement && pane.value?.contains(active)) {
-    active.blur();
-  }
-}
-
-/**
- * Validates the Collection label.
- *
- * @param {unknown} value - The label.
- * @returns {string | null} The validation message, or `null` if the label is valid.
- */
-function validateLabel(value: unknown): string | null {
-  return typeof value === "string" && value.trim() !== "" ? null : "The name must not be empty.";
-}
-
-function findAnnotationByUuid(uuid: string): AnnotationNode | undefined {
-  const found: EditNode | undefined = annotations.value.find((annotation) => annotation.properties.uuid === uuid);
-
-  if (!found) {
-    console.error(`Annotation with UUID ${uuid} not found in existing annotations.`);
-
-    return;
-  }
-
-  return found as unknown as AnnotationNode;
-}
-
-/**
- * Saves a changed copy of the graph without a modal and applies it on success.
- * Counts as a pending update, so the Collection can't be deleted meanwhile.
- *
- * @param {EditGraph} changed - The copy with the changes to save.
- * @returns {Promise<boolean>} Whether the changes were saved.
- */
-async function saveGraph(changed: EditGraph): Promise<boolean> {
-  // The pane may show another Collection by the time the save is done
-  const target: EditGraph = graph.value;
-
-  pendingUpdates.value++;
-
-  try {
-    const result: WriteResponse = await api.saveGraph(changed);
-
-    applySavedChanges(target, changed, result);
-
-    return true;
-  } catch (error: unknown) {
-    addToastMessage({ severity: "error", summary: "Not saved", detail: describeSaveError(error), life: 8000 });
-
-    return false;
-  } finally {
-    pendingUpdates.value--;
-  }
-}
-
-/**
- * Applies a graph the {@linkcode CreateCollectionAnnotationModal} saved.
- *
- * @param {EditGraph} saved - The graph as it was saved.
- * @param {WriteResponse} result - The server's response to the save.
- * @returns {void} This function does not return any value.
- */
-function handleAnnotationSaved(saved: EditGraph, result: WriteResponse): void {
-  applySavedChanges(graph.value, saved, result);
-}
-
-/**
  * The relation from the shown Collection to a new annotation.
  *
  * @param {AnnotationNode} annotation - The new annotation.
@@ -290,12 +195,53 @@ function carrierRelationOf(annotation: AnnotationNode): ElementRelation {
 }
 
 /**
+ * Blurs the focused element inside the pane, which saves it via the focusout/blur handlers.
+ *
+ * @returns {void} This function does not return any value.
+ */
+function commitActiveField(): void {
+  const active: Element | null = document.activeElement;
+
+  if (active instanceof HTMLElement && pane.value?.contains(active)) {
+    active.blur();
+  }
+}
+
+/**
  * Fills in the missing properties of the collection's type with `null`.
  *
  * @returns {void} This function does not return any value.
  */
 function enrichCollectionData(): void {
   fillMissingProperties(temporaryWorkData.value.collection, getCollectionAttributes(temporaryWorkData.value.collection));
+}
+
+function findAnnotationByUuid(uuid: string): AnnotationNode | undefined {
+  const found: EditNode | undefined = annotations.value.find((annotation) => annotation.properties.uuid === uuid);
+
+  if (!found) {
+    console.error(`Annotation with UUID ${uuid} not found in existing annotations.`);
+
+    return;
+  }
+
+  return found as unknown as AnnotationNode;
+}
+
+/**
+ * Opens the annotation type menu, or creates the annotation directly if there is only one type.
+ *
+ * @param {Event} event - The click event, used to anchor the menu.
+ * @returns {void} This function does not return any value.
+ */
+function handleAddAnnotationClick(event: Event): void {
+  const items: MenuItem[] = annotationMenuItems.value;
+
+  if (items.length === 1) {
+    items[0].command?.({ originalEvent: event, item: items[0] });
+  } else {
+    annotationMenu.value?.toggle(event);
+  }
 }
 
 /**
@@ -329,46 +275,14 @@ function handleAnnotationButtonClick(shape: ModelAnnotationShape): void {
 }
 
 /**
- * Opens the {@linkcode CreateCollectionAnnotationModal}, which saves the annotation itself.
+ * Applies a graph the {@linkcode CreateCollectionAnnotationModal} saved.
  *
- * @param {EditGraph} changed - A copy of the graph to edit in, with the new annotation already in it when creating.
- * @param {string} annotationUuid - UUID of the annotation to edit.
- * @param {string} header - The modal header.
+ * @param {EditGraph} saved - The graph as it was saved.
+ * @param {WriteResponse} result - The server's response to the save.
  * @returns {void} This function does not return any value.
  */
-function openAnnotationModal(changed: EditGraph, annotationUuid: string, header: string): void {
-  const instance: DynamicDialogInstance = dialog.open(CreateCollectionAnnotationModal, {
-    props: { ...ANNOTATION_MODAL_PROPS, header },
-    data: { graph: changed, annotationUuid },
-    emits: { onSaved: handleAnnotationSaved },
-    onClose: () => destroyModalInstance(instance),
-  });
-
-  createModalInstance(instance);
-}
-
-/**
- * Opens the removal confirmation next to the annotation.
- *
- * @param {string} uuid - UUID of the annotation in `annotations`.
- * @param {Event} event - The click event, used to anchor the confirmation popup.
- * @returns {void} This function does not return any value.
- */
-function handleRemoveAnnotation(uuid: string, event: Event): void {
-  const annotation: AnnotationNode | undefined = findAnnotationByUuid(uuid);
-
-  // Don't switch to another annotation while a deletion is running
-  if (!annotation || removalRunning.value || !canDeleteAnnotation(annotation)) {
-    return;
-  }
-
-  annotationPendingRemoval.value = uuid;
-
-  confirm.require({
-    group: "annotation-remove",
-    target: event.currentTarget as HTMLElement,
-    message: `Remove this “${annotation.properties.type}” annotation?`,
-  });
+function handleAnnotationSaved(saved: EditGraph, result: WriteResponse): void {
+  applySavedChanges(graph.value, saved, result);
 }
 
 /**
@@ -377,27 +291,51 @@ function handleRemoveAnnotation(uuid: string, event: Event): void {
  * @param {() => void} closePopup - Closes the confirmation popup.
  * @returns {Promise<void>} Resolves when the deletion is done.
  */
-async function handleConfirmRemoval(closePopup: () => void): Promise<void> {
-  const uuid: string | null = annotationPendingRemoval.value;
+async function handleConfirmDeletion(closePopup: () => void): Promise<void> {
+  const uuid: string | null = annotationPendingDeletion.value;
   const annotation: AnnotationNode | undefined = uuid ? findAnnotationByUuid(uuid) : undefined;
 
-  if (!uuid || !annotation || removalRunning.value) {
+  if (!uuid || !annotation || deletionRunning.value) {
     return;
   }
 
   const changed: EditGraph = cloneDeep(graph.value);
 
   deleteNode(changed, uuid);
-  removalRunning.value = true;
+  deletionRunning.value = true;
 
   try {
     if (await saveGraph(changed)) {
-      annotationPendingRemoval.value = null;
+      annotationPendingDeletion.value = null;
       closePopup();
     }
   } finally {
-    removalRunning.value = false;
+    deletionRunning.value = false;
   }
+}
+
+/**
+ * Opens the deletion confirmation next to the annotation.
+ *
+ * @param {string} uuid - UUID of the annotation in `annotations`.
+ * @param {Event} event - The click event, used to anchor the confirmation popup.
+ * @returns {void} This function does not return any value.
+ */
+function handleDeleteAnnotation(uuid: string, event: Event): void {
+  const annotation: AnnotationNode | undefined = findAnnotationByUuid(uuid);
+
+  // Don't switch to another annotation while a deletion is running
+  if (!annotation || deletionRunning.value || !canDeleteAnnotation(annotation)) {
+    return;
+  }
+
+  annotationPendingDeletion.value = uuid;
+
+  confirm.require({
+    group: "annotation-delete",
+    target: event.currentTarget as HTMLElement,
+    message: `Delete this “${annotation.properties.type}” annotation?`,
+  });
 }
 
 /**
@@ -426,6 +364,53 @@ function handleEditAnnotation(uuid: string): void {
 }
 
 /**
+ * Opens the {@linkcode CreateCollectionAnnotationModal}, which saves the annotation itself.
+ *
+ * @param {EditGraph} changed - A copy of the graph to edit in, with the new annotation already in it when creating.
+ * @param {string} annotationUuid - UUID of the annotation to edit.
+ * @param {string} header - The modal header.
+ * @returns {void} This function does not return any value.
+ */
+function openAnnotationModal(changed: EditGraph, annotationUuid: string, header: string): void {
+  const instance: DynamicDialogInstance = dialog.open(CreateCollectionAnnotationModal, {
+    props: { ...ANNOTATION_MODAL_PROPS, header },
+    data: { graph: changed, annotationUuid },
+    emits: { onSaved: handleAnnotationSaved },
+    onClose: () => destroyModalInstance(instance),
+  });
+
+  createModalInstance(instance);
+}
+
+/**
+ * Saves a changed copy of the graph without a modal and applies it on success.
+ * Counts as a pending update, so the Collection can't be deleted meanwhile.
+ *
+ * @param {EditGraph} changed - The copy with the changes to save.
+ * @returns {Promise<boolean>} Whether the changes were saved.
+ */
+async function saveGraph(changed: EditGraph): Promise<boolean> {
+  // The pane may show another Collection by the time the save is done
+  const target: EditGraph = graph.value;
+
+  pendingUpdates.value++;
+
+  try {
+    const result: WriteResponse = await api.saveGraph(changed);
+
+    applySavedChanges(target, changed, result);
+
+    return true;
+  } catch (error: unknown) {
+    addToastMessage({ severity: "error", summary: "Not saved", detail: describeSaveError(error), life: 8000 });
+
+    return false;
+  } finally {
+    pendingUpdates.value--;
+  }
+}
+
+/**
  * Shows the saved properties of a Collection in its entries in the hierarchy columns.
  *
  * @param {CollectionNode} data - The saved Collection.
@@ -437,6 +422,16 @@ function transferDataToListItems(data: CollectionNode): void {
     entry.node.nodeLabels = data.nodeLabels;
     entry.node.classifierRef = data.classifierRef;
   });
+}
+
+/**
+ * Validates the Collection label.
+ *
+ * @param {unknown} value - The label.
+ * @returns {string | null} The validation message, or `null` if the label is valid.
+ */
+function validateLabel(value: unknown): string | null {
+  return typeof value === "string" && value.trim() !== "" ? null : "The name must not be empty.";
 }
 </script>
 
@@ -496,10 +491,10 @@ function transferDataToListItems(data: CollectionNode): void {
             :key="annotation.properties.uuid"
             :graph="graph"
             :annotation-uuid="annotation.properties.uuid"
-            :disabled="removalRunning && annotationPendingRemoval === annotation.properties.uuid"
+            :disabled="deletionRunning && annotationPendingDeletion === annotation.properties.uuid"
             :required="!canDeleteAnnotation(annotation)"
             @edit="handleEditAnnotation(annotation.properties.uuid)"
-            @remove="handleRemoveAnnotation(annotation.properties.uuid, $event)"
+            @delete="handleDeleteAnnotation(annotation.properties.uuid, $event)"
           />
           <div v-if="availableAnnotationShapes.length > 0" class="annotation-button-pane">
             <Button
@@ -527,18 +522,18 @@ function transferDataToListItems(data: CollectionNode): void {
               </template>
             </TieredMenu>
           </div>
-          <ConfirmPopup group="annotation-remove">
+          <ConfirmPopup group="annotation-delete">
             <template #container="{ message, acceptCallback }">
-              <div class="remove-confirmation">
+              <div class="delete-confirmation">
                 <span>{{ message.message }}</span>
                 <Button
                   icon="icon-trash-2"
-                  label="Remove"
+                  label="Delete"
                   severity="danger"
                   size="small"
-                  :loading="removalRunning"
-                  :disabled="removalRunning"
-                  @click="handleConfirmRemoval(acceptCallback)"
+                  :loading="deletionRunning"
+                  :disabled="deletionRunning"
+                  @click="handleConfirmDeletion(acceptCallback)"
                 />
               </div>
             </template>
@@ -642,7 +637,7 @@ function transferDataToListItems(data: CollectionNode): void {
   border-style: dashed;
 }
 
-.remove-confirmation {
+.delete-confirmation {
   display: flex;
   align-items: center;
   gap: 0.75rem;

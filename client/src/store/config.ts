@@ -436,11 +436,11 @@ export function useConfigStore() {
    * Returns the annotation shape of an annotation, from its `shapeRef`: resolved by the server for stored annotations,
    * set on creation, and by the text editor from the node's native type for its structural annotations.
    *
-   * @param {AnnotationNode} annotation - The annotation.
+   * @param {Pick<AnnotationNode, "shapeRef">} annotation - The annotation, also as a node of an edit graph.
    * @returns {ModelAnnotationShape | undefined} The shape, `undefined` for annotations without one (`shapeRef: null`
    *   for stored annotations the server couldn't resolve) or with a ref the model doesn't have.
    */
-  function getAnnotationShape(annotation: AnnotationNode): ModelAnnotationShape | undefined {
+  function getAnnotationShape(annotation: Pick<AnnotationNode, "shapeRef">): ModelAnnotationShape | undefined {
     return annotation.shapeRef ? findShape(getModelContext(), annotation.shapeRef) : undefined;
   }
 

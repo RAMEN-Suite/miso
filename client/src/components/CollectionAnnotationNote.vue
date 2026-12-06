@@ -15,6 +15,8 @@ const props = defineProps<{
   annotationUuid: string;
   /** Blocks all interaction with the note, e.g. while it is being deleted. */
   disabled?: boolean;
+  /** The model requires the annotation on its carrier, so it can't be removed. */
+  required?: boolean;
 }>();
 
 const annotation = computed<AnnotationNode>(() => findNode(props.graph, props.annotationUuid) as unknown as AnnotationNode);
@@ -85,8 +87,8 @@ function handleEditFromPopover(event: MouseEvent): void {
       variant="text"
       size="small"
       :aria-label="`Remove ${label}`"
-      :title="`Remove ${label}`"
-      :disabled="props.disabled"
+      :title="props.required ? `The model requires at least this ${label}` : `Remove ${label}`"
+      :disabled="props.disabled || props.required"
       @click="emit('remove', $event)"
     />
 

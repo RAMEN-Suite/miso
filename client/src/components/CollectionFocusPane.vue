@@ -19,7 +19,12 @@ import { cloneDeep } from "../utils/helper/helper";
 import { addRelation, annotationsOf, applySavedChanges, createNode, deleteNode, toGraphNode } from "../utils/helper/editGraph";
 import { relationRefOf } from "../utils/helper/writePayload";
 import { BASE_NODE_REF } from "../config/ramen";
-import { isVisible } from "../utils/helper/modelHelper";
+import {
+  canAddCarriedAnnotation,
+  canDeleteCarriedAnnotation,
+  getClassifierRef,
+  isVisible,
+} from "../utils/helper/modelHelper";
 import { filterBaseNodeLabels } from "../config/ramen";
 import InlinePropertiesTable from "./InlinePropertiesTable.vue";
 import { useDialog } from "primevue";
@@ -88,6 +93,9 @@ const annotations = computed<EditNode[]>(() => annotationsOf(graph.value, tempor
 const annotationPendingRemoval = ref<string | null>(null);
 const removalRunning = ref<boolean>(false);
 
+/** Whether an annotation without constraints is being saved right away (guards "Add annotation" against double clicks) */
+const annotationCreationRunning = ref<boolean>(false);
+
 const collectionFields: ComputedRef<ModelAttribute[]> = computed(() => {
   return isConfigInitialized.value
     ? getCollectionAttributes(temporaryWorkData.value.collection).filter((field) => isVisible(getModelContext(), field))
@@ -103,6 +111,11 @@ const availableAnnotationShapes: ComputedRef<ModelAnnotationShape[]> = computed(
   getCarriedAnnotationShapes(temporaryWorkData.value.collection),
 );
 
+/** The shapes of the Collection's annotations, one per annotation, for the model's limits per carrier */
+const carriedShapes = computed<ModelAnnotationShape[]>(() =>
+  annotations.value.map(getAnnotationShape).filter((shape): shape is ModelAnnotationShape => shape !== undefined),
+);
+
 const annotationMenu = useTemplateRef<InstanceType<typeof TieredMenu>>("annotation-menu");
 
 const annotationMenuItems: ComputedRef<MenuItem[]> = computed(() => {
@@ -111,9 +124,39 @@ const annotationMenuItems: ComputedRef<MenuItem[]> = computed(() => {
     .map((shape: ModelAnnotationShape) => ({
       label: shape.type,
       annotationShape: shape,
+      disabled: !canAddAnnotation(shape),
       command: () => handleAnnotationButtonClick(shape),
     }));
 });
+
+/** Whether the model allows no further annotation of any type on the Collection */
+const isAnnotationLimitReached = computed<boolean>(() => annotationMenuItems.value.every((item) => item.disabled));
+
+/**
+ * Whether the model allows another annotation of the shape on the Collection (upper bound of its `HAS_ANNOTATION`
+ * relation per carrier). Without a resolvable classifier, nothing is restricted.
+ *
+ * @param {ModelAnnotationShape} shape - The annotation shape.
+ * @returns {boolean} `true` if it can be added.
+ */
+function canAddAnnotation(shape: ModelAnnotationShape): boolean {
+  const carrierRef: string | null = getClassifierRef(getModelContext(), temporaryWorkData.value.collection);
+
+  return !carrierRef || canAddCarriedAnnotation(getModelContext(), carrierRef, shape, carriedShapes.value);
+}
+
+/**
+ * Whether the model allows deleting the annotation (lower bound of its `HAS_ANNOTATION` relation per carrier).
+ *
+ * @param {Pick<EditNode, "shapeRef">} annotation - The annotation.
+ * @returns {boolean} `true` if it can be deleted.
+ */
+function canDeleteAnnotation(annotation: Pick<EditNode, "shapeRef">): boolean {
+  const carrierRef: string | null = getClassifierRef(getModelContext(), temporaryWorkData.value.collection);
+  const shape: ModelAnnotationShape | undefined = getAnnotationShape(annotation);
+
+  return !carrierRef || !shape || canDeleteCarriedAnnotation(getModelContext(), carrierRef, shape, carriedShapes.value);
+}
 
 /**
  * Opens the annotation type menu, or creates the annotation directly if there is only one type.
@@ -257,12 +300,17 @@ function enrichCollectionData(): void {
 
 /**
  * Creates an annotation of the given shape on the Collection: through the modal if the shape has constraints,
- * otherwise saved right away.
+ * otherwise saved right away. Ignored while such a save is running or if the model allows no further annotation of the
+ * shape.
  *
  * @param {ModelAnnotationShape} shape - The annotation shape.
  * @returns {void} This function does not return any value.
  */
 function handleAnnotationButtonClick(shape: ModelAnnotationShape): void {
+  if (annotationCreationRunning.value || !canAddAnnotation(shape)) {
+    return;
+  }
+
   const newAnnotation: AnnotationNode = createAnnotation({ shape });
   const changed: EditGraph = cloneDeep(graph.value);
 
@@ -272,7 +320,11 @@ function handleAnnotationButtonClick(shape: ModelAnnotationShape): void {
   if (annotationHasConstraints(shape)) {
     openAnnotationModal(changed, newAnnotation.properties.uuid, `Add new ${shape.type} annotation`);
   } else {
-    void saveGraph(changed);
+    annotationCreationRunning.value = true;
+
+    void saveGraph(changed).finally(() => {
+      annotationCreationRunning.value = false;
+    });
   }
 }
 
@@ -306,7 +358,7 @@ function handleRemoveAnnotation(uuid: string, event: Event): void {
   const annotation: AnnotationNode | undefined = findAnnotationByUuid(uuid);
 
   // Don't switch to another annotation while a deletion is running
-  if (!annotation || removalRunning.value) {
+  if (!annotation || removalRunning.value || !canDeleteAnnotation(annotation)) {
     return;
   }
 
@@ -445,6 +497,7 @@ function transferDataToListItems(data: CollectionNode): void {
             :graph="graph"
             :annotation-uuid="annotation.properties.uuid"
             :disabled="removalRunning && annotationPendingRemoval === annotation.properties.uuid"
+            :required="!canDeleteAnnotation(annotation)"
             @edit="handleEditAnnotation(annotation.properties.uuid)"
             @remove="handleRemoveAnnotation(annotation.properties.uuid, $event)"
           />
@@ -457,6 +510,9 @@ function transferDataToListItems(data: CollectionNode): void {
               variant="outlined"
               size="small"
               aria-haspopup="true"
+              :loading="annotationCreationRunning"
+              :disabled="annotationCreationRunning || isAnnotationLimitReached"
+              :title="isAnnotationLimitReached ? 'The model allows no more annotations here' : undefined"
               @click="handleAddAnnotationClick($event)"
             />
             <TieredMenu ref="annotation-menu" :model="annotationMenuItems" popup>

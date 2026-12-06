@@ -636,6 +636,76 @@ export function getReferenceTargetRefs(
   return [...new Set(targetRefs)];
 }
 
+/**
+ * Whether a carrier may get another annotation of the shape: none of the `HAS_ANNOTATION` relations it counts for has
+ * reached its upper bound per carrier (`to.bounds`), as RAMEN core validates it.
+ *
+ * @param {ModelContext} context - The model context.
+ * @param {string} carrierRef - Qualified ref of the carrier's classifier.
+ * @param {ModelAnnotationShape} shape - The shape of the new annotation.
+ * @param {ModelAnnotationShape[]} carriedShapes - The shapes of the carrier's annotations, one per annotation.
+ * @returns {boolean} `true` if the annotation can be added.
+ */
+export function canAddCarriedAnnotation(
+  context: ModelContext,
+  carrierRef: string,
+  shape: ModelAnnotationShape,
+  carriedShapes: ModelAnnotationShape[],
+): boolean {
+  return carrierRelationRefsOf(context, carrierRef, shape).every((relationRef) => {
+    const { upperBound } = carrierBoundsOf(context, relationRef);
+
+    return upperBound === -1 || countCarried(context, carrierRef, relationRef, carriedShapes) < upperBound;
+  });
+}
+
+/**
+ * Whether a carrier may lose one of its annotations of the shape: none of the `HAS_ANNOTATION` relations it counts
+ * for would fall below its lower bound per carrier (`to.bounds`).
+ *
+ * @param {ModelContext} context - The model context.
+ * @param {string} carrierRef - Qualified ref of the carrier's classifier.
+ * @param {ModelAnnotationShape} shape - The shape of the annotation to delete.
+ * @param {ModelAnnotationShape[]} carriedShapes - The shapes of the carrier's annotations, one per annotation.
+ * @returns {boolean} `true` if the annotation can be deleted.
+ */
+export function canDeleteCarriedAnnotation(
+  context: ModelContext,
+  carrierRef: string,
+  shape: ModelAnnotationShape,
+  carriedShapes: ModelAnnotationShape[],
+): boolean {
+  return carrierRelationRefsOf(context, carrierRef, shape).every(
+    (relationRef) =>
+      countCarried(context, carrierRef, relationRef, carriedShapes) > carrierBoundsOf(context, relationRef).lowerBound,
+  );
+}
+
+/** How many annotations a carrier may have through a `HAS_ANNOTATION` relation; unrestricted if it can't be resolved */
+function carrierBoundsOf(context: ModelContext, relationRef: string): { lowerBound: number; upperBound: number } {
+  return context.model.getRelation(relationRef)?.to.bounds ?? { lowerBound: 0, upperBound: -1 };
+}
+
+/**
+ * The `HAS_ANNOTATION` relations an annotation of the shape counts for on a carrier: the most specific one and its
+ * super relations. Empty if the relation can't be resolved.
+ */
+function carrierRelationRefsOf(context: ModelContext, carrierRef: string, shape: ModelAnnotationShape): string[] {
+  const { ref } = resolveRelationRef(context, carrierRef, "HAS_ANNOTATION", familyRefOf(shape));
+
+  return ref ? [ref, ...relationSuperRefsOf(context, ref)] : [];
+}
+
+/** How many of the carrier's annotations count for a `HAS_ANNOTATION` relation */
+function countCarried(
+  context: ModelContext,
+  carrierRef: string,
+  relationRef: string,
+  carriedShapes: ModelAnnotationShape[],
+): number {
+  return carriedShapes.filter((shape) => carrierRelationRefsOf(context, carrierRef, shape).includes(relationRef)).length;
+}
+
 /** A `REFERS_TO` rule of an annotation shape that isn't fulfilled yet, see {@linkcode getMissingReferences} */
 export interface MissingReference {
   /** Qualified refs of the node types that fulfil the rule (or their refinements) */

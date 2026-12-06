@@ -279,7 +279,8 @@ watch(
 );
 
 function resetToInitialState(): void {
-  if (!tiptap.value || !initialDoc || !initialPlainText || !initialAnnotations.value || !initialStructuralAnnotations.value) {
+  // Not the plain text: it is "" for an empty text, which must be resettable too
+  if (!tiptap.value || !initialDoc || !initialAnnotations.value || !initialStructuralAnnotations.value) {
     return;
   }
 

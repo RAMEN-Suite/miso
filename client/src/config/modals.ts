@@ -2,11 +2,14 @@ import { DialogProps } from "primevue";
 
 /**
  * Default props for every modal. Can be overriden.
+ *
+ * Esc is handled app-wide (`App.vue`): each PrimeVue dialog would close itself on Esc, so all stacked modals would
+ * close at once.
  */
 export const BASE_MODAL_PROPS = {
   modal: true,
   closable: true,
-  closeOnEscape: true,
+  closeOnEscape: false,
   dismissableMask: false,
   closeIcon: "icon-x",
   pt: {

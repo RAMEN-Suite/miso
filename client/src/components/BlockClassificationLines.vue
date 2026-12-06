@@ -7,6 +7,7 @@ import type { Annotation, ElementNodeStatus } from "../models/types";
 import { MenuItem } from "primevue/menuitem";
 import { useAppStore } from "../store/app";
 import { useDialog } from "primevue";
+import { DynamicDialogInstance } from "primevue/dynamicdialogoptions";
 import { ANNOTATION_MODAL_PROPS } from "../config/modals";
 import AnnotationDetailsModal from "./AnnotationDetailsModal.vue";
 import { Menu } from "primevue";
@@ -246,23 +247,22 @@ function handleDetailsClick(line: PositionedLine): void {
     throw Error(`Annotation type "${annotation.node.properties.type}" is not supported.`);
   }
 
-  createModalInstance(
-    dialog.open(AnnotationDetailsModal, {
-      props: {
-        ...ANNOTATION_MODAL_PROPS,
-        header: `Edit ${annotation.node.properties.type} annotation`,
-      },
+  const instance: DynamicDialogInstance = dialog.open(AnnotationDetailsModal, {
+    props: {
+      ...ANNOTATION_MODAL_PROPS,
+      header: `Edit ${annotation.node.properties.type} annotation`,
+    },
 
-      data: { annotation, mode: "edit" },
-      emits: {
-        onSubmit: (updated: Annotation) => {
-          updateAnnotation(updated);
-          destroyModalInstance();
-        },
+    data: { annotation, mode: "edit" },
+    emits: {
+      onSubmit: (updated: Annotation) => {
+        updateAnnotation(updated);
       },
-      onClose: destroyModalInstance,
-    }),
-  );
+    },
+    onClose: () => destroyModalInstance(instance),
+  });
+
+  createModalInstance(instance);
 }
 
 /**

@@ -1,4 +1,5 @@
 import { useDialog } from "primevue";
+import { DynamicDialogInstance } from "primevue/dynamicdialogoptions";
 import { Annotation, ModelAnnotationShape } from "../models/types";
 import { useTiptapStore } from "../store/tiptap";
 import { useConfigStore } from "../store/config";
@@ -42,25 +43,24 @@ export function useInsertLineBreak() {
     // Needs to be captured since modal opening collapses editor selection
     const { from, to } = tiptap.value.state.selection;
 
-    createModalInstance(
-      dialog.open(AnnotationDetailsModal, {
-        props: {
-          ...ANNOTATION_MODAL_PROPS,
-          header: `Add new ${shape.type} annotation`,
+    const instance: DynamicDialogInstance = dialog.open(AnnotationDetailsModal, {
+      props: {
+        ...ANNOTATION_MODAL_PROPS,
+        header: `Add new ${shape.type} annotation`,
+      },
+      data: {
+        annotation: createTextAnnotation({ shape, selectedText: "" }),
+        mode: "create",
+      },
+      emits: {
+        onSubmit: (annotation: Annotation) => {
+          tiptap.value?.chain().focus().insertAnnotatedHardBreak(annotation, { from, to }).run();
         },
-        data: {
-          annotation: createTextAnnotation({ shape, selectedText: "" }),
-          mode: "create",
-        },
-        emits: {
-          onSubmit: (annotation: Annotation) => {
-            tiptap.value?.chain().focus().insertAnnotatedHardBreak(annotation, { from, to }).run();
-            destroyModalInstance();
-          },
-        },
-        onClose: destroyModalInstance,
-      }),
-    );
+      },
+      onClose: () => destroyModalInstance(instance),
+    });
+
+    createModalInstance(instance);
   }
 
   return { insertLineBreak };

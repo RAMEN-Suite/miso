@@ -4,6 +4,7 @@ import { useConfigStore } from "../store/config.ts";
 import Button from "primevue/button";
 import ConfirmPopup from "primevue/confirmpopup";
 import { useDialog } from "primevue/usedialog";
+import { DynamicDialogInstance } from "primevue/dynamicdialogoptions";
 import { ANNOTATION_MODAL_PROPS } from "../config/modals";
 import { Annotation, EditGraph, ModelAnnotationShape, ModelAttribute } from "../models/types.ts";
 import AnnotationTypeIcon from "./AnnotationTypeIcon.vue";
@@ -92,23 +93,22 @@ function handleEditAnnotation(): void {
     return;
   }
 
-  createModalInstance(
-    dialog.open(AnnotationDetailsModal, {
-      props: {
-        ...ANNOTATION_MODAL_PROPS,
-        header: `Edit ${props.annotation.node.properties.type} annotation`,
-      },
+  const instance: DynamicDialogInstance = dialog.open(AnnotationDetailsModal, {
+    props: {
+      ...ANNOTATION_MODAL_PROPS,
+      header: `Edit ${props.annotation.node.properties.type} annotation`,
+    },
 
-      data: { annotation: props.annotation, mode: "edit" },
-      emits: {
-        onSubmit: (updated: Annotation) => {
-          updateData(updated);
-          destroyModalInstance();
-        },
+    data: { annotation: props.annotation, mode: "edit" },
+    emits: {
+      onSubmit: (updated: Annotation) => {
+        updateData(updated);
       },
-      onClose: destroyModalInstance,
-    }),
-  );
+    },
+    onClose: () => destroyModalInstance(instance),
+  });
+
+  createModalInstance(instance);
 }
 
 function handleSpyClick() {

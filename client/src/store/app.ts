@@ -1,4 +1,4 @@
-import { readonly, ref } from "vue";
+import { readonly, ref, shallowRef } from "vue";
 import ApiService from "../services/api";
 import { useConfigStore } from "./config";
 import { DynamicDialogInstance } from "primevue/dynamicdialogoptions";
@@ -13,8 +13,11 @@ const { initializeConfig } = useConfigStore();
 // Data
 const api: ApiService = new ApiService();
 
-// Modals anywhere in the app are set to this variable
-const activeModal = ref<DynamicDialogInstance | null>(null);
+/**
+ * Open modals anywhere in the app, the topmost last (a modal can open another one). Shallow, so the instances stay
+ * unproxied and can be found by identity.
+ */
+const openModals = shallowRef<DynamicDialogInstance[]>([]);
 
 // App-wide toast service
 const toast = ref<ToastServiceMethods | null>(null);
@@ -52,26 +55,23 @@ export function useAppStore() {
   }
 
   /**
-   * Sets the active modal instance to the provided PrimeVue DynamicDialog instance.
+   * Registers an opened modal as the topmost one.
    *
-   * Typically called when a modal is opened.
-   *
-   * @param {DynamicDialogInstance} instance - The modal instance to set as active.
+   * @param {DynamicDialogInstance} instance - The opened modal.
    * @returns {void} This function does not return any value.
    */
   function createModalInstance(instance: DynamicDialogInstance): void {
-    activeModal.value = instance;
+    openModals.value = [...openModals.value, instance];
   }
 
   /**
-   * Destroys the active modal instance.
+   * Unregisters a closed modal. Removes exactly this instance, so closing a nested modal keeps its parent registered.
    *
-   * Typically called when a modal is closed.
-   *
+   * @param {DynamicDialogInstance} instance - The closed modal.
    * @returns {void} This function does not return any value.
    */
-  function destroyModalInstance(): void {
-    activeModal.value = null;
+  function destroyModalInstance(instance: DynamicDialogInstance): void {
+    openModals.value = openModals.value.filter((open) => open !== instance);
   }
 
   /**
@@ -142,10 +142,10 @@ export function useAppStore() {
   }
 
   return {
-    activeModal: readonly(activeModal),
     api: readonly(api),
     error: readonly(error),
     isFetching: readonly(isFetching),
+    openModals: readonly(openModals),
     addToastMessage,
     createModalInstance,
     destroyModalInstance,

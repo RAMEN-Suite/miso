@@ -5,6 +5,7 @@ import Button from "primevue/button";
 import ConfirmDialog from "primevue/confirmdialog";
 import { useConfirm } from "primevue/useconfirm";
 import { useDialog } from "primevue/usedialog";
+import { DynamicDialogInstance } from "primevue/dynamicdialogoptions";
 import { BASE_MODAL_PROPS } from "../config/modals";
 import { useTagsStore } from "../store/tags";
 import { useSmartViewsStore } from "../store/smartViews";
@@ -133,25 +134,25 @@ function handleSelectSmartView(uuid: string): void {
  * @returns {void} This function does not return any value.
  */
 function handleOpenSmartViewModal(view?: DeepReadonly<SmartView>): void {
-  createModalInstance(
-    dialog.open(SmartViewModal, {
-      props: {
-        ...BASE_MODAL_PROPS,
-        // The form brings its own title row (including the close button), width and padding
-        showHeader: false,
-        pt: {
-          ...BASE_MODAL_PROPS.pt,
-          root: { "aria-label": view ? `Edit smart view "${view.label}"` : "Create a new smart view" },
-          content: { style: { padding: "0" } },
-        },
+  const instance: DynamicDialogInstance = dialog.open(SmartViewModal, {
+    props: {
+      ...BASE_MODAL_PROPS,
+      // The form brings its own title row (including the close button), width and padding
+      showHeader: false,
+      pt: {
+        ...BASE_MODAL_PROPS.pt,
+        root: { "aria-label": view ? `Edit smart view "${view.label}"` : "Create a new smart view" },
+        content: { style: { padding: "0" } },
       },
-      data: { viewUuid: view?.uuid ?? null },
-      emits: {
-        onSaved: handleSmartViewSaved,
-      },
-      onClose: destroyModalInstance,
-    }),
-  );
+    },
+    data: { viewUuid: view?.uuid ?? null },
+    emits: {
+      onSaved: handleSmartViewSaved,
+    },
+    onClose: () => destroyModalInstance(instance),
+  });
+
+  createModalInstance(instance);
 }
 
 /**

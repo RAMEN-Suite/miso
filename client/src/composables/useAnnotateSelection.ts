@@ -1,4 +1,5 @@
 import { useDialog } from "primevue";
+import { DynamicDialogInstance } from "primevue/dynamicdialogoptions";
 import { Selection } from "@tiptap/pm/state";
 import { Annotation, ModelAnnotationShape } from "../models/types";
 import { useTiptapStore } from "../store/tiptap";
@@ -104,25 +105,24 @@ export function useAnnotateSelection() {
       const newAnnotationTemplate: Annotation = createAnnotation({ shape, selectedText: textInSelection });
 
       if (annotationHasConstraints(shape)) {
-        createModalInstance(
-          dialog.open(AnnotationDetailsModal, {
-            props: {
-              ...ANNOTATION_MODAL_PROPS,
-              header: `Add new ${newAnnotationTemplate.node.properties.type} annotation`,
+        const instance: DynamicDialogInstance = dialog.open(AnnotationDetailsModal, {
+          props: {
+            ...ANNOTATION_MODAL_PROPS,
+            header: `Add new ${newAnnotationTemplate.node.properties.type} annotation`,
+          },
+          data: {
+            annotation: newAnnotationTemplate,
+            mode: "create",
+          },
+          emits: {
+            onSubmit: (editedAnnotationData: Annotation) => {
+              addAnnotation(editedAnnotationData, capturedSelection);
             },
-            data: {
-              annotation: newAnnotationTemplate,
-              mode: "create",
-            },
-            emits: {
-              onSubmit: (editedAnnotationData: Annotation) => {
-                addAnnotation(editedAnnotationData, capturedSelection);
-                destroyModalInstance();
-              },
-            },
-            onClose: destroyModalInstance,
-          }),
-        );
+          },
+          onClose: () => destroyModalInstance(instance),
+        });
+
+        createModalInstance(instance);
       } else {
         addAnnotation(newAnnotationTemplate, capturedSelection);
       }
@@ -185,25 +185,24 @@ export function useAnnotateSelection() {
 
       // Like inline annotations: with required properties or references, the modal only lets a complete one through
       if (annotationHasConstraints(shape)) {
-        createModalInstance(
-          dialog.open(AnnotationDetailsModal, {
-            props: {
-              ...ANNOTATION_MODAL_PROPS,
-              header: `Add new ${newAnnotationTemplate.node.properties.type} annotation`,
+        const instance: DynamicDialogInstance = dialog.open(AnnotationDetailsModal, {
+          props: {
+            ...ANNOTATION_MODAL_PROPS,
+            header: `Add new ${newAnnotationTemplate.node.properties.type} annotation`,
+          },
+          data: {
+            annotation: newAnnotationTemplate,
+            mode: "create",
+          },
+          emits: {
+            onSubmit: (editedAnnotationData: Annotation) => {
+              tiptap.value?.commands.addBlockClassification(editedAnnotationData, capturedSelection.from, capturedSelection.to);
             },
-            data: {
-              annotation: newAnnotationTemplate,
-              mode: "create",
-            },
-            emits: {
-              onSubmit: (editedAnnotationData: Annotation) => {
-                tiptap.value?.commands.addBlockClassification(editedAnnotationData, capturedSelection.from, capturedSelection.to);
-                destroyModalInstance();
-              },
-            },
-            onClose: destroyModalInstance,
-          }),
-        );
+          },
+          onClose: () => destroyModalInstance(instance),
+        });
+
+        createModalInstance(instance);
       } else {
         tiptap.value?.commands.addBlockClassification(newAnnotationTemplate, capturedSelection.from, capturedSelection.to);
       }

@@ -23,6 +23,7 @@ import { isVisible } from "../utils/helper/modelHelper";
 import { filterBaseNodeLabels } from "../config/ramen";
 import InlinePropertiesTable from "./InlinePropertiesTable.vue";
 import { useDialog } from "primevue";
+import { DynamicDialogInstance } from "primevue/dynamicdialogoptions";
 import { ANNOTATION_MODAL_PROPS } from "../config/modals";
 import AnnotationTypeIcon from "./AnnotationTypeIcon.vue";
 import { useAppStore } from "../store/app";
@@ -284,14 +285,14 @@ function handleAnnotationButtonClick(shape: ModelAnnotationShape): void {
  * @returns {void} This function does not return any value.
  */
 function openAnnotationModal(changed: EditGraph, annotationUuid: string, header: string): void {
-  createModalInstance(
-    dialog.open(CreateCollectionAnnotationModal, {
-      props: { ...ANNOTATION_MODAL_PROPS, header },
-      data: { graph: changed, annotationUuid },
-      emits: { onSaved: handleAnnotationSaved },
-      onClose: destroyModalInstance,
-    }),
-  );
+  const instance: DynamicDialogInstance = dialog.open(CreateCollectionAnnotationModal, {
+    props: { ...ANNOTATION_MODAL_PROPS, header },
+    data: { graph: changed, annotationUuid },
+    emits: { onSaved: handleAnnotationSaved },
+    onClose: () => destroyModalInstance(instance),
+  });
+
+  createModalInstance(instance);
 }
 
 /**

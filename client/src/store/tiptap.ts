@@ -169,6 +169,8 @@ function initializeTiptap(
         class: "tiptap-editor-pane",
       },
       transformPasted: (slice: Slice, view: EditorView): Slice => pastedSliceToRawText(slice, view.state.schema),
+      // Allow only dropping text from outside (move = `false`), no internal drag around (needs annotation handling)
+      handleDrop: (_view: EditorView, _event: DragEvent, _slice: Slice, moved: boolean): boolean => moved,
     },
     onCreate: ({ editor }) => {
       // Needs to be initialized after creation since full text is needed to calculate visible range

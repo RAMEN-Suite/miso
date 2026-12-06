@@ -1,5 +1,5 @@
 import { getSchema } from "@tiptap/core";
-import { beforeAll, describe, expect, test } from "vitest";
+import { beforeAll, describe, expect, test, vi } from "vitest";
 import { StandoffConverter, TiptapNode, createExtensions } from "../../../../../src/editors/text/src";
 import { ApiJson } from "../../../../../src/editors/text/src/models/types";
 import { useConfigStore } from "../../../../../src/store/config";
@@ -88,6 +88,21 @@ describe("gaps", () => {
     const merged: TiptapNode = blocks(fixtures.gaps)[1];
 
     expect(merged.attrs?._annotation?.node.properties.selector).toMatchObject({ start: 3, end: 9 });
+  });
+
+  test("reports whitespace merged into a stored block as an info issue, not as a warning", () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const { issues } = convert(fixtures.gaps);
+
+    expect(issues.filter((i) => i.reason === "clampedGap")).toEqual([]);
+    expect(issues.filter((i) => i.reason === "mergedWhitespace")).toEqual([
+      expect.objectContaining({ severity: "info", message: expect.stringContaining("1 whitespace passage(s)") }),
+    ]);
+    expect(info).toHaveBeenCalledWith(expect.any(String), {
+      passages: [expect.objectContaining({ start: 8, end: 9, into: expect.stringContaining("p-0") })],
+    });
+
+    info.mockRestore();
   });
 });
 

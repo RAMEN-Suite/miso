@@ -134,11 +134,15 @@ const sidebars = ref<Record<string, SidebarConfig>>({
 
 const activeResizer = ref<string>("");
 
-/** What each kind of parse issue means for the user. Shown in the toast (warnings) and in the parse error dialog (errors). */
+/**
+ * What each kind of parse issue means for the user. Shown in the toast (warnings) and in the parse error dialog
+ * (errors); `info` issues are not shown.
+ */
 const PARSE_ISSUE_CONSEQUENCES: Record<StandoffParseIssue["reason"], string> = {
   clampedGap: "The repaired structure is stored with the next save.",
   droppedStructure: "Saving would delete these structure elements, so saving is disabled.",
   invalidSelector: "These annotations can't be shown, and saving would delete them, so saving is disabled.",
+  mergedWhitespace: "The neighbouring structure elements include the whitespace from the next save on.",
   textMismatch: "Annotations may be shown at the wrong place, and saving would store the wrong text, so saving is disabled.",
   unconfiguredType: "Saving removes the data of these annotations that the guidelines don't define.",
 };

@@ -1,7 +1,7 @@
 import { Schema } from "@tiptap/pm/model";
 import { isBlockClassificationTarget } from "../config/editor";
-import { getNativeTypeConfig } from "../config/constants";
-import { ApiJson, TiptapNode, TiptapNodeAttrs, TiptapJson, DocAnnotation, StandoffParseIssue, TextRange } from "../models/types";
+import { PARSE_ISSUE_CODE, getNativeTypeConfig } from "../config/constants";
+import { ApiJson, DocAnnotation, StandoffParseIssue, TextRange, TiptapJson, TiptapNode, TiptapNodeAttrs } from "../models/types";
 import {
   Annotation,
   AnnotationNode,
@@ -152,7 +152,7 @@ export default class StandoffConverter {
 
       this.issues.push({
         severity: "error",
-        reason: "textMismatch",
+        code: PARSE_ISSUE_CODE.TEXT_MISMATCH,
         message:
           `The displayed text differs from the saved text from position ${i} on ` +
           `(${docText.length} instead of ${expected.length} characters).`,
@@ -552,7 +552,7 @@ export default class StandoffConverter {
     for (const [type, uuids] of unconfiguredTypes) {
       this.issues.push({
         severity: "error",
-        reason: "unconfiguredType",
+        code: PARSE_ISSUE_CODE.ANNOTATION_SHAPE_UNCONFIGURED,
         message: `${uuids.length} annotation(s) of the type "${type}" are not defined in the project's guidelines.`,
       });
 
@@ -956,7 +956,7 @@ export default class StandoffConverter {
 
     this.issues.push({
       severity: "warning",
-      reason: "clampedGap",
+      code: PARSE_ISSUE_CODE.GAP_CLAMPED,
       message: `Text at position ${start} to ${end} belonged to no part of ${parent.node.properties.type} and was merged into the ${where} one.`,
     });
 
@@ -986,7 +986,7 @@ export default class StandoffConverter {
 
     this.issues.push({
       severity: "error",
-      reason: "droppedStructure",
+      code: PARSE_ISSUE_CODE.STRUCTURE_DROPPED,
       message: `${dropped.length} structure element(s) (${types}) don't fit into the document structure, e.g. a paragraph inside another paragraph.`,
     });
 
@@ -1035,7 +1035,7 @@ export default class StandoffConverter {
 
     this.issues.push({
       severity: "error",
-      reason: "invalidSelector",
+      code: PARSE_ISSUE_CODE.SELECTOR_INVALID,
       message: `${invalid.length} annotation(s) (${types}) have no valid position in the text.`,
     });
 
@@ -1061,7 +1061,7 @@ export default class StandoffConverter {
 
     this.issues.push({
       severity: "info",
-      reason: "mergedWhitespace",
+      code: PARSE_ISSUE_CODE.WHITESPACE_MERGED,
       message: `${this.mergedWhitespace.length} whitespace passage(s) belong to no structure element and were merged into a neighbouring one.`,
     });
 

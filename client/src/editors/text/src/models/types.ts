@@ -7,6 +7,7 @@ import type {
   NativeType,
   TextPositionSelector,
 } from "../external";
+import type { ParseIssueCode } from "../config/constants";
 
 /**
  * An attribute of a native type that the editor itself sets (e.g. the level of a heading), in RAMEN terms:
@@ -192,7 +193,7 @@ export interface BlockClassificationRange {
  */
 export interface StandoffParseIssue {
   severity: "info" | "warning" | "error";
-  reason: "clampedGap" | "droppedStructure" | "invalidSelector" | "mergedWhitespace" | "textMismatch" | "unconfiguredType";
+  code: ParseIssueCode;
   message: string;
 }
 

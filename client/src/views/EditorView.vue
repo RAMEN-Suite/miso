@@ -27,7 +27,13 @@ import EditorToC from "../components/EditorToC.vue";
 import { cloneDeep } from "../utils/helper/helper.ts";
 import { getErrorMessage } from "../utils/helper/error.ts";
 import AppError from "../errors/app.error.ts";
-import { type StandoffParseIssue, createAnnotationChangeCollector, normalizeAnnotation } from "../editors/text/src";
+import {
+  PARSE_ISSUE_CODE,
+  type ParseIssueCode,
+  type StandoffParseIssue,
+  createAnnotationChangeCollector,
+  normalizeAnnotation,
+} from "../editors/text/src";
 import { isNativeType } from "../editors/text/src/config/constants";
 import { toContentSaveGraph } from "../utils/helper/writePayload.ts";
 import { stampFingerprints } from "../utils/helper/editGraph.ts";
@@ -138,13 +144,15 @@ const activeResizer = ref<string>("");
  * What each kind of parse issue means for the user. Shown in the toast (warnings) and in the parse error dialog
  * (errors); `info` issues are not shown.
  */
-const PARSE_ISSUE_CONSEQUENCES: Record<StandoffParseIssue["reason"], string> = {
-  clampedGap: "The repaired structure is stored with the next save.",
-  droppedStructure: "Saving would delete these structure elements, so saving is disabled.",
-  invalidSelector: "These annotations can't be shown, and saving would delete them, so saving is disabled.",
-  mergedWhitespace: "The neighbouring structure elements include the whitespace from the next save on.",
-  textMismatch: "Annotations may be shown at the wrong place, and saving would store the wrong text, so saving is disabled.",
-  unconfiguredType: "Saving removes the data of these annotations that the guidelines don't define.",
+const PARSE_ISSUE_CONSEQUENCES: Record<ParseIssueCode, string> = {
+  [PARSE_ISSUE_CODE.GAP_CLAMPED]: "The repaired structure is stored with the next save.",
+  [PARSE_ISSUE_CODE.WHITESPACE_MERGED]: "The neighbouring structure elements include the whitespace from the next save on.",
+  [PARSE_ISSUE_CODE.STRUCTURE_DROPPED]: "Saving would delete these structure elements, so saving is disabled.",
+  [PARSE_ISSUE_CODE.SELECTOR_INVALID]: "These annotations can't be shown, and saving would delete them, so saving is disabled.",
+  [PARSE_ISSUE_CODE.TEXT_MISMATCH]:
+    "Annotations may be shown at the wrong place, and saving would store the wrong text, so saving is disabled.",
+  [PARSE_ISSUE_CODE.ANNOTATION_SHAPE_UNCONFIGURED]:
+    "Saving removes the data of these annotations that the guidelines don't define.",
 };
 
 /** The parse errors of the current document, displayed in the parse error dialog. */
@@ -152,11 +160,11 @@ const parseErrors = ref<StandoffParseIssue[]>([]);
 
 /** Why the document can't be saved, `undefined` if it can. Parse errors that saving would turn into wrong data block it. */
 const saveBlockedReason = computed<string | undefined>(() => {
-  if (parseErrors.value.some((e) => e.reason === "droppedStructure")) {
+  if (parseErrors.value.some((e) => e.code === PARSE_ISSUE_CODE.STRUCTURE_DROPPED)) {
     return "Saving is disabled, since some structure elements don't fit into the document structure.";
-  } else if (parseErrors.value.some((e) => e.reason === "invalidSelector")) {
+  } else if (parseErrors.value.some((e) => e.code === PARSE_ISSUE_CODE.SELECTOR_INVALID)) {
     return "Saving is disabled, since some annotations have no valid position in the text.";
-  } else if (parseErrors.value.some((e) => e.reason === "textMismatch")) {
+  } else if (parseErrors.value.some((e) => e.code === PARSE_ISSUE_CODE.TEXT_MISMATCH)) {
     return "Saving is disabled, since the displayed text differs from the saved text.";
   }
 
@@ -165,7 +173,7 @@ const saveBlockedReason = computed<string | undefined>(() => {
 
 /** The consequences of the current parse errors, one per kind of error. */
 const parseErrorConsequences = computed<string[]>(() =>
-  [...new Set(parseErrors.value.map((e) => e.reason))].map((reason) => PARSE_ISSUE_CONSEQUENCES[reason]),
+  [...new Set(parseErrors.value.map((e) => e.code))].map((code) => PARSE_ISSUE_CONSEQUENCES[code]),
 );
 
 function cleanUpAfterSave(
@@ -389,7 +397,7 @@ function showParseIssues(issues: StandoffParseIssue[]): void {
       summary: "Document structure was repaired",
       detail:
         `${warnings.length} text passage(s) belonged to no structural element and were merged into a neighbouring one. ` +
-        PARSE_ISSUE_CONSEQUENCES.clampedGap,
+        PARSE_ISSUE_CONSEQUENCES[PARSE_ISSUE_CODE.GAP_CLAMPED],
       life: 6000,
     });
   }

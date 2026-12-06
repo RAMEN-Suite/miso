@@ -1,7 +1,9 @@
 import { DeepReadonly, readonly, Ref } from "vue";
 import { useStorage } from "@vueuse/core";
+import { z } from "zod";
 import type { FilterSpec, SmartView, SmartViewScope } from "../models/types";
 import { cloneDeep } from "../utils/helper/helper";
+import { smartViewSchema } from "../schemas/smartView.schema";
 
 interface SmartViewsStore {
   smartViews: DeepReadonly<Ref<SmartView[]>>;
@@ -29,22 +31,7 @@ const storedSmartViews = useStorage<SmartView[]>("smartViews", [], undefined, {
   onError: (e) => console.error("The smartViews store failed to load: ", e),
 });
 
-if (!Array.isArray(storedSmartViews.value)) {
-  storedSmartViews.value = [];
-}
-
-// Migrates stored views: scopes other than `all`/`descendants` become `all`, `labels` filter rules are dropped
-storedSmartViews.value.forEach((view: SmartView) => {
-  const storedKind: string | undefined = (view.config.scope as { kind?: string } | undefined)?.kind;
-
-  if (storedKind !== "all" && storedKind !== "descendants") {
-    view.config.scope = { kind: "all" };
-  }
-
-  if (Array.isArray(view.config.filters)) {
-    view.config.filters = view.config.filters.filter((rule) => (rule.target as { kind: string }).kind !== "labels");
-  }
-});
+storedSmartViews.value = parseStoredSmartViews(storedSmartViews.value);
 
 /** Public readonly ref of the store */
 const smartViews: DeepReadonly<Ref<SmartView[]>> = readonly(storedSmartViews);
@@ -203,4 +190,28 @@ export function useSmartViewsStore(): SmartViewsStore {
     updateSmartView,
     deleteSmartView,
   };
+}
+
+/**
+ * Keeps the valid stored views. Invalid ones (e.g. edited by hand or from an older version) are dropped and logged in
+ * full, so they can be recreated.
+ *
+ * @param {unknown} stored - The value in the local storage.
+ * @returns {SmartView[]} The valid views.
+ */
+function parseStoredSmartViews(stored: unknown): SmartView[] {
+  if (!Array.isArray(stored)) {
+    return [];
+  }
+
+  return stored.flatMap((entry: unknown) => {
+    const result = smartViewSchema.safeParse(entry);
+
+    if (!result.success) {
+      console.warn("Dropped an invalid stored smart view:", entry, z.prettifyError(result.error));
+      return [];
+    }
+
+    return [result.data];
+  });
 }

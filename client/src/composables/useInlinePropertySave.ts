@@ -1,11 +1,12 @@
 import { ref, Ref } from "vue";
+import { useEventListener } from "@vueuse/core";
 import { CollectionNode, ContentNode, ModelAttribute } from "../models/types";
 import NetworkError from "../errors/network.error";
 import { useAppStore } from "../store/app";
 import { useConfigStore } from "../store/config";
 import { useHierarchyStore } from "../store/hierarchy";
 import { getErrorMessage } from "../utils/helper/error";
-import { cloneDeep } from "../utils/helper/helper";
+import { cloneDeep, isSameValue } from "../utils/helper/helper";
 import {
   getOptions,
   getValueType,
@@ -77,17 +78,6 @@ export function getFieldStatusIcon(state: FieldSaveState | undefined): string {
 }
 
 /**
- * Compares two property values. `undefined` equals `null`, array order matters.
- *
- * @param {unknown} a - The first value.
- * @param {unknown} b - The second value.
- * @returns {boolean} Whether both values are the same.
- */
-function isSameValue(a: unknown, b: unknown): boolean {
-  return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-}
-
-/**
  * Saves the properties of a node one by one, as they are edited inline (focus panes). Each save counts as a pending
  * hierarchy update, is shown at its field and rolled back if the request fails.
  *
@@ -107,6 +97,12 @@ export function useInlinePropertySave<T extends PatchableNode>(draft: () => T, s
 
   /** The last save per property name. A new save of the property waits for it, so they commit in order. */
   const lastSaves = new Map<string, Promise<unknown>>();
+
+  useEventListener(window, "beforeunload", (event: BeforeUnloadEvent) => {
+    if (hasUncommittedChanges()) {
+      event.preventDefault();
+    }
+  });
 
   /**
    * Saves an editable property, validated against the model and the inputs in its row.
@@ -203,6 +199,19 @@ export function useInlinePropertySave<T extends PatchableNode>(draft: () => T, s
     if (savesOnChange(field)) {
       commitField(field, null);
     }
+  }
+
+  /**
+   * Whether an input holds a value that isn't saved, e.g. one still being typed or an invalid one.
+   *
+   * Used to warn the user before leaving the route/page.
+   *
+   * @returns {boolean} Whether a property of the draft differs from the saved node.
+   */
+  function hasUncommittedChanges(): boolean {
+    const savedProperties: Record<string, unknown> = saved().properties;
+
+    return Object.entries(draft().properties).some(([name, value]) => !isSameValue(value, savedProperties[name]));
   }
 
   /**

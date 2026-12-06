@@ -1,4 +1,5 @@
 import { useDialog } from "primevue";
+import { DynamicDialogInstance } from "primevue/dynamicdialogoptions";
 import { Node as PmNode } from "@tiptap/pm/model";
 import { Annotation, ElementNodeStatus, ModelAnnotationShape, ModelAttribute } from "../models/types";
 import { isNativeType } from "../editors/text/src/config/constants";
@@ -68,26 +69,25 @@ export function useEditStructuralAnnotation() {
 
     stampUuid(annotation, uuid);
 
-    createModalInstance(
-      dialog.open(AnnotationDetailsModal, {
-        props: {
-          ...ANNOTATION_MODAL_PROPS,
-          header: `Edit ${shape.type} annotation`,
+    const instance: DynamicDialogInstance = dialog.open(AnnotationDetailsModal, {
+      props: {
+        ...ANNOTATION_MODAL_PROPS,
+        header: `Edit ${shape.type} annotation`,
+      },
+      data: {
+        annotation,
+        propertyFields: getShapeProperties(shape).filter(isEditableInForm),
+        mode: "edit",
+      },
+      emits: {
+        onSubmit: (updated: Annotation) => {
+          tiptap.value?.commands.updateStructuralAnnotation(uuid, updated);
         },
-        data: {
-          annotation,
-          propertyFields: getShapeProperties(shape).filter(isEditableInForm),
-          mode: "edit",
-        },
-        emits: {
-          onSubmit: (updated: Annotation) => {
-            tiptap.value?.commands.updateStructuralAnnotation(uuid, updated);
-            destroyModalInstance();
-          },
-        },
-        onClose: destroyModalInstance,
-      }),
-    );
+      },
+      onClose: () => destroyModalInstance(instance),
+    });
+
+    createModalInstance(instance);
   }
 
   return { openStructuralAnnotationEditor };

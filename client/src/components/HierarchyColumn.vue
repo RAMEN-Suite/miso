@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { InputText, Button, SplitButton, useDialog } from "primevue";
+import { DynamicDialogInstance } from "primevue/dynamicdialogoptions";
 import { useHierarchyStore } from "../store/hierarchy";
 import HierarchyItem from "./HierarchyItem.vue";
 import { MenuItem } from "primevue/menuitem";
@@ -292,34 +293,32 @@ onMounted(() => {
 function openCreateModal(kind: "Collection" | "Content", nodeType: NodeTypeOption): void {
   const modalComponent = kind === "Collection" ? CreateCollectionModal : CreateContentModal;
 
-  createModalInstance(
-    dialog.open(modalComponent, {
-      props: {
-        ...FIXED_FOOTER_MODAL_PROPS,
-        header: `Create new ${nodeType.name}`,
-        style: { width: "420px" },
+  const instance: DynamicDialogInstance = dialog.open(modalComponent, {
+    props: {
+      ...FIXED_FOOTER_MODAL_PROPS,
+      header: `Create new ${nodeType.name}`,
+      style: { width: "420px" },
+    },
+    data: { parentCollection: parentCollection.value, nodeType },
+    emits: {
+      onSuccess: async (created: HierarchyNode) => {
+        if (!created) {
+          return;
+        }
+
+        // Add to top of list (should be visible directly) and focus it
+        entries.value.unshift(createEntryFromNode(created));
+        selectItem(created, props.index);
+
+        addToastMessage({ severity: "success", summary: "Operation successful", detail: "", life: 2000 });
+
+        await scrollElementIntoView(created.properties.uuid);
       },
-      data: { parentCollection: parentCollection.value, nodeType },
-      emits: {
-        onSuccess: async (created: HierarchyNode) => {
-          if (!created) {
-            return;
-          }
+    },
+    onClose: () => destroyModalInstance(instance),
+  });
 
-          // Add to top of list (should be visible directly) and focus it
-          entries.value.unshift(createEntryFromNode(created));
-          selectItem(created, props.index);
-
-          addToastMessage({ severity: "success", summary: "Operation successful", detail: "", life: 2000 });
-
-          destroyModalInstance();
-
-          await scrollElementIntoView(created.properties.uuid);
-        },
-      },
-      onClose: destroyModalInstance,
-    }),
-  );
+  createModalInstance(instance);
 }
 
 async function scrollElementIntoView(uuid: string) {

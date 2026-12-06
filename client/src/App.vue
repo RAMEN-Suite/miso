@@ -11,12 +11,20 @@ import LoadingSpinner from "./components/LoadingSpinner.vue";
 import DynamicDialog from "primevue/dynamicdialog";
 import Toast from "primevue/toast";
 import { ToastServiceMethods, useToast } from "primevue";
+import { useHotkey } from "@tanstack/vue-hotkeys";
 
-const { error: appError, isFetching: isAppFetching, initializeApp, registerToast } = useAppStore();
+const { error: appError, isFetching: isAppFetching, initializeApp, openModals, registerToast } = useAppStore();
 const toast: ToastServiceMethods = useToast();
 const route: RouteLocationNormalized = useRoute();
 
 const layoutComponent = computed<Component>(() => resolveLayout(route.meta.layout));
+
+// Esc closes only the topmost modal. Skipped when an element inside it (e.g. an open dropdown) already handled the key,
+//so Esc handlers inside modals must call `preventDefault()`.
+useHotkey("Escape", () => openModals.value.at(-1)?.close(), {
+  enabled: () => openModals.value.length > 0,
+  ignoreDefaultPrevented: true,
+});
 
 onMounted(async () => {
   registerToast(toast);

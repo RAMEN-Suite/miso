@@ -13,11 +13,11 @@ import { useSmartViewsStore } from "../store/smartViews.ts";
 import { SmartView, Tag } from "../models/types.ts";
 import { useTagsStore } from "../store/tags.ts";
 import { normalizeTagColor } from "../config/tags.ts";
-import { useScroll } from "@vueuse/core";
+import { useEventListener, useScroll } from "@vueuse/core";
 import { useHotkey } from "@tanstack/vue-hotkeys";
 import { useDeleteHierarchySelection } from "../composables/useDeleteHierarchySelection.ts";
 
-const { activeModal } = useAppStore();
+const { openModals } = useAppStore();
 const {
   hasPendingUpdates,
   levels,
@@ -56,8 +56,14 @@ initialize();
 
 onUnmounted(() => setRoot({ kind: "database" }));
 
+useEventListener(window, "beforeunload", (event: BeforeUnloadEvent) => {
+  if (hasPendingUpdates.value || openModals.value.length > 0) {
+    event.preventDefault();
+  }
+});
+
 // Hotkeys only fire while the focus is inside the columns (not in their search inputs) and no modal is open
-const canUseHotkeys = (): boolean => !activeModal.value;
+const canUseHotkeys = (): boolean => openModals.value.length === 0;
 const canUseMultiSelectionHotkeys = (): boolean => canUseHotkeys() && !!multiSelection.value;
 const canUseDeleteHotkeys = (): boolean =>
   canUseHotkeys() && !hasPendingUpdates.value && (!!multiSelection.value || path.value.length > 0);

@@ -1,4 +1,5 @@
 import { useDialog } from "primevue";
+import { DynamicDialogInstance } from "primevue/dynamicdialogoptions";
 import { useAppStore } from "../store/app";
 import { useHierarchyStore } from "../store/hierarchy";
 import { useTagsStore } from "../store/tags";
@@ -38,22 +39,22 @@ export function useDeleteHierarchySelection() {
       return;
     }
 
-    createModalInstance(
-      dialog.open(NodeDeleteModal, {
-        props: {
-          ...BASE_MODAL_PROPS,
-          showHeader: false,
-          style: { width: "25rem" },
-        },
-        data: {
-          nodes: target.items,
-        },
-        emits: {
-          onDeleted: (deletedUuids: string[]) => handleSuccessfulDeletion(target, deletedUuids),
-        },
-        onClose: destroyModalInstance,
-      }),
-    );
+    const instance: DynamicDialogInstance = dialog.open(NodeDeleteModal, {
+      props: {
+        ...BASE_MODAL_PROPS,
+        showHeader: false,
+        style: { width: "25rem" },
+      },
+      data: {
+        nodes: target.items,
+      },
+      emits: {
+        onDeleted: (deletedUuids: string[]) => handleSuccessfulDeletion(target, deletedUuids),
+      },
+      onClose: () => destroyModalInstance(instance),
+    });
+
+    createModalInstance(instance);
   }
 
   /**
@@ -87,7 +88,6 @@ export function useDeleteHierarchySelection() {
     const detail: string = target.items.length > 1 ? `${target.items.length} items` : "";
 
     addToastMessage({ severity: "success", summary: "Deleted", detail, life: 2000 });
-    destroyModalInstance();
 
     removeEntriesFromLevel(target.depth, deletedUuids);
     removeItemsFromAllTags(deletedUuids);

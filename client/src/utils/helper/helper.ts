@@ -23,6 +23,26 @@ export function capitalize(inputString: string): string {
 }
 
 /**
+ * Checks whether the properties of an annotation are valid according to the model (validated by RAMEN core).
+ *
+ * Currently only properties are validated. Will be extended when rules for connected entities etc. are applied.
+ *
+ * @param {AnnotationNode} annotation - The annotation node whose data is checked.
+ * @param {ModelAttribute[]} properties - The properties of its annotation shape.
+ * @param {ModelContext} context - The model context.
+ * @return {boolean} Returns `true` if all properties are valid, `false` otherwise.
+ */
+export function checkAnnotationValidity(
+  annotation: AnnotationNode,
+  properties: ModelAttribute[],
+  context: ModelContext,
+): boolean {
+  return properties.every(
+    (entry: ModelAttribute) => validateValue(context, entry, annotation.properties[entry.attribute.name]).length === 0,
+  );
+}
+
+/**
  * Deep clones an object, map or array. This means that any nested objects, maps or arrays will also be cloned.
  * Used to remove unwanted references e.g. resetting editor state on save/cancel/undo/redo operations.
  *
@@ -51,51 +71,6 @@ export function cloneDeep<T>(input: T): T {
 
   // Default for primitive types like string, number, boolean, etc.
   return input;
-}
-
-/**
- * Removes all properties of a node that are not declared in the model, in place.
- *
- * Is applied before saving to keep stale properties (e.g. from a configuration that has changed in the meantime) out of the database.
- *
- * @param {Record<string, unknown>} properties - The node's properties to prune. Is mutated in place.
- * @param {readonly string[]} names - The names of the properties declared for the node.
- * @param {readonly string[]} intrinsic - Properties that are always kept, whether they are declared or not.
- * @returns {void} This function does not return any value.
- */
-export function pruneUnconfiguredProperties(
-  properties: Record<string, unknown>,
-  names: readonly string[],
-  intrinsic: readonly string[],
-): void {
-  const allowed = new Set<string>([...names, ...intrinsic]);
-
-  Object.keys(properties).forEach((key: string) => {
-    if (!allowed.has(key)) {
-      // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- Safe to delete
-      delete properties[key];
-    }
-  });
-}
-
-/**
- * Checks whether the properties of an annotation are valid according to the model (validated by RAMEN core).
- *
- * Currently only properties are validated. Will be extended when rules for connected entities etc. are applied.
- *
- * @param {AnnotationNode} annotation - The annotation node whose data is checked.
- * @param {ModelAttribute[]} properties - The properties of its annotation shape.
- * @param {ModelContext} context - The model context.
- * @return {boolean} Returns `true` if all properties are valid, `false` otherwise.
- */
-export function checkAnnotationValidity(
-  annotation: AnnotationNode,
-  properties: ModelAttribute[],
-  context: ModelContext,
-): boolean {
-  return properties.every(
-    (entry: ModelAttribute) => validateValue(context, entry, annotation.properties[entry.attribute.name]).length === 0,
-  );
 }
 
 /**
@@ -135,4 +110,40 @@ export function formatPropertyValue(value: unknown, entry?: ModelAttribute): str
   }
 
   return JSON.stringify(value);
+}
+
+/**
+ * Compares two property values. `undefined` equals `null`, array order matters.
+ *
+ * @param {unknown} a - The first value.
+ * @param {unknown} b - The second value.
+ * @returns {boolean} Whether both values are the same.
+ */
+export function isSameValue(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+}
+
+/**
+ * Removes all properties of a node that are not declared in the model, in place.
+ *
+ * Is applied before saving to keep stale properties (e.g. from a configuration that has changed in the meantime) out of the database.
+ *
+ * @param {Record<string, unknown>} properties - The node's properties to prune. Is mutated in place.
+ * @param {readonly string[]} names - The names of the properties declared for the node.
+ * @param {readonly string[]} intrinsic - Properties that are always kept, whether they are declared or not.
+ * @returns {void} This function does not return any value.
+ */
+export function pruneUnconfiguredProperties(
+  properties: Record<string, unknown>,
+  names: readonly string[],
+  intrinsic: readonly string[],
+): void {
+  const allowed = new Set<string>([...names, ...intrinsic]);
+
+  Object.keys(properties).forEach((key: string) => {
+    if (!allowed.has(key)) {
+      // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- Safe to delete
+      delete properties[key];
+    }
+  });
 }

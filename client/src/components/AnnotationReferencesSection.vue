@@ -40,6 +40,7 @@ import AddNodeModal from "./AddNodeModal.vue";
 import { useAppStore } from "../store/app";
 import { useConfigStore } from "../store/config";
 import { useDialog } from "primevue/usedialog";
+import { DynamicDialogInstance } from "primevue/dynamicdialogoptions";
 import { resolveNodeIcon } from "../config/icons.ts";
 import RAMENNodeIcon from "./RAMENNodeIcon.vue";
 import { BASE_MODAL_PROPS } from "../config/modals.ts";
@@ -151,36 +152,35 @@ const canHaveReferences = computed<boolean>(() =>
  * @returns {void} This function does not return any value.
  */
 function startAddingNode(baseNodeLabel: ReferenceNodeLabel, nodeType: NodeTypeOption): void {
-  createModalInstance(
-    dialog.open(AddNodeModal, {
-      props: {
-        ...BASE_MODAL_PROPS,
-        style: { width: "40rem", height: "30rem" },
-        closeButtonProps: {
-          severity: "secondary",
-          title: "Cancel",
-          style: { width: "30px", height: "30px" },
-          rounded: true,
-        },
-        header: `Add ${nodeType.name}`,
-        pt: {
-          ...BASE_MODAL_PROPS.pt,
-          headerActions: { style: "margin-left: auto" },
-        },
+  const instance: DynamicDialogInstance = dialog.open(AddNodeModal, {
+    props: {
+      ...BASE_MODAL_PROPS,
+      style: { width: "40rem", height: "30rem" },
+      closeButtonProps: {
+        severity: "secondary",
+        title: "Cancel",
+        style: { width: "30px", height: "30px" },
+        rounded: true,
       },
-      data: {
-        baseNodeLabel,
-        nodeType,
+      header: `Add ${nodeType.name}`,
+      pt: {
+        ...BASE_MODAL_PROPS.pt,
+        headerActions: { style: "margin-left: auto" },
       },
-      emits: {
-        onSubmit: (picked: PickedNode) => {
-          addReference(picked, baseNodeLabel);
-          destroyModalInstance();
-        },
+    },
+    data: {
+      baseNodeLabel,
+      nodeType,
+    },
+    emits: {
+      onSubmit: (picked: PickedNode) => {
+        addReference(picked, baseNodeLabel);
       },
-      onClose: destroyModalInstance,
-    }),
-  );
+    },
+    onClose: () => destroyModalInstance(instance),
+  });
+
+  createModalInstance(instance);
 }
 
 /**

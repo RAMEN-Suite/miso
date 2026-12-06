@@ -19,10 +19,11 @@ import { cloneDeep } from "../utils/helper/helper";
 import { addRelation, annotationsOf, applySavedChanges, createNode, deleteNode, toGraphNode } from "../utils/helper/editGraph";
 import { relationRefOf } from "../utils/helper/writePayload";
 import { BASE_NODE_REF } from "../config/ramen";
-import { isVisible } from "../utils/helper/modelHelper";
+import { canAddCarriedAnnotation, canDeleteCarriedAnnotation, getClassifierRef, isVisible } from "../utils/helper/modelHelper";
 import { filterBaseNodeLabels } from "../config/ramen";
 import InlinePropertiesTable from "./InlinePropertiesTable.vue";
 import { useDialog } from "primevue";
+import { DynamicDialogInstance } from "primevue/dynamicdialogoptions";
 import { ANNOTATION_MODAL_PROPS } from "../config/modals";
 import AnnotationTypeIcon from "./AnnotationTypeIcon.vue";
 import { useAppStore } from "../store/app";
@@ -83,9 +84,12 @@ const graph = ref<EditGraph>(cloneDeep(props.focus.graph));
 
 const annotations = computed<EditNode[]>(() => annotationsOf(graph.value, temporaryWorkData.value.collection.properties.uuid));
 
-// The annotation the removal confirmation is open for, and whether its deletion is running
-const annotationPendingRemoval = ref<string | null>(null);
-const removalRunning = ref<boolean>(false);
+/** The annotation the deletion confirmation is open for, and whether its deletion is running */
+const annotationPendingDeletion = ref<string | null>(null);
+const deletionRunning = ref<boolean>(false);
+
+/** Whether an annotation without constraints is being saved right away (guards "Add annotation" against double clicks) */
+const annotationCreationRunning = ref<boolean>(false);
 
 const collectionFields: ComputedRef<ModelAttribute[]> = computed(() => {
   return isConfigInitialized.value
@@ -102,6 +106,11 @@ const availableAnnotationShapes: ComputedRef<ModelAnnotationShape[]> = computed(
   getCarriedAnnotationShapes(temporaryWorkData.value.collection),
 );
 
+/** The shapes of the Collection's annotations, one per annotation, for the model's limits per carrier */
+const carriedShapes = computed<ModelAnnotationShape[]>(() =>
+  annotations.value.map(getAnnotationShape).filter((shape): shape is ModelAnnotationShape => shape !== undefined),
+);
+
 const annotationMenu = useTemplateRef<InstanceType<typeof TieredMenu>>("annotation-menu");
 
 const annotationMenuItems: ComputedRef<MenuItem[]> = computed(() => {
@@ -110,25 +119,13 @@ const annotationMenuItems: ComputedRef<MenuItem[]> = computed(() => {
     .map((shape: ModelAnnotationShape) => ({
       label: shape.type,
       annotationShape: shape,
+      disabled: !canAddAnnotation(shape),
       command: () => handleAnnotationButtonClick(shape),
     }));
 });
 
-/**
- * Opens the annotation type menu, or creates the annotation directly if there is only one type.
- *
- * @param {Event} event - The click event, used to anchor the menu.
- * @returns {void} This function does not return any value.
- */
-function handleAddAnnotationClick(event: Event): void {
-  const items: MenuItem[] = annotationMenuItems.value;
-
-  if (items.length === 1) {
-    items[0].command?.({ originalEvent: event, item: items[0] });
-  } else {
-    annotationMenu.value?.toggle(event);
-  }
-}
+/** Whether the model allows no further annotation of any type on the Collection */
+const isAnnotationLimitReached = computed<boolean>(() => annotationMenuItems.value.every((item) => item.disabled));
 
 enrichCollectionData();
 
@@ -150,6 +147,54 @@ watch(
 onBeforeUnmount(commitActiveField);
 
 /**
+ * Whether the model allows another annotation of the shape on the Collection (upper bound of its `HAS_ANNOTATION`
+ * relation per carrier). Without a resolvable classifier, nothing is restricted.
+ *
+ * @param {ModelAnnotationShape} shape - The annotation shape.
+ * @returns {boolean} `true` if it can be added.
+ */
+function canAddAnnotation(shape: ModelAnnotationShape): boolean {
+  const carrierRef: string | null = getClassifierRef(getModelContext(), temporaryWorkData.value.collection);
+
+  return !carrierRef || canAddCarriedAnnotation(getModelContext(), carrierRef, shape, carriedShapes.value);
+}
+
+/**
+ * Whether the model allows deleting the annotation (lower bound of its `HAS_ANNOTATION` relation per carrier).
+ *
+ * @param {Pick<EditNode, "shapeRef">} annotation - The annotation.
+ * @returns {boolean} `true` if it can be deleted.
+ */
+function canDeleteAnnotation(annotation: Pick<EditNode, "shapeRef">): boolean {
+  const carrierRef: string | null = getClassifierRef(getModelContext(), temporaryWorkData.value.collection);
+  const shape: ModelAnnotationShape | undefined = getAnnotationShape(annotation);
+
+  return !carrierRef || !shape || canDeleteCarriedAnnotation(getModelContext(), carrierRef, shape, carriedShapes.value);
+}
+
+/**
+ * The relation from the shown Collection to a new annotation.
+ *
+ * @param {AnnotationNode} annotation - The new annotation.
+ * @returns {ElementRelation} The `HAS_ANNOTATION` relation.
+ */
+function carrierRelationOf(annotation: AnnotationNode): ElementRelation {
+  const collection: CollectionNode = initialTemporaryWorkData.value.collection;
+
+  return {
+    from: collection.properties.uuid,
+    relationRef: relationRefOf(
+      getModelContext(),
+      collection.classifierRef ?? BASE_NODE_REF.Collection,
+      "HAS_ANNOTATION",
+      annotation.classifierRef ?? BASE_NODE_REF.Annotation,
+    ),
+    type: "HAS_ANNOTATION",
+    to: annotation.properties.uuid,
+  };
+}
+
+/**
  * Blurs the focused element inside the pane, which saves it via the focusout/blur handlers.
  *
  * @returns {void} This function does not return any value.
@@ -163,13 +208,12 @@ function commitActiveField(): void {
 }
 
 /**
- * Validates the Collection label.
+ * Fills in the missing properties of the collection's type with `null`.
  *
- * @param {unknown} value - The label.
- * @returns {string | null} The validation message, or `null` if the label is valid.
+ * @returns {void} This function does not return any value.
  */
-function validateLabel(value: unknown): string | null {
-  return typeof value === "string" && value.trim() !== "" ? null : "The name must not be empty.";
+function enrichCollectionData(): void {
+  fillMissingProperties(temporaryWorkData.value.collection, getCollectionAttributes(temporaryWorkData.value.collection));
 }
 
 function findAnnotationByUuid(uuid: string): AnnotationNode | undefined {
@@ -182,6 +226,160 @@ function findAnnotationByUuid(uuid: string): AnnotationNode | undefined {
   }
 
   return found as unknown as AnnotationNode;
+}
+
+/**
+ * Opens the annotation type menu, or creates the annotation directly if there is only one type.
+ *
+ * @param {Event} event - The click event, used to anchor the menu.
+ * @returns {void} This function does not return any value.
+ */
+function handleAddAnnotationClick(event: Event): void {
+  const items: MenuItem[] = annotationMenuItems.value;
+
+  if (items.length === 1) {
+    items[0].command?.({ originalEvent: event, item: items[0] });
+  } else {
+    annotationMenu.value?.toggle(event);
+  }
+}
+
+/**
+ * Creates an annotation of the given shape on the Collection: through the modal if the shape has constraints,
+ * otherwise saved right away. Ignored while such a save is running or if the model allows no further annotation of the
+ * shape.
+ *
+ * @param {ModelAnnotationShape} shape - The annotation shape.
+ * @returns {void} This function does not return any value.
+ */
+function handleAnnotationButtonClick(shape: ModelAnnotationShape): void {
+  if (annotationCreationRunning.value || !canAddAnnotation(shape)) {
+    return;
+  }
+
+  const newAnnotation: AnnotationNode = createAnnotation({ shape });
+  const changed: EditGraph = cloneDeep(graph.value);
+
+  createNode(changed, toGraphNode(getModelContext(), newAnnotation));
+  addRelation(changed, carrierRelationOf(newAnnotation));
+
+  if (annotationHasConstraints(shape)) {
+    openAnnotationModal(changed, newAnnotation.properties.uuid, `Add new ${shape.type} annotation`);
+  } else {
+    annotationCreationRunning.value = true;
+
+    void saveGraph(changed).finally(() => {
+      annotationCreationRunning.value = false;
+    });
+  }
+}
+
+/**
+ * Applies a graph the {@linkcode CreateCollectionAnnotationModal} saved.
+ *
+ * @param {EditGraph} saved - The graph as it was saved.
+ * @param {WriteResponse} result - The server's response to the save.
+ * @returns {void} This function does not return any value.
+ */
+function handleAnnotationSaved(saved: EditGraph, result: WriteResponse): void {
+  applySavedChanges(graph.value, saved, result);
+}
+
+/**
+ * Deletes the annotation of the open confirmation and closes the popup on success.
+ *
+ * @param {() => void} closePopup - Closes the confirmation popup.
+ * @returns {Promise<void>} Resolves when the deletion is done.
+ */
+async function handleConfirmDeletion(closePopup: () => void): Promise<void> {
+  const uuid: string | null = annotationPendingDeletion.value;
+  const annotation: AnnotationNode | undefined = uuid ? findAnnotationByUuid(uuid) : undefined;
+
+  if (!uuid || !annotation || deletionRunning.value) {
+    return;
+  }
+
+  const changed: EditGraph = cloneDeep(graph.value);
+
+  deleteNode(changed, uuid);
+  deletionRunning.value = true;
+
+  try {
+    if (await saveGraph(changed)) {
+      annotationPendingDeletion.value = null;
+      closePopup();
+    }
+  } finally {
+    deletionRunning.value = false;
+  }
+}
+
+/**
+ * Opens the deletion confirmation next to the annotation.
+ *
+ * @param {string} uuid - UUID of the annotation in `annotations`.
+ * @param {Event} event - The click event, used to anchor the confirmation popup.
+ * @returns {void} This function does not return any value.
+ */
+function handleDeleteAnnotation(uuid: string, event: Event): void {
+  const annotation: AnnotationNode | undefined = findAnnotationByUuid(uuid);
+
+  // Don't switch to another annotation while a deletion is running
+  if (!annotation || deletionRunning.value || !canDeleteAnnotation(annotation)) {
+    return;
+  }
+
+  annotationPendingDeletion.value = uuid;
+
+  confirm.require({
+    group: "annotation-delete",
+    target: event.currentTarget as HTMLElement,
+    message: `Delete this “${annotation.properties.type}” annotation?`,
+  });
+}
+
+/**
+ * Opens the {@linkcode CreateCollectionAnnotationModal} for an existing annotation.
+ *
+ * @param {string} uuid - UUID of the annotation in `annotations`.
+ * @returns {void} This function does not return any value.
+ */
+function handleEditAnnotation(uuid: string): void {
+  const annotation: AnnotationNode | undefined = findAnnotationByUuid(uuid);
+
+  if (!annotation) {
+    return;
+  }
+
+  if (!getAnnotationShape(annotation)) {
+    addToastMessage({
+      severity: "warn",
+      summary: "Annotation type not configured",
+      detail: `"${annotation.properties.type}" annotations can't be edited, since the type is not configured for this ${displayLabel.value}.`,
+    });
+    return;
+  }
+
+  openAnnotationModal(cloneDeep(graph.value), uuid, `Edit ${annotation.properties.type} annotation`);
+}
+
+/**
+ * Opens the {@linkcode CreateCollectionAnnotationModal}, which saves the annotation itself.
+ *
+ * @param {EditGraph} changed - A copy of the graph to edit in, with the new annotation already in it when creating.
+ * @param {string} annotationUuid - UUID of the annotation to edit.
+ * @param {string} header - The modal header.
+ * @returns {void} This function does not return any value.
+ */
+function openAnnotationModal(changed: EditGraph, annotationUuid: string, header: string): void {
+  const instance: DynamicDialogInstance = dialog.open(CreateCollectionAnnotationModal, {
+    props: { ...ANNOTATION_MODAL_PROPS, header },
+    data: { graph: changed, annotationUuid },
+    emits: { onSaved: handleAnnotationSaved },
+    onClose: () => destroyModalInstance(instance),
+  });
+
+  createModalInstance(instance);
 }
 
 /**
@@ -213,166 +411,6 @@ async function saveGraph(changed: EditGraph): Promise<boolean> {
 }
 
 /**
- * Applies a graph the {@linkcode CreateCollectionAnnotationModal} saved.
- *
- * @param {EditGraph} saved - The graph as it was saved.
- * @param {WriteResponse} result - The server's response to the save.
- * @returns {void} This function does not return any value.
- */
-function handleAnnotationSaved(saved: EditGraph, result: WriteResponse): void {
-  applySavedChanges(graph.value, saved, result);
-}
-
-/**
- * The relation from the shown Collection to a new annotation.
- *
- * @param {AnnotationNode} annotation - The new annotation.
- * @returns {ElementRelation} The `HAS_ANNOTATION` relation.
- */
-function carrierRelationOf(annotation: AnnotationNode): ElementRelation {
-  const collection: CollectionNode = initialTemporaryWorkData.value.collection;
-
-  return {
-    from: collection.properties.uuid,
-    relationRef: relationRefOf(
-      getModelContext(),
-      collection.classifierRef ?? BASE_NODE_REF.Collection,
-      "HAS_ANNOTATION",
-      annotation.classifierRef ?? BASE_NODE_REF.Annotation,
-    ),
-    type: "HAS_ANNOTATION",
-    to: annotation.properties.uuid,
-  };
-}
-
-/**
- * Fills in the missing properties of the collection's type with `null`.
- *
- * @returns {void} This function does not return any value.
- */
-function enrichCollectionData(): void {
-  fillMissingProperties(temporaryWorkData.value.collection, getCollectionAttributes(temporaryWorkData.value.collection));
-}
-
-/**
- * Creates an annotation of the given shape on the Collection: through the modal if the shape has constraints,
- * otherwise saved right away.
- *
- * @param {ModelAnnotationShape} shape - The annotation shape.
- * @returns {void} This function does not return any value.
- */
-function handleAnnotationButtonClick(shape: ModelAnnotationShape): void {
-  const newAnnotation: AnnotationNode = createAnnotation({ shape });
-  const changed: EditGraph = cloneDeep(graph.value);
-
-  createNode(changed, toGraphNode(getModelContext(), newAnnotation));
-  addRelation(changed, carrierRelationOf(newAnnotation));
-
-  if (annotationHasConstraints(shape)) {
-    openAnnotationModal(changed, newAnnotation.properties.uuid, `Add new ${shape.type} annotation`);
-  } else {
-    void saveGraph(changed);
-  }
-}
-
-/**
- * Opens the {@linkcode CreateCollectionAnnotationModal}, which saves the annotation itself.
- *
- * @param {EditGraph} changed - A copy of the graph to edit in, with the new annotation already in it when creating.
- * @param {string} annotationUuid - UUID of the annotation to edit.
- * @param {string} header - The modal header.
- * @returns {void} This function does not return any value.
- */
-function openAnnotationModal(changed: EditGraph, annotationUuid: string, header: string): void {
-  createModalInstance(
-    dialog.open(CreateCollectionAnnotationModal, {
-      props: { ...ANNOTATION_MODAL_PROPS, header },
-      data: { graph: changed, annotationUuid },
-      emits: { onSaved: handleAnnotationSaved },
-      onClose: destroyModalInstance,
-    }),
-  );
-}
-
-/**
- * Opens the removal confirmation next to the annotation.
- *
- * @param {string} uuid - UUID of the annotation in `annotations`.
- * @param {Event} event - The click event, used to anchor the confirmation popup.
- * @returns {void} This function does not return any value.
- */
-function handleRemoveAnnotation(uuid: string, event: Event): void {
-  const annotation: AnnotationNode | undefined = findAnnotationByUuid(uuid);
-
-  // Don't switch to another annotation while a deletion is running
-  if (!annotation || removalRunning.value) {
-    return;
-  }
-
-  annotationPendingRemoval.value = uuid;
-
-  confirm.require({
-    group: "annotation-remove",
-    target: event.currentTarget as HTMLElement,
-    message: `Remove this “${annotation.properties.type}” annotation?`,
-  });
-}
-
-/**
- * Deletes the annotation of the open confirmation and closes the popup on success.
- *
- * @param {() => void} closePopup - Closes the confirmation popup.
- * @returns {Promise<void>} Resolves when the deletion is done.
- */
-async function handleConfirmRemoval(closePopup: () => void): Promise<void> {
-  const uuid: string | null = annotationPendingRemoval.value;
-  const annotation: AnnotationNode | undefined = uuid ? findAnnotationByUuid(uuid) : undefined;
-
-  if (!uuid || !annotation || removalRunning.value) {
-    return;
-  }
-
-  const changed: EditGraph = cloneDeep(graph.value);
-
-  deleteNode(changed, uuid);
-  removalRunning.value = true;
-
-  try {
-    if (await saveGraph(changed)) {
-      annotationPendingRemoval.value = null;
-      closePopup();
-    }
-  } finally {
-    removalRunning.value = false;
-  }
-}
-
-/**
- * Opens the {@linkcode CreateCollectionAnnotationModal} for an existing annotation.
- *
- * @param {string} uuid - UUID of the annotation in `annotations`.
- * @returns {void} This function does not return any value.
- */
-function handleEditAnnotation(uuid: string): void {
-  const annotation: AnnotationNode | undefined = findAnnotationByUuid(uuid);
-
-  if (!annotation) {
-    return;
-  }
-
-  if (!getAnnotationShape(annotation)) {
-    addToastMessage({
-      severity: "warn",
-      summary: "Annotation type not configured",
-      detail: `"${annotation.properties.type}" annotations can't be edited, since the type is not configured for this ${displayLabel.value}.`,
-    });
-    return;
-  }
-
-  openAnnotationModal(cloneDeep(graph.value), uuid, `Edit ${annotation.properties.type} annotation`);
-}
-
-/**
  * Shows the saved properties of a Collection in its entries in the hierarchy columns.
  *
  * @param {CollectionNode} data - The saved Collection.
@@ -384,6 +422,16 @@ function transferDataToListItems(data: CollectionNode): void {
     entry.node.nodeLabels = data.nodeLabels;
     entry.node.classifierRef = data.classifierRef;
   });
+}
+
+/**
+ * Validates the Collection label.
+ *
+ * @param {unknown} value - The label.
+ * @returns {string | null} The validation message, or `null` if the label is valid.
+ */
+function validateLabel(value: unknown): string | null {
+  return typeof value === "string" && value.trim() !== "" ? null : "The name must not be empty.";
 }
 </script>
 
@@ -443,9 +491,10 @@ function transferDataToListItems(data: CollectionNode): void {
             :key="annotation.properties.uuid"
             :graph="graph"
             :annotation-uuid="annotation.properties.uuid"
-            :disabled="removalRunning && annotationPendingRemoval === annotation.properties.uuid"
+            :disabled="deletionRunning && annotationPendingDeletion === annotation.properties.uuid"
+            :required="!canDeleteAnnotation(annotation)"
             @edit="handleEditAnnotation(annotation.properties.uuid)"
-            @remove="handleRemoveAnnotation(annotation.properties.uuid, $event)"
+            @delete="handleDeleteAnnotation(annotation.properties.uuid, $event)"
           />
           <div v-if="availableAnnotationShapes.length > 0" class="annotation-button-pane">
             <Button
@@ -456,6 +505,9 @@ function transferDataToListItems(data: CollectionNode): void {
               variant="outlined"
               size="small"
               aria-haspopup="true"
+              :loading="annotationCreationRunning"
+              :disabled="annotationCreationRunning || isAnnotationLimitReached"
+              :title="isAnnotationLimitReached ? 'The model allows no more annotations here' : undefined"
               @click="handleAddAnnotationClick($event)"
             />
             <TieredMenu ref="annotation-menu" :model="annotationMenuItems" popup>
@@ -470,18 +522,18 @@ function transferDataToListItems(data: CollectionNode): void {
               </template>
             </TieredMenu>
           </div>
-          <ConfirmPopup group="annotation-remove">
+          <ConfirmPopup group="annotation-delete">
             <template #container="{ message, acceptCallback }">
-              <div class="remove-confirmation">
+              <div class="delete-confirmation">
                 <span>{{ message.message }}</span>
                 <Button
                   icon="icon-trash-2"
-                  label="Remove"
+                  label="Delete"
                   severity="danger"
                   size="small"
-                  :loading="removalRunning"
-                  :disabled="removalRunning"
-                  @click="handleConfirmRemoval(acceptCallback)"
+                  :loading="deletionRunning"
+                  :disabled="deletionRunning"
+                  @click="handleConfirmDeletion(acceptCallback)"
                 />
               </div>
             </template>
@@ -585,7 +637,7 @@ function transferDataToListItems(data: CollectionNode): void {
   border-style: dashed;
 }
 
-.remove-confirmation {
+.delete-confirmation {
   display: flex;
   align-items: center;
   gap: 0.75rem;

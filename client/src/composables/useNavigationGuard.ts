@@ -1,10 +1,10 @@
 import { useAppStore } from "../store/app";
 
 export function useNavigationGuard() {
-  const { activeModal } = useAppStore();
+  const { openModals } = useAppStore();
 
   function hasOpenModal(): boolean {
-    if (!activeModal.value) {
+    if (openModals.value.length === 0) {
       return true;
     }
 

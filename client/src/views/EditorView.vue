@@ -137,13 +137,27 @@ const activeResizer = ref<string>("");
 /** What each kind of parse issue means for the user. Shown in the toast (warnings) and in the parse error dialog (errors). */
 const PARSE_ISSUE_CONSEQUENCES: Record<StandoffParseIssue["reason"], string> = {
   clampedGap: "The repaired structure is stored with the next save.",
-  textMismatch: "Annotations may be displayed at the wrong position, and saving can write these positions to the database.",
-  unconfiguredType:
-    "Annotations of types that are not in the model were found. Saving removes their data that the model doesn't define.",
+  droppedStructure: "Saving would delete these structure elements, so saving is disabled.",
+  invalidSelector: "These annotations can't be shown, and saving would delete them, so saving is disabled.",
+  textMismatch: "Annotations may be shown at the wrong place, and saving would store the wrong text, so saving is disabled.",
+  unconfiguredType: "Saving removes the data of these annotations that the guidelines don't define.",
 };
 
 /** The parse errors of the current document, displayed in the parse error dialog. */
 const parseErrors = ref<StandoffParseIssue[]>([]);
+
+/** Why the document can't be saved, `undefined` if it can. Parse errors that saving would turn into wrong data block it. */
+const saveBlockedReason = computed<string | undefined>(() => {
+  if (parseErrors.value.some((e) => e.reason === "droppedStructure")) {
+    return "Saving is disabled, since some structure elements don't fit into the document structure.";
+  } else if (parseErrors.value.some((e) => e.reason === "invalidSelector")) {
+    return "Saving is disabled, since some annotations have no valid position in the text.";
+  } else if (parseErrors.value.some((e) => e.reason === "textMismatch")) {
+    return "Saving is disabled, since the displayed text differs from the saved text.";
+  }
+
+  return undefined;
+});
 
 /** The consequences of the current parse errors, one per kind of error. */
 const parseErrorConsequences = computed<string[]>(() =>
@@ -233,7 +247,7 @@ function getEmptyNodes(): DocNode[] {
 }
 
 async function handleSaveChanges(): Promise<void> {
-  if (asyncOperationRunning.value || !tiptap.value || !text.value) {
+  if (asyncOperationRunning.value || saveBlockedReason.value || !tiptap.value || !text.value) {
     return;
   }
 
@@ -571,7 +585,7 @@ watch(
           <div
             v-for="(error, index) in parseErrors"
             :key="index"
-            class="flex items-start gap-3 rounded-md border border-(--p-red-200) bg-(--p-red-50) p-3 text-(--p-red-700)"
+            class="flex items-start gap-3 text-sm rounded-md border border-(--p-red-200) bg-(--p-red-50) p-3 text-sm text-(--p-red-700)"
           >
             <i class="icon-alert-triangle mt-0.5 shrink-0 text-xl" aria-hidden="true" />
             <span>{{ error.message }}</span>
@@ -579,7 +593,7 @@ watch(
           <div
             v-for="consequence in parseErrorConsequences"
             :key="consequence"
-            class="rounded-md border border-(--p-yellow-300) bg-(--p-yellow-50) p-3 text-(--p-yellow-900)"
+            class="rounded-md border border-(--p-yellow-300) bg-(--p-yellow-50) p-3 text-sm text-(--p-yellow-900)"
           >
             {{ consequence }}
           </div>
@@ -608,6 +622,7 @@ watch(
 
       <EditorActionButtonsPane
         :disabled="asyncOperationRunning"
+        :save-blocked-reason="saveBlockedReason"
         @save="handleSaveChanges"
         @cancel="handleCancelChanges"
         @log-json="console.log(tiptap?.state.doc)"

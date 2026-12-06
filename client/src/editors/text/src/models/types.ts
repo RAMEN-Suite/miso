@@ -185,12 +185,13 @@ export interface BlockClassificationRange {
  * A problem found while a standoff document is parsed into a tiptap document.
  * - `warning`: the document was repaired while parsing (e.g. orphaned text merged into a neighbouring node). No data
  *    are lost, the repaired state is written to the database on the next save.
- * - `error`: the parsed document does not match the stored data, or contains annotations without an annotation shape
- *    in the model. Saving it can corrupt the stored data, so the user should be asked before continuing.
+ * - `error`: the parsed document does not match the stored data, misses structural annotations, contains annotations
+ *    whose selector doesn't fit the text or annotations without an annotation shape in the model. Saving it can corrupt
+ *    the stored data, so the user should be asked before continuing.
  */
 export interface StandoffParseIssue {
   severity: "warning" | "error";
-  reason: "clampedGap" | "textMismatch" | "unconfiguredType";
+  reason: "clampedGap" | "droppedStructure" | "invalidSelector" | "textMismatch" | "unconfiguredType";
   message: string;
 }
 

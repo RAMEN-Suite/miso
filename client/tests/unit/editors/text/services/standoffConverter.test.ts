@@ -143,7 +143,7 @@ describe("annotations without a shape", () => {
       {
         severity: "error",
         reason: "unconfiguredType",
-        message: '2 annotation(s) of type "unknownType" have no annotation shape in the model.',
+        message: '2 annotation(s) of the type "unknownType" are not defined in the project\'s guidelines.',
       },
     ]);
   });

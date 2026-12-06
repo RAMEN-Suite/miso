@@ -812,6 +812,9 @@ export default class StandoffConverter {
    * Whether a zero-point annotation lies in a leaf's range. A zero point stands before the char at `start`
    * (`start === end`), so one at the end of the text (offset `text.length`) belongs to the last leaf.
    *
+   * Between two adjacent blocks, the end of the first and the start of the second share one index, so a zero point
+   * there always belongs to the second block (also when it was placed at the end of the first one).
+   *
    * @param {Annotation} a The zero-point (including hardBreak) annotation.
    * @param {TextRange} range The leaf's inclusive char range.
    * @returns {boolean} `true` if the annotation's offset belongs to this leaf.

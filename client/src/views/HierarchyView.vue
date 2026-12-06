@@ -13,7 +13,7 @@ import { useSmartViewsStore } from "../store/smartViews.ts";
 import { SmartView, Tag } from "../models/types.ts";
 import { useTagsStore } from "../store/tags.ts";
 import { normalizeTagColor } from "../config/tags.ts";
-import { useScroll } from "@vueuse/core";
+import { useEventListener, useScroll } from "@vueuse/core";
 import { useHotkey } from "@tanstack/vue-hotkeys";
 import { useDeleteHierarchySelection } from "../composables/useDeleteHierarchySelection.ts";
 
@@ -55,6 +55,12 @@ const columnsTrack = useTemplateRef<HTMLDivElement>("columns-track");
 initialize();
 
 onUnmounted(() => setRoot({ kind: "database" }));
+
+useEventListener(window, "beforeunload", (event: BeforeUnloadEvent) => {
+  if (hasPendingUpdates.value || activeModal.value) {
+    event.preventDefault();
+  }
+});
 
 // Hotkeys only fire while the focus is inside the columns (not in their search inputs) and no modal is open
 const canUseHotkeys = (): boolean => !activeModal.value;

@@ -1,4 +1,5 @@
 import { ref, Ref } from "vue";
+import { useEventListener } from "@vueuse/core";
 import { CollectionNode, ContentNode, ModelAttribute } from "../models/types";
 import NetworkError from "../errors/network.error";
 import { useAppStore } from "../store/app";
@@ -108,6 +109,12 @@ export function useInlinePropertySave<T extends PatchableNode>(draft: () => T, s
   /** The last save per property name. A new save of the property waits for it, so they commit in order. */
   const lastSaves = new Map<string, Promise<unknown>>();
 
+  useEventListener(window, "beforeunload", (event: BeforeUnloadEvent) => {
+    if (hasUncommittedChanges()) {
+      event.preventDefault();
+    }
+  });
+
   /**
    * Saves an editable property, validated against the model and the inputs in its row.
    *
@@ -203,6 +210,19 @@ export function useInlinePropertySave<T extends PatchableNode>(draft: () => T, s
     if (savesOnChange(field)) {
       commitField(field, null);
     }
+  }
+
+  /**
+   * Whether an input holds a value that isn't saved, e.g. one still being typed or an invalid one.
+   *
+   * Used to warn the user before leaving the route/page.
+   *
+   * @returns {boolean} Whether a property of the draft differs from the saved node.
+   */
+  function hasUncommittedChanges(): boolean {
+    const savedProperties: Record<string, unknown> = saved().properties;
+
+    return Object.entries(draft().properties).some(([name, value]) => !isSameValue(value, savedProperties[name]));
   }
 
   /**

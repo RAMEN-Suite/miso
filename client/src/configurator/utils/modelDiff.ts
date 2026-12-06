@@ -19,7 +19,7 @@ export interface AttributeChange {
   name: string;
   /** What changed, e.g. `renamed from "hand"`, `options removed: "a", "b"` */
   details: string[];
-  /** Stored data has to be migrated: properties are stored by name */
+  /** Stored data has to be migrated or cleaned up: properties are stored by name (renamed, retyped, options or attribute removed) */
   needsDataMigration: boolean;
 }
 
@@ -32,7 +32,10 @@ export interface ElementChange {
   name: string;
   details: string[];
   attributes: AttributeChange[];
-  /** Stored data has to be migrated: labels, annotation `type`s, relationship types and property names are names */
+  /**
+   * Stored data has to be migrated or cleaned up: labels, annotation `type`s, relationship types and property names are
+   * names (renamed or removed elements, lineage changes, removed carriers, attribute changes that need it)
+   */
   needsDataMigration: boolean;
 }
 
@@ -42,100 +45,31 @@ interface ComparedElement {
   owner?: AttributeOwner;
 }
 
-/**
- * Compares two versions of a model.
- *
- * @param {ModelContext} previous - The context of the current model.
- * @param {ModelContext} next - The context of the new model (same settings, new `model`).
- * @returns {ElementChange[]} The changed elements: classifiers, then annotation shapes, then relations, each in model
- *   order (removed ones after the others).
- */
-export function diffModels(previous: ModelContext, next: ModelContext): ElementChange[] {
-  const previousCarriers: Map<string, string[]> = carrierNamesByShape(previous);
-  const nextCarriers: Map<string, string[]> = carrierNamesByShape(next);
-
-  const classifiers: ElementChange[] = diffElements(
-    "classifier",
-    nodesByRef(previous),
-    nodesByRef(next),
-    previous,
-    next,
-    (ref) => {
-      const before: string[] = lineageNames(previous, ref);
-      const after: string[] = lineageNames(next, ref);
-
-      return before.join(" > ") === after.join(" > ") ? [] : [`lineage changed: ${before.join(" > ")} -> ${after.join(" > ")}`];
-    },
-  );
-
-  const annotations: ElementChange[] = diffElements(
-    "annotation",
-    shapesByRef(previous),
-    shapesByRef(next),
-    previous,
-    next,
-    (ref) => {
-      const before: string[] = previousCarriers.get(ref) ?? [];
-      const after: string[] = nextCarriers.get(ref) ?? [];
-      const added: string[] = after.filter((name) => !before.includes(name));
-      const removed: string[] = before.filter((name) => !after.includes(name));
-
-      return [
-        ...(added.length > 0 ? [`now on ${added.join(", ")}`] : []),
-        ...(removed.length > 0 ? [`no longer on ${removed.join(", ")}`] : []),
-      ];
-    },
-  );
-
-  const relations: ElementChange[] = diffElements("relation", relationsByRef(previous), relationsByRef(next), previous, next);
-
-  return [...classifiers, ...annotations, ...relations];
+/** Kind-specific details of a changed element, e.g. its lineage or carriers */
+interface ExtraDetails {
+  details: string[];
+  needsDataMigration: boolean;
 }
 
-/** Compares the elements of one kind: added, removed, renamed, attributes and the kind-specific details */
-function diffElements(
-  kind: ElementChange["kind"],
-  before: Map<string, ComparedElement>,
-  after: Map<string, ComparedElement>,
-  previous: ModelContext,
-  next: ModelContext,
-  extraDetails: (ref: string) => string[] = () => [],
-): ElementChange[] {
-  const changes: ElementChange[] = [];
+function attributesByRef(owner: AttributeOwner): Map<string, Attribute> {
+  const attributes: readonly Attribute[] = "properties" in owner ? owner.properties : owner.attributes;
 
-  for (const [ref, element] of after) {
-    const old: ComparedElement | undefined = before.get(ref);
+  return new Map(attributes.map((attribute) => [`${owner.modelId}:${attribute.id}`, attribute]));
+}
 
-    if (!old) {
-      changes.push({ kind, ref, change: "added", name: element.name, details: [], attributes: [], needsDataMigration: false });
-      continue;
-    }
+/** The names of the nodes that may carry each annotation shape, by shape ref */
+function carrierNamesByShape(context: ModelContext): Map<string, string[]> {
+  const carriers = new Map<string, string[]>();
 
-    const renamed: boolean = old.name !== element.name;
-    const details: string[] = [...(renamed ? [`renamed from "${old.name}"`] : []), ...extraDetails(ref)];
-    const attributes: AttributeChange[] =
-      old.owner && element.owner ? diffAttributes(previous, old.owner, next, element.owner) : [];
+  for (const [ref, node] of nodesByRef(context)) {
+    for (const shape of getShapesForNode(context, ref)) {
+      const shapeRef: string = shapeRefOf(shape);
 
-    if (details.length > 0 || attributes.length > 0) {
-      changes.push({
-        kind,
-        ref,
-        change: "changed",
-        name: element.name,
-        details,
-        attributes,
-        needsDataMigration: renamed || attributes.some((attribute) => attribute.needsDataMigration),
-      });
+      carriers.set(shapeRef, [...(carriers.get(shapeRef) ?? []), node.name]);
     }
   }
 
-  for (const [ref, element] of before) {
-    if (!after.has(ref)) {
-      changes.push({ kind, ref, change: "removed", name: element.name, details: [], attributes: [], needsDataMigration: false });
-    }
-  }
-
-  return changes;
+  return carriers;
 }
 
 /** Compares the attributes an element declares itself */
@@ -202,17 +136,123 @@ function diffAttributes(
 
   for (const [attributeRef, attribute] of before) {
     if (!after.has(attributeRef)) {
-      changes.push({ attributeRef, change: "removed", name: attribute.name, details: [], needsDataMigration: false });
+      changes.push({ attributeRef, change: "removed", name: attribute.name, details: [], needsDataMigration: true });
     }
   }
 
   return changes;
 }
 
-function attributesByRef(owner: AttributeOwner): Map<string, Attribute> {
-  const attributes: readonly Attribute[] = "properties" in owner ? owner.properties : owner.attributes;
+/** Compares the elements of one kind: added, removed, renamed, attributes and the kind-specific details */
+function diffElements(
+  kind: ElementChange["kind"],
+  before: Map<string, ComparedElement>,
+  after: Map<string, ComparedElement>,
+  previous: ModelContext,
+  next: ModelContext,
+  extraDetails: (ref: string) => ExtraDetails = () => ({ details: [], needsDataMigration: false }),
+): ElementChange[] {
+  const changes: ElementChange[] = [];
 
-  return new Map(attributes.map((attribute) => [`${owner.modelId}:${attribute.id}`, attribute]));
+  for (const [ref, element] of after) {
+    const old: ComparedElement | undefined = before.get(ref);
+
+    if (!old) {
+      changes.push({ kind, ref, change: "added", name: element.name, details: [], attributes: [], needsDataMigration: false });
+      continue;
+    }
+
+    const renamed: boolean = old.name !== element.name;
+    const extra: ExtraDetails = extraDetails(ref);
+    const details: string[] = [...(renamed ? [`renamed from "${old.name}"`] : []), ...extra.details];
+    const attributes: AttributeChange[] =
+      old.owner && element.owner ? diffAttributes(previous, old.owner, next, element.owner) : [];
+
+    if (details.length > 0 || attributes.length > 0) {
+      changes.push({
+        kind,
+        ref,
+        change: "changed",
+        name: element.name,
+        details,
+        attributes,
+        needsDataMigration: renamed || extra.needsDataMigration || attributes.some((attribute) => attribute.needsDataMigration),
+      });
+    }
+  }
+
+  for (const [ref, element] of before) {
+    if (!after.has(ref)) {
+      // Stored nodes, annotations or relationships of a removed element are left without a model element
+      changes.push({ kind, ref, change: "removed", name: element.name, details: [], attributes: [], needsDataMigration: true });
+    }
+  }
+
+  return changes;
+}
+
+/**
+ * Compares two versions of a model.
+ *
+ * @param {ModelContext} previous - The context of the current model.
+ * @param {ModelContext} next - The context of the new model (same settings, new `model`).
+ * @returns {ElementChange[]} The changed elements: classifiers, then annotation shapes, then relations, each in model
+ *   order (removed ones after the others).
+ */
+export function diffModels(previous: ModelContext, next: ModelContext): ElementChange[] {
+  const previousCarriers: Map<string, string[]> = carrierNamesByShape(previous);
+  const nextCarriers: Map<string, string[]> = carrierNamesByShape(next);
+
+  const classifiers: ElementChange[] = diffElements(
+    "classifier",
+    nodesByRef(previous),
+    nodesByRef(next),
+    previous,
+    next,
+    (ref) => {
+      const before: string[] = lineageNames(previous, ref);
+      const after: string[] = lineageNames(next, ref);
+
+      // Nodes are stored with the labels of their whole lineage
+      if (before.join(" > ") === after.join(" > ")) {
+        return { details: [], needsDataMigration: false };
+      }
+
+      return { details: [`lineage changed: ${before.join(" > ")} -> ${after.join(" > ")}`], needsDataMigration: true };
+    },
+  );
+
+  const annotations: ElementChange[] = diffElements(
+    "annotation",
+    shapesByRef(previous),
+    shapesByRef(next),
+    previous,
+    next,
+    (ref) => {
+      const before: string[] = previousCarriers.get(ref) ?? [];
+      const after: string[] = nextCarriers.get(ref) ?? [];
+      const added: string[] = after.filter((name) => !before.includes(name));
+      const removed: string[] = before.filter((name) => !after.includes(name));
+
+      return {
+        details: [
+          ...(added.length > 0 ? [`now on ${added.join(", ")}`] : []),
+          ...(removed.length > 0 ? [`no longer on ${removed.join(", ")}`] : []),
+        ],
+        // Stored annotations on a removed carrier are no longer allowed there
+        needsDataMigration: removed.length > 0,
+      };
+    },
+  );
+
+  const relations: ElementChange[] = diffElements("relation", relationsByRef(previous), relationsByRef(next), previous, next);
+
+  return [...classifiers, ...annotations, ...relations];
+}
+
+/** Names of a node's lineage, base first */
+function lineageNames(context: ModelContext, ref: string): string[] {
+  return context.model.getNodeLineage(ref).map((item) => item.name);
 }
 
 function nodesByRef(context: ModelContext): Map<string, ComparedElement> {
@@ -220,15 +260,6 @@ function nodesByRef(context: ModelContext): Map<string, ComparedElement> {
     context.config.model.classifiers
       .filter((classifier): classifier is Node & { modelId: string } => classifier.kind === "Node")
       .map((node): [string, ComparedElement] => [`${node.modelId}:${node.id}`, { name: node.name, owner: node }]),
-  );
-}
-
-function shapesByRef(context: ModelContext): Map<string, ComparedElement> {
-  return new Map(
-    context.config.model.annotations.map((shape): [string, ComparedElement] => [
-      shapeRefOf(shape),
-      { name: shape.type, owner: shape },
-    ]),
   );
 }
 
@@ -241,22 +272,11 @@ function relationsByRef(context: ModelContext): Map<string, ComparedElement> {
   );
 }
 
-/** Names of a node's lineage, base first */
-function lineageNames(context: ModelContext, ref: string): string[] {
-  return context.model.getNodeLineage(ref).map((item) => item.name);
-}
-
-/** The names of the nodes that may carry each annotation shape, by shape ref */
-function carrierNamesByShape(context: ModelContext): Map<string, string[]> {
-  const carriers = new Map<string, string[]>();
-
-  for (const [ref, node] of nodesByRef(context)) {
-    for (const shape of getShapesForNode(context, ref)) {
-      const shapeRef: string = shapeRefOf(shape);
-
-      carriers.set(shapeRef, [...(carriers.get(shapeRef) ?? []), node.name]);
-    }
-  }
-
-  return carriers;
+function shapesByRef(context: ModelContext): Map<string, ComparedElement> {
+  return new Map(
+    context.config.model.annotations.map((shape): [string, ComparedElement] => [
+      shapeRefOf(shape),
+      { name: shape.type, owner: shape },
+    ]),
+  );
 }

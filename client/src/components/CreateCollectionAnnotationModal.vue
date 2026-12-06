@@ -8,8 +8,8 @@ import { isVisible } from "../utils/helper/modelHelper";
 import { useAppStore } from "../store/app";
 import { getErrorMessage } from "../utils/helper/error";
 import { useConfigStore } from "../store/config";
-import { checkAnnotationValidity, cloneDeep, pruneUnconfiguredProperties } from "../utils/helper/helper";
-import { findNode, referencesOf, updateNode } from "../utils/helper/editGraph";
+import { checkAnnotationValidity, cloneDeep, isSameValue, pruneUnconfiguredProperties } from "../utils/helper/helper";
+import { findNode, hasChanges, referencesOf, updateNode } from "../utils/helper/editGraph";
 import FormPropertiesSection from "./FormPropertiesSection.vue";
 import AnnotationReferencesSection from "./AnnotationReferencesSection.vue";
 
@@ -35,6 +35,9 @@ const uuid: string = dialogRef.value.data.annotationUuid;
 const graph = ref<EditGraph>(cloneDeep(dialogRef.value.data.graph));
 
 const annotationNode = computed<AnnotationNode>(() => findNode(graph.value, uuid) as unknown as AnnotationNode);
+
+/** The properties as the modal opened with them, to skip saving when nothing was edited */
+const initialProperties: Record<string, unknown> = cloneDeep(annotationNode.value.properties);
 
 const allProperties: ModelAttribute[] = getAnnotationProperties(annotationNode.value);
 const propertyFields: ModelAttribute[] = allProperties.filter((field) => isVisible(getModelContext(), field));
@@ -68,6 +71,55 @@ function focusFirstInput(): void {
 }
 
 /**
+ * Saves the graph, emits `saved` and closes the modal. Closes without saving when nothing was edited, stays open on
+ * failure.
+ *
+ * @returns {Promise<void>} Resolves when the save is done.
+ */
+async function handleSubmit(): Promise<void> {
+  if (isLoading.value) {
+    return;
+  }
+
+  // Saving an unchanged annotation would only prune its unconfigured properties
+  if (!hasEdits()) {
+    closeModal();
+    return;
+  }
+
+  isLoading.value = true;
+
+  try {
+    const prepared: EditGraph = prepareGraph();
+    const result: WriteResponse = await api.saveGraph(prepared);
+
+    emit("saved", prepared, result);
+    closeModal();
+  } catch (error: unknown) {
+    addToastMessage({
+      severity: "error",
+      summary: "Not saved",
+      detail: getErrorMessage(error, "The annotation could not be saved."),
+      life: 8000,
+    });
+  } finally {
+    isLoading.value = false;
+  }
+}
+
+/**
+ * Whether the user changed anything: a property, a reference or (when creating) the annotation itself.
+ *
+ * @returns {boolean} Whether there is something to save.
+ */
+function hasEdits(): boolean {
+  const properties: Record<string, unknown> = annotationNode.value.properties;
+  const names = new Set<string>([...Object.keys(properties), ...Object.keys(initialProperties)]);
+
+  return hasChanges(graph.value) || [...names].some((name) => !isSameValue(properties[name], initialProperties[name]));
+}
+
+/**
  * Returns a copy of the graph, ready to send: the annotation marked as changed and pruned to the configured properties.
  *
  * @returns {EditGraph} The graph to save.
@@ -93,36 +145,6 @@ function prepareGraph(): EditGraph {
   updateNode(prepared, node);
 
   return prepared;
-}
-
-/**
- * Saves the graph, emits `saved` and closes the modal. Stays open on failure.
- *
- * @returns {Promise<void>} Resolves when the save is done.
- */
-async function handleSubmit(): Promise<void> {
-  if (isLoading.value) {
-    return;
-  }
-
-  isLoading.value = true;
-
-  try {
-    const prepared: EditGraph = prepareGraph();
-    const result: WriteResponse = await api.saveGraph(prepared);
-
-    emit("saved", prepared, result);
-    closeModal();
-  } catch (error: unknown) {
-    addToastMessage({
-      severity: "error",
-      summary: "Not saved",
-      detail: getErrorMessage(error, "The annotation could not be saved."),
-      life: 8000,
-    });
-  } finally {
-    isLoading.value = false;
-  }
 }
 </script>
 

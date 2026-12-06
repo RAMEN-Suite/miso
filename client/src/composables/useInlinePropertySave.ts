@@ -6,7 +6,7 @@ import { useAppStore } from "../store/app";
 import { useConfigStore } from "../store/config";
 import { useHierarchyStore } from "../store/hierarchy";
 import { getErrorMessage } from "../utils/helper/error";
-import { cloneDeep } from "../utils/helper/helper";
+import { cloneDeep, isSameValue } from "../utils/helper/helper";
 import {
   getOptions,
   getValueType,
@@ -75,17 +75,6 @@ export function getFieldStatusIcon(state: FieldSaveState | undefined): string {
   }
 
   return "";
-}
-
-/**
- * Compares two property values. `undefined` equals `null`, array order matters.
- *
- * @param {unknown} a - The first value.
- * @param {unknown} b - The second value.
- * @returns {boolean} Whether both values are the same.
- */
-function isSameValue(a: unknown, b: unknown): boolean {
-  return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 }
 
 /**

@@ -1,6 +1,6 @@
 import { Plugin, PluginKey, Transaction, EditorState } from "@tiptap/pm/state";
 import { Mapping } from "@tiptap/pm/transform";
-import { closeHistory } from "@tiptap/pm/history";
+import { closeHistory, isHistoryTransaction } from "@tiptap/pm/history";
 import { Extension } from "@tiptap/core";
 import { Node } from "@tiptap/pm/model";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
@@ -615,8 +615,7 @@ export const AnnotationDecoration = Extension.create<AnnotationDecorationOptions
           // Undo/redo transactions are handled by history replaying the steps we
           // already emitted — re-running detection here would misread those
           // corrections as new changes and emit spurious counter-steps.
-          if (transactions.some((tr) => tr.getMeta("uiEvent") === "undo" || tr.getMeta("uiEvent") === "redo")) {
-            console.log("undo/redo detected...");
+          if (transactions.some(isHistoryTransaction)) {
             return null;
           }
 

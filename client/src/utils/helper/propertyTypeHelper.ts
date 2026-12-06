@@ -85,13 +85,19 @@ export function toTemporalInputValue(stored: string | null | undefined, type: At
  * Converts the value of a native temporal input into the string to store. Browsers leave out the seconds when they
  * are zero, so they are filled in here.
  *
- * The date and time of a date-time are taken as entered and marked as UTC.
+ * The date and time of a date-time are taken as entered. They keep the fraction and offset of the previous value
+ * (the input can't show them), a new value is marked as UTC.
  *
  * @param {string | null | undefined} value - The value of the input (`YYYY-MM-DD` or `YYYY-MM-DDTHH:mm[:ss]`).
  * @param {AttributeValueType | undefined} type - The value type.
+ * @param {string | null} [previous] - The stored value before the edit.
  * @returns {string | null} The string to store, or null when the input was cleared.
  */
-export function toStoredTemporal(value: string | null | undefined, type: AttributeValueType | undefined): string | null {
+export function toStoredTemporal(
+  value: string | null | undefined,
+  type: AttributeValueType | undefined,
+  previous?: string | null,
+): string | null {
   if (!value) {
     return null;
   }
@@ -99,6 +105,6 @@ export function toStoredTemporal(value: string | null | undefined, type: Attribu
   if (isDate(type)) {
     return value;
   } else {
-    return `${value.length === 16 ? `${value}:00` : value}.000Z`;
+    return `${value.length === 16 ? `${value}:00` : value}${previous ? previous.slice(19) : ".000Z"}`;
   }
 }

@@ -1,19 +1,19 @@
-import { Fragment, Schema, Slice } from "@tiptap/pm/model";
+import { Fragment, Node as PmNode, Schema, Slice } from "@tiptap/pm/model";
 
 /**
- * Collapses a pasted slice down to its raw plain text.
+ * Collapses a pasted slice to plain text, so pasting stays simple until paragraphs and line breaks are supported.
  *
- * Replaces block boundaries (paragraph) and line breaks with spaces. Currently used since handling paragraphs, line breaks etc.
- * would be too complicated for now. Implement later maybe.
+ * Block boundaries and line breaks become spaces so adjacent words don't merge. Annotations are dropped.
  *
- * @param {Slice} slice - The parsed clipboard slice handed to `transformPasted`.
- * @param {Schema} schema - The active editor schema (from `view.state.schema`).
- * @returns {Slice} A bare inline-text slice, or `Slice.empty` when there is no text to insert.
+ * @param {Slice} slice - The parsed clipboard slice from `transformPasted`.
+ * @param {Schema} schema - The active editor schema.
+ * @returns {Slice} An inline-text slice, or `Slice.empty` if there is no text.
  */
 export function pastedSliceToRawText(slice: Slice, schema: Schema): Slice {
   const NON_BREAKING_SPACE: string = String.fromCharCode(0xa0);
 
-  const text: string = slice.content.textBetween(0, slice.content.size, " ").replaceAll(NON_BREAKING_SPACE, " ");
+  const leafText = (leaf: PmNode): string => (leaf.type === schema.nodes.hardBreak ? " " : "");
+  const text: string = slice.content.textBetween(0, slice.content.size, " ", leafText).replaceAll(NON_BREAKING_SPACE, " ");
 
   if (text.length === 0) {
     return Slice.empty;

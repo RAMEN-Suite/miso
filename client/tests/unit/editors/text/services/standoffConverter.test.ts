@@ -1,6 +1,6 @@
 import { getSchema } from "@tiptap/core";
-import { beforeAll, describe, expect, test } from "vitest";
-import { StandoffConverter, TiptapNode, createExtensions } from "../../../../../src/editors/text/src";
+import { beforeAll, describe, expect, test, vi } from "vitest";
+import { PARSE_ISSUE_CODE, StandoffConverter, TiptapNode, createExtensions } from "../../../../../src/editors/text/src";
 import { ApiJson } from "../../../../../src/editors/text/src/models/types";
 import { useConfigStore } from "../../../../../src/store/config";
 import { testConfig } from "../../../../fixtures/config";
@@ -36,7 +36,7 @@ describe("text invariant", () => {
     const { tipTapJson, issues } = convert(doc);
 
     expect(docText(tipTapJson)).toBe(doc.text);
-    expect(issues.filter((i) => i.reason === "textMismatch")).toEqual([]);
+    expect(issues.filter((i) => i.code === PARSE_ISSUE_CODE.TEXT_MISMATCH)).toEqual([]);
   });
 });
 
@@ -88,6 +88,21 @@ describe("gaps", () => {
     const merged: TiptapNode = blocks(fixtures.gaps)[1];
 
     expect(merged.attrs?._annotation?.node.properties.selector).toMatchObject({ start: 3, end: 9 });
+  });
+
+  test("reports whitespace merged into a stored block as an info issue, not as a warning", () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const { issues } = convert(fixtures.gaps);
+
+    expect(issues.filter((i) => i.code === PARSE_ISSUE_CODE.GAP_CLAMPED)).toEqual([]);
+    expect(issues.filter((i) => i.code === PARSE_ISSUE_CODE.WHITESPACE_MERGED)).toEqual([
+      expect.objectContaining({ severity: "info", message: expect.stringContaining("1 whitespace passage(s)") }),
+    ]);
+    expect(info).toHaveBeenCalledWith(expect.any(String), {
+      passages: [expect.objectContaining({ start: 8, end: 9, into: expect.stringContaining("p-0") })],
+    });
+
+    info.mockRestore();
   });
 });
 
@@ -142,7 +157,7 @@ describe("annotations without a shape", () => {
     expect(issues).toEqual([
       {
         severity: "error",
-        reason: "unconfiguredType",
+        code: PARSE_ISSUE_CODE.ANNOTATION_SHAPE_UNCONFIGURED,
         message: '2 annotation(s) of the type "unknownType" are not defined in the project\'s guidelines.',
       },
     ]);
@@ -153,6 +168,6 @@ describe("annotations without a shape", () => {
 
     doc.annotations[1].node.shapeRef = null;
 
-    expect(convert(doc).issues.map((issue) => issue.reason)).toEqual(["unconfiguredType"]);
+    expect(convert(doc).issues.map((issue) => issue.code)).toEqual([PARSE_ISSUE_CODE.ANNOTATION_SHAPE_UNCONFIGURED]);
   });
 });

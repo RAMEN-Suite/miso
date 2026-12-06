@@ -35,6 +35,7 @@ export { validateSelection } from "./utils/helper/selectionHelper";
 export { resolveSpecialCharacterGroups } from "./utils/helper/specialCharacterHelper";
 export { buildDocStructure, getBlockClassificationRanges } from "./utils/helper/structureHelper";
 
+export { PARSE_ISSUE_CODE, type ParseIssueCode } from "./config/constants";
 export type {
   AnnotationMapping,
   BlockClassificationRange,

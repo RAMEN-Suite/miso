@@ -1,7 +1,7 @@
 import { Schema } from "@tiptap/pm/model";
 import { isBlockClassificationTarget } from "../config/editor";
-import { getNativeTypeConfig } from "../config/constants";
-import { ApiJson, TiptapNode, TiptapNodeAttrs, TiptapJson, DocAnnotation, StandoffParseIssue, TextRange } from "../models/types";
+import { PARSE_ISSUE_CODE, getNativeTypeConfig } from "../config/constants";
+import { ApiJson, DocAnnotation, StandoffParseIssue, TextRange, TiptapJson, TiptapNode, TiptapNodeAttrs } from "../models/types";
 import {
   Annotation,
   AnnotationNode,
@@ -46,6 +46,11 @@ export default class StandoffConverter {
   private usedUuids = new Set<string>();
   /** Problems found during parsing, handed to the editor setup to be further processed there. */
   private issues: StandoffParseIssue[] = [];
+  /**
+   * Whitespace that belongs to no structural annotation and was merged into a stored one, which the next save widens.
+   * Only an `info` issue, not shown to the user: imported texts have it between many blocks, and it carries no content.
+   */
+  private mergedWhitespace: { start: number; end: number; into: string }[] = [];
 
   constructor(newStandoffJson: ApiJson, schema: Schema) {
     this.standoffJson = newStandoffJson;
@@ -112,6 +117,7 @@ export default class StandoffConverter {
 
         for (const range of leadingWhitespaceBuffer) {
           this.clampTextIntoNode(prev, range.start, range.end, "append");
+          this.recordMergedWhitespace(prev, range.start, range.end);
         }
       } else {
         // Leading whitespace at the very start with no siblings: keep it in its own paragraph.
@@ -146,7 +152,7 @@ export default class StandoffConverter {
 
       this.issues.push({
         severity: "error",
-        reason: "textMismatch",
+        code: PARSE_ISSUE_CODE.TEXT_MISMATCH,
         message:
           `The displayed text differs from the saved text from position ${i} on ` +
           `(${docText.length} instead of ${expected.length} characters).`,
@@ -279,7 +285,7 @@ export default class StandoffConverter {
           this.appendGapParagraphs(childNodes, cursor, gapEnd);
         } else if (childNodes.length > 0) {
           this.clampTextIntoNode(childNodes[childNodes.length - 1], cursor, gapEnd, "append");
-          this.warnClamp(cursor, gapEnd, annotation, "previous");
+          this.reportClamp(cursor, gapEnd, annotation, childNodes[childNodes.length - 1], "previous");
         } else {
           // No previous sibling to clamp into — defer until the next child is built.
           pendingLeadingGap = { start: cursor, end: gapEnd };
@@ -290,7 +296,7 @@ export default class StandoffConverter {
 
       if (pendingLeadingGap) {
         this.clampTextIntoNode(childNode, pendingLeadingGap.start, pendingLeadingGap.end, "prepend");
-        this.warnClamp(pendingLeadingGap.start, pendingLeadingGap.end, annotation, "next");
+        this.reportClamp(pendingLeadingGap.start, pendingLeadingGap.end, annotation, childNode, "next");
         pendingLeadingGap = null;
       }
 
@@ -304,11 +310,13 @@ export default class StandoffConverter {
         this.appendGapParagraphs(childNodes, cursor, end);
       } else if (childNodes.length > 0) {
         this.clampTextIntoNode(childNodes[childNodes.length - 1], cursor, end, "append");
-        this.warnClamp(cursor, end, annotation, "previous");
+        this.reportClamp(cursor, end, annotation, childNodes[childNodes.length - 1], "previous");
       } else {
         // Degenerate container with text but no children: keep the text rather than drop it.
-        this.warnClamp(cursor, end, annotation, "next");
-        childNodes.push(this.syntheticParagraph(cursor, end, this.createLeafContent(cursor, end)));
+        const paragraph: TiptapNode = this.syntheticParagraph(cursor, end, this.createLeafContent(cursor, end));
+
+        this.reportClamp(cursor, end, annotation, paragraph, "next");
+        childNodes.push(paragraph);
       }
     }
 
@@ -500,6 +508,7 @@ export default class StandoffConverter {
     this.tiptapJson = { type: "doc", content: docContent };
 
     this.reportDroppedStructures();
+    this.reportMergedWhitespace();
     this.assertTextInvariant();
   }
 
@@ -543,7 +552,7 @@ export default class StandoffConverter {
     for (const [type, uuids] of unconfiguredTypes) {
       this.issues.push({
         severity: "error",
-        reason: "unconfiguredType",
+        code: PARSE_ISSUE_CODE.ANNOTATION_SHAPE_UNCONFIGURED,
         message: `${uuids.length} annotation(s) of the type "${type}" are not defined in the project's guidelines.`,
       });
 
@@ -803,6 +812,9 @@ export default class StandoffConverter {
    * Whether a zero-point annotation lies in a leaf's range. A zero point stands before the char at `start`
    * (`start === end`), so one at the end of the text (offset `text.length`) belongs to the last leaf.
    *
+   * Between two adjacent blocks, the end of the first and the start of the second share one index, so a zero point
+   * there always belongs to the second block (also when it was placed at the end of the first one).
+   *
    * @param {Annotation} a The zero-point (including hardBreak) annotation.
    * @param {TextRange} range The leaf's inclusive char range.
    * @returns {boolean} `true` if the annotation's offset belongs to this leaf.
@@ -906,6 +918,56 @@ export default class StandoffConverter {
   }
 
   /**
+   * Records whitespace merged into a block, if the block is a stored structural annotation (see
+   * {@linkcode mergedWhitespace}). Synthetic paragraphs are new anyway, so merging into them changes no stored data.
+   *
+   * @param {TiptapNode} target - The block the whitespace was merged into.
+   * @param {number} start - The start index of the whitespace.
+   * @param {number} end - The end index of the whitespace.
+   * @returns {void} This function does not return any value.
+   */
+  private recordMergedWhitespace(target: TiptapNode, start: number, end: number): void {
+    const properties: IAnnotation | undefined = target.attrs?._annotation?.node.properties;
+
+    if (properties && this.structuralAnnotations.has(properties.uuid)) {
+      this.mergedWhitespace.push({ start, end, into: `${properties.type} (${properties.uuid})` });
+    }
+  }
+
+  /**
+   * Reports text that belongs to no child of a container and was merged into an adjacent child. Text is a parse issue
+   * with severity `warning` (fixed in the database on the next save); whitespace is collected for one `info` issue, see
+   * {@linkcode mergedWhitespace}.
+   *
+   * @param {number} start - The start index of the orphaned range.
+   * @param {number} end - The end index of the orphaned range.
+   * @param {Annotation} parent - The annotation whose children don't cover the range.
+   * @param {TiptapNode} target - The child the range was merged into.
+   * @param {"previous" | "next"} where - Whether the range was appended to the previous or prepended to the next child.
+   * @returns {void} This function does not return any value.
+   */
+  private reportClamp(start: number, end: number, parent: Annotation, target: TiptapNode, where: "previous" | "next"): void {
+    if (this.isOnlyWhitespaces(start, end)) {
+      this.recordMergedWhitespace(target, start, end);
+      return;
+    }
+
+    const parentName: string = `${parent.node.properties.type} (${parent.node.properties.uuid})`;
+
+    this.issues.push({
+      severity: "warning",
+      code: PARSE_ISSUE_CODE.GAP_CLAMPED,
+      message: `Text at position ${start} to ${end} belonged to no part of ${parent.node.properties.type} and was merged into the ${where} one.`,
+    });
+
+    console.warn(`[standoffConverter] Text belongs to no child of ${parentName} and was merged into the ${where} child.`, {
+      start,
+      end,
+      text: this.standoffJson.text.slice(start, end + 1),
+    });
+  }
+
+  /**
    * Records a parse error for structural annotations that became no node of the document (e.g. nested where their
    * parent doesn't allow them). Saving would delete them, so the editor blocks saving.
    *
@@ -924,7 +986,7 @@ export default class StandoffConverter {
 
     this.issues.push({
       severity: "error",
-      reason: "droppedStructure",
+      code: PARSE_ISSUE_CODE.STRUCTURE_DROPPED,
       message: `${dropped.length} structure element(s) (${types}) don't fit into the document structure, e.g. a paragraph inside another paragraph.`,
     });
 
@@ -973,7 +1035,7 @@ export default class StandoffConverter {
 
     this.issues.push({
       severity: "error",
-      reason: "invalidSelector",
+      code: PARSE_ISSUE_CODE.SELECTOR_INVALID,
       message: `${invalid.length} annotation(s) (${types}) have no valid position in the text.`,
     });
 
@@ -984,6 +1046,29 @@ export default class StandoffConverter {
         selector: annotation.node.properties.selector,
       });
     }
+  }
+
+  /**
+   * Reports the whitespace merged into stored structural annotations as one `info` issue and one console line (see
+   * {@linkcode mergedWhitespace}).
+   *
+   * @returns {void} This function does not return any value.
+   */
+  private reportMergedWhitespace(): void {
+    if (this.mergedWhitespace.length === 0) {
+      return;
+    }
+
+    this.issues.push({
+      severity: "info",
+      code: PARSE_ISSUE_CODE.WHITESPACE_MERGED,
+      message: `${this.mergedWhitespace.length} whitespace passage(s) belong to no structure element and were merged into a neighbouring one.`,
+    });
+
+    console.info(
+      `[standoffConverter] ${this.mergedWhitespace.length} whitespace passage(s) belong to no structural annotation and were merged into a neighbouring one, which the next save widens.`,
+      { passages: this.mergedWhitespace },
+    );
   }
 
   /**
@@ -1067,30 +1152,5 @@ export default class StandoffConverter {
       },
       content,
     };
-  }
-
-  /**
-   * Warning function to log out if any invalid indices required clamping, and to record it as a parse issue
-   * with severity `warning` (the clamp repairs the document, it is fixed in the database on the next save).
-   *
-   * @param {number} start The start index of the orphaned range
-   * @param {number} end The end index of the orphaned range
-   * @param {Annotation} parent The annotation whose children don't cover the range
-   * @param {'previous' | 'next'} where Whether the clamp prepended or appended the range into the adjacent node
-   */
-  private warnClamp(start: number, end: number, parent: Annotation, where: "previous" | "next"): void {
-    const parentName: string = `${parent.node.properties.type} (${parent.node.properties.uuid})`;
-
-    this.issues.push({
-      severity: "warning",
-      reason: "clampedGap",
-      message: `Text at position ${start} to ${end} belonged to no part of ${parent.node.properties.type} and was merged into the ${where} one.`,
-    });
-
-    console.warn(`[standoffConverter] Text belongs to no child of ${parentName} and was merged into the ${where} child.`, {
-      start,
-      end,
-      text: this.standoffJson.text.slice(start, end + 1),
-    });
   }
 }

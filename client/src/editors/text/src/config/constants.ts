@@ -111,6 +111,25 @@ export const NATIVE_TYPE_CONFIGS: Readonly<Record<NativeType, NativeTypeConfig>>
 /** The native types, in the order of {@linkcode NATIVE_TYPE_CONFIGS} */
 export const NATIVE_TYPES = Object.keys(NATIVE_TYPE_CONFIGS) as NativeType[];
 
+/** Codes of the {@linkcode StandoffParseIssue}s */
+export const PARSE_ISSUE_CODE = {
+  /** Text belongs to no child of a container and was merged into an adjacent child (`warning`) */
+  GAP_CLAMPED: "EDITOR_GAP_CLAMPED",
+  /** Whitespace belongs to no structural annotation and was merged into a stored one (`info`) */
+  WHITESPACE_MERGED: "EDITOR_WHITESPACE_MERGED",
+  /** Structural annotations don't fit into the document structure and were left out (`error`) */
+  STRUCTURE_DROPPED: "EDITOR_STRUCTURE_DROPPED",
+  /** Annotations have no valid position in the text and were left out (`error`) */
+  SELECTOR_INVALID: "EDITOR_SELECTOR_INVALID",
+  /** The document text differs from the stored text (`error`) */
+  TEXT_MISMATCH: "EDITOR_TEXT_MISMATCH",
+  /** Annotations without an annotation shape in the model, i.e. their stored `shapeRef` doesn't resolve (`error`) */
+  ANNOTATION_SHAPE_UNCONFIGURED: "EDITOR_ANNOTATION_SHAPE_UNCONFIGURED",
+} as const;
+
+/** One of the {@linkcode PARSE_ISSUE_CODE} values */
+export type ParseIssueCode = (typeof PARSE_ISSUE_CODE)[keyof typeof PARSE_ISSUE_CODE];
+
 /**
  * Checks if a name is a native type, e.g. the type name of a tiptap node.
  *

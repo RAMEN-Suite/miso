@@ -149,6 +149,9 @@ export function createAnnotationChangeCollector(state: EditorState, initial: Ini
   /**
    * Collects all annotations that need to be sent to the backend, based on the current state of the editor.
    *
+   * In an empty text, all structural annotations and block classifications count as deleted (the placeholder paragraph
+   * isn't saved).
+   *
    * @returns {{ annotations: Annotation[]; structureElements: Annotation[] }} The affected inline annotations
    *   and the affected structural annotations (structural nodes and block classifications).
    */
@@ -156,12 +159,13 @@ export function createAnnotationChangeCollector(state: EditorState, initial: Ini
     const plainText: string = state.doc.textContent;
 
     const { inlineIndexMap, structureIndexMap, blockClassificationIndexMap } = createIndexMapBuilder(state).buildIndexMaps();
+    const docIsEmpty: boolean = plainText === "";
 
     return {
       annotations: collectInlineChanges(inlineIndexMap, plainText),
       structureElements: [
-        ...collectStructureChanges(structureIndexMap, plainText),
-        ...collectBlockClassificationChanges(blockClassificationIndexMap, plainText),
+        ...collectStructureChanges(docIsEmpty ? new Map() : structureIndexMap, plainText),
+        ...collectBlockClassificationChanges(docIsEmpty ? new Map() : blockClassificationIndexMap, plainText),
       ],
     };
   }

@@ -240,7 +240,8 @@ function cleanUpAnnotations(
 function getEmptyNodes(): DocNode[] {
   const emptyNodes: DocNode[] = [];
 
-  if (!tiptap.value) {
+  // An empty text is saved without blocks, ProseMirror's placeholder paragraph isn't one
+  if (!tiptap.value || tiptap.value.state.doc.textContent === "") {
     return emptyNodes;
   }
 

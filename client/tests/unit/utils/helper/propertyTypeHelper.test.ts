@@ -19,6 +19,13 @@ describe("toStoredTemporal", () => {
   ] as const)("%s: %s -> %s", ([type, input, expected]) => {
     expect(toStoredTemporal(input, type)).toBe(expected);
   });
+
+  test.for([
+    ["2024-03-01T08:00:00.123+02:00", "2024-03-01T09:30", "2024-03-01T09:30:00.123+02:00"],
+    ["2024-03-01T08:00:00Z", "2024-03-01T09:30:15", "2024-03-01T09:30:15Z"],
+  ] as const)("DateTime keeps the fraction and offset of %s", ([previous, input, expected]) => {
+    expect(toStoredTemporal(input, "DateTime", previous)).toBe(expected);
+  });
 });
 
 describe("toTemporalInputValue", () => {

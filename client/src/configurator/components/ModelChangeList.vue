@@ -52,7 +52,7 @@ function isSelectable(change: ElementChange): boolean {
           <span
             v-if="change.needsDataMigration"
             class="ml-auto text-[10px] px-1 rounded bg-amber-400 text-amber-950 shrink-0"
-            title="Stored data uses names: labels, annotation types, relationship types and property names have to be migrated"
+            title="Stored data uses names: renamed or removed labels, annotation types, relationship types and property names have to be migrated"
           >
             needs data migration
           </span>

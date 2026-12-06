@@ -46,7 +46,7 @@ const migrationCount = computed<number>(() => props.pending.changes.filter((chan
       <section>
         <h3 class="font-medium mb-2">Changes ({{ pending.changes.length }})</h3>
         <p v-if="migrationCount > 0" class="text-sm text-amber-700 mb-2">
-          {{ migrationCount }} change(s) rename stored names: the data in Neo4j has to be migrated.
+          {{ migrationCount }} change(s) affect stored data: the data in Neo4j has to be migrated.
           <TermHint term="dataMigration" />
         </p>
         <div class="max-h-[60vh] overflow-auto pr-1">

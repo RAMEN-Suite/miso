@@ -380,7 +380,8 @@ export function useConfigDraft() {
     link.href = url;
     link.download = `${draft.value.id}.${new Date().toISOString().slice(0, 10)}.json`;
     link.click();
-    URL.revokeObjectURL(url);
+    // The download reads the URL asynchronously; revoking it right away can break it (e.g. in Firefox)
+    setTimeout(() => URL.revokeObjectURL(url), 40_000);
     isDirty.value = false;
   }
 

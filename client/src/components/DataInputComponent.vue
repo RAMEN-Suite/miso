@@ -90,7 +90,15 @@ const temporalInputType: "date" | "datetime-local" = getTemporalInputType(valueT
 const temporalValue = computed<string>({
   get: () => toTemporalInputValue(modelValue.value, valueType),
   set: (value: string) => {
-    modelValue.value = toStoredTemporal(value, valueType);
+    modelValue.value = toStoredTemporal(value, valueType, modelValue.value);
+  },
+});
+
+/** The value of a string input. A cleared single value is stored as no value, not as `""`. */
+const textValue = computed<string | null | undefined>({
+  get: () => modelValue.value,
+  set: (value: string | null | undefined) => {
+    modelValue.value = value === "" && !props.item ? null : value;
   },
 });
 
@@ -123,7 +131,7 @@ const objectValue = computed<string>(() => {
   />
   <InputText
     v-else-if="isString(valueType)"
-    v-model="modelValue"
+    v-model="textValue"
     :disabled="isDisabled"
     :required="required"
     :invalid="isInvalid"

@@ -35,12 +35,25 @@ describe("diffModels", () => {
     expect(change?.needsDataMigration).toBe(true);
   });
 
-  test("a removed shape is reported as removed", () => {
+  test("a removed shape is a removal that needs a data migration", () => {
     const next: ModelContext = contextWith({ ...model, annotations: model.annotations.filter((shape) => shape.type !== "del") });
 
     expect(diffModels(previous, next)).toContainEqual(
-      expect.objectContaining({ kind: "annotation", change: "removed", name: "del" }),
+      expect.objectContaining({ kind: "annotation", change: "removed", name: "del", needsDataMigration: true }),
     );
+  });
+
+  test("a removed property is an attribute removal that needs a data migration", () => {
+    const next: ModelContext = contextWith({
+      ...model,
+      annotations: model.annotations.map((shape) =>
+        shape.type === "head" ? { ...shape, properties: shape.properties.filter((property) => property.name !== "level") } : shape,
+      ),
+    });
+    const change: ElementChange | undefined = diffModels(previous, next).find((candidate) => candidate.name === "head");
+
+    expect(change?.needsDataMigration).toBe(true);
+    expect(change?.attributes).toContainEqual(expect.objectContaining({ change: "removed", name: "level", needsDataMigration: true }));
   });
 
   test("a renamed property is an attribute change that needs a data migration", () => {

@@ -420,7 +420,13 @@ export function validateValue(context: ModelContext, entry: ModelAttribute, valu
 
   try {
     const result = shape
-      ? context.model.validateAnnotationValue(familyRefOf(shape), shape.type, entry.attribute.name, normalized, DATA_VALIDATION_OPTIONS)
+      ? context.model.validateAnnotationValue(
+          familyRefOf(shape),
+          shape.type,
+          entry.attribute.name,
+          normalized,
+          DATA_VALIDATION_OPTIONS,
+        )
       : context.model.validateAttributeValue(entry.ownerRef, entry.attribute.name, normalized, DATA_VALIDATION_OPTIONS);
 
     return result.diagnostics.filter((diagnostic) => diagnostic.severity === "error").map((diagnostic) => diagnostic.message);

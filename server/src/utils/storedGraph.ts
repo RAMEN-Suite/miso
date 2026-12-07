@@ -109,6 +109,22 @@ export function addStoredRelation(graph: StoredGraph, relation: StoredGraphRelat
 }
 
 /**
+ * The value of a key in a cache, computed and stored on first use.
+ *
+ * @param {Map<string, T>} cache - The cache.
+ * @param {string} key - The key.
+ * @param {() => T} compute - Computes the value of a missing key.
+ * @returns {T} The value.
+ */
+function cachedValue<T>(cache: Map<string, T>, key: string, compute: () => T): T {
+  if (!cache.has(key)) {
+    cache.set(key, compute());
+  }
+
+  return cache.get(key) as T;
+}
+
+/**
  * The carrier of each annotation whose carrier is in the graph: the start node of its incoming `HAS_ANNOTATION`.
  *
  * @param {StoredGraph} graph - The graph.
@@ -199,6 +215,10 @@ export function toElementGraph(
   const findings: ResolutionFinding[] = [];
   const carrierOf: Map<string, string> = carriersOf(graph);
   const resolved = new Map<string, ElementNode>();
+  // Most nodes share their labels, carrier and type with many others: each combination is looked up in the model once
+  const classifiers = new Map<string, { resolution: RefResolution; isAnnotation: boolean }>();
+  const shapes = new Map<string, { resolution: RefResolution; familyRef: string | null }>();
+  const relationRefs = new Map<string, RefResolution>();
 
   /** Resolves a node, and before an annotation its carrier. `visiting` guards against cycles of annotations. */
   function resolve(uuid: string, visiting: Set<string>): ElementNode {
@@ -214,7 +234,14 @@ export function toElementGraph(
       throw new InternalServerError(`The stored graph has no node ${uuid}.`);
     }
 
-    const labelResolution: RefResolution = resolveClassifierRef(context, node.nodeLabels);
+    const { resolution: labelResolution, isAnnotation } = cachedValue(classifiers, node.nodeLabels.join("\0"), () => {
+      const resolution: RefResolution = resolveClassifierRef(context, node.nodeLabels);
+
+      return {
+        resolution,
+        isAnnotation: !!resolution.ref && getBaseNodeRef(context, resolution.ref) === BASE_NODE_REF.Annotation,
+      };
+    });
     const stored = {
       nodeLabels: node.nodeLabels,
       properties: node.properties,
@@ -223,24 +250,28 @@ export function toElementGraph(
     let element: ElementNode;
     let problem: string | undefined = labelResolution.problem;
 
-    if (labelResolution.ref && getBaseNodeRef(context, labelResolution.ref) === BASE_NODE_REF.Annotation) {
+    if (isAnnotation) {
       const carrierUuid: string | undefined = carrierOf.get(uuid);
       const carrierRef: string | null =
         carrierUuid && !visiting.has(carrierUuid) ? resolve(carrierUuid, new Set([...visiting, uuid])).classifierRef : null;
       const type: unknown = node.properties.type;
       let shapeResolution: RefResolution;
+      let familyRef: string | null = null;
 
       if (typeof type !== "string") {
         shapeResolution = { ref: null, problem: "The annotation has no type" };
       } else if (!carrierRef) {
         shapeResolution = { ref: null, problem: `Annotation type "${type}" without a carrier that can be resolved` };
       } else {
-        shapeResolution = resolveShapeRef(context, carrierRef, type);
+        ({ resolution: shapeResolution, familyRef } = cachedValue(shapes, `${carrierRef}\0${type}`, () => {
+          const resolution: RefResolution = resolveShapeRef(context, carrierRef, type);
+          const shape: ModelAnnotationShape | undefined = resolution.ref ? findShape(context, resolution.ref) : undefined;
+
+          return { resolution, familyRef: shape ? familyRefOf(shape) : null };
+        }));
       }
 
-      const shape: ModelAnnotationShape | undefined = shapeResolution.ref ? findShape(context, shapeResolution.ref) : undefined;
-
-      element = { ...stored, classifierRef: shape ? familyRefOf(shape) : null, shapeRef: shapeResolution.ref };
+      element = { ...stored, classifierRef: familyRef, shapeRef: shapeResolution.ref };
       problem = shapeResolution.problem;
     } else {
       element = { ...stored, classifierRef: labelResolution.ref };
@@ -271,7 +302,9 @@ export function toElementGraph(
       continue;
     }
 
-    const resolution: RefResolution = resolveRelationRef(context, fromRef, relation.type, toRef);
+    const resolution: RefResolution = cachedValue(relationRefs, `${fromRef}\0${relation.type}\0${toRef}`, () =>
+      resolveRelationRef(context, fromRef, relation.type, toRef),
+    );
 
     relations.push({ relationRef: resolution.ref, type: relation.type, from: relation.from, to: relation.to });
 

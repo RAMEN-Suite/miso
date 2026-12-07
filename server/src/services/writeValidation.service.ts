@@ -42,10 +42,9 @@ const MAX_CARRIER_CHAIN = 5;
 const VALIDATION_MODE: "report" | "enforce" = "report";
 
 /**
- * Writes changes and validates them with the model in one transaction: the write runs first, then the part of the
- * database it touches is read back (with the uncommitted changes) and validated with RAMEN core and the app's own
- * checks ({@link validateElements}). Only findings of the touched nodes count, since the edges of the loaded part
- * produce findings that don't belong to the write.
+ * Writes changes and validates them with the model in one transaction. The write runs first, then only the area around
+ * the touched nodes is read back (with the uncommitted changes) and validated ({@link validateElements}).
+ * Only findings of the touched nodes and their relations count: the other loaded nodes are context and lack their own relations.
  */
 export default class WriteValidationService {
   /**
@@ -154,13 +153,11 @@ export default class WriteValidationService {
   }
 
   /**
-   * Validates the touched nodes as the transaction sees them.
+   * Validates the touched nodes as the transaction sees them, in the context of their neighbourhood (see
+   * {@linkcode loadNeighbourhood}). Findings about the neighbours themselves are dropped.
    *
-   * The neighbourhood is every touched node with all its relationships and neighbours (so its relation counts are complete),
-   * plus the carriers of the loaded annotations (to resolve their annotation type).
-   *
-   * In `report` mode a failing validation is logged and the write is saved without it. A failing neighbourhood query fails the
-   * transaction, and with it the write, in every mode.
+   * If the validation itself throws, `report` mode logs it and saves the write unvalidated. A failing neighbourhood
+   * query fails the write in every mode.
    *
    * @param {ManagedTransaction} tx - The transaction of the write.
    * @param {ModelContext} context - The model context.
@@ -228,8 +225,12 @@ export default class WriteValidationService {
   }
 
   /**
-   * Loads the neighbourhood of a write: the touched nodes with all their relationships and neighbours, and the chains of
-   * carriers of the loaded annotations whose carrier isn't loaded yet.
+   * Loads the nodes needed to validate the touched nodes:
+   *
+   * - the touched nodes with all their relationships and neighbours, so their relation types and counts can be checked,
+   * - for every loaded annotation, its chain up to its carrier, which decides its annotation type.
+   *
+   * The neighbours' own relationships aren't loaded (e.g. a neighbouring annotation's `REFERS_TO`).
    *
    * @param {ManagedTransaction} tx - The transaction of the write, so the changes are visible.
    * @param {string[]} uuids - uuids of the touched nodes.

@@ -1,4 +1,12 @@
-import { DataTypes, RAMEN_ELEMENT, RAMEN_MODEL, BuiltinType } from "@ramen-suite/core";
+import {
+  DataTypes,
+  DataValidationOptions,
+  Diagnostic,
+  RAMEN_ELEMENT,
+  RAMEN_MODEL,
+  RamenValidationProfiles,
+  BuiltinType,
+} from "@ramen-suite/core";
 import { BaseNodeLabel, CollectionNode, ContentNode, EntityNode, NodeTypeOption } from "../models/types";
 
 /**
@@ -27,6 +35,28 @@ export const BASE_NODE_REF = {
   Content: baseNodeRefOf("Content", RAMEN_ELEMENT.CONTENT),
   Entity: baseNodeRefOf("Entity", RAMEN_ELEMENT.ENTITY),
 } as const satisfies Record<BaseNodeLabel, string>;
+
+/**
+ * Options of every data validation: identifiers of imported data that aren't UUIDs (already used in publications and
+ * links) are accepted, see {@linkcode isAcceptedFinding}.
+ */
+export const DATA_VALIDATION_OPTIONS: DataValidationOptions = { profile: RamenValidationProfiles.LEGACY_IDENTIFIERS } as const;
+
+/**
+ * Whether a finding of a data validation was accepted by the profile of {@linkcode DATA_VALIDATION_OPTIONS}. Such
+ * findings are dropped: the accepted values are a decision of the project, not a problem in its data.
+ *
+ * @param {Diagnostic} diagnostic - A finding of RAMEN core.
+ * @returns {boolean} `true` if one of the profile's rules turned it into a warning.
+ */
+export function isAcceptedFinding(diagnostic: Diagnostic): boolean {
+  return (
+    diagnostic.severity === "warn" &&
+    (DATA_VALIDATION_OPTIONS.profile?.rules ?? []).some(
+      (rule) => rule.code === diagnostic.code && rule.constraintId === diagnostic.ref,
+    )
+  );
+}
 
 /** The RAMEN base node labels */
 export const BASE_NODE_LABELS = Object.keys(BASE_NODE_REF) as readonly BaseNodeLabel[];

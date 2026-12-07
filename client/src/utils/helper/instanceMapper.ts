@@ -7,7 +7,7 @@ import type {
   ElementRelation,
   ModelContext,
 } from "../../models/types";
-import { BASE_NODE_REF } from "../../config/ramen";
+import { BASE_NODE_REF, DATA_VALIDATION_OPTIONS, isAcceptedFinding } from "../../config/ramen";
 import { getBaseNodeRef, getContentMedium, isEmptyValue } from "./modelHelper";
 import { checkSelector, checkTextRange } from "./selector";
 import { MEDIUM_ATTRIBUTES } from "../../config/medium";
@@ -410,9 +410,13 @@ function toInstanceProperties(context: ModelContext, node: ElementNode): Record<
 }
 
 /**
- * Validates elements with RAMEN core and the app's own checks. Validates the whole graph, so pass every element the
- * rules need (e.g. an annotation's carrier); with `touched`, only the findings of those elements are returned, since
- * the edges of a partial graph (e.g. a carrier without its parent) produce findings that don't belong to the write.
+ * Validates elements with RAMEN core and the app's own checks. Every passed node is validated, so pass the nodes the
+ * checks need as context, e.g. the neighbours of a changed node (for its relation types and counts) or an
+ * annotation's carrier.
+ *
+ * Such context nodes usually lack their own relations (e.g. a neighbouring annotation without its target), which
+ * produces findings about them that are not real problems. With `touched`, only the findings of the touched nodes and
+ * their relations are returned.
  *
  * @param {ModelContext} context - The model context.
  * @param {ElementGraph} elements - The elements.
@@ -422,10 +426,12 @@ function toInstanceProperties(context: ModelContext, node: ElementNode): Record<
  */
 export function validateElements(context: ModelContext, elements: ElementGraph, touched?: Set<string>): ElementDiagnostic[] {
   const mapping: InstanceMapping = toInstanceGraph(context, elements);
-  const result = context.model.validateInstances(mapping.graph);
+  const result = context.model.validateInstances(mapping.graph, DATA_VALIDATION_OPTIONS);
   const diagnostics: ElementDiagnostic[] = [
     ...mapping.diagnostics,
-    ...result.diagnostics.map((diagnostic) => toElementDiagnostic(diagnostic, mapping)),
+    ...result.diagnostics
+      .filter((diagnostic) => !isAcceptedFinding(diagnostic))
+      .map((diagnostic) => toElementDiagnostic(diagnostic, mapping)),
     ...checkContentAnnotations(context, mapping),
   ];
 

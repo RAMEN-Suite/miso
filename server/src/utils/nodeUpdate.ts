@@ -25,9 +25,8 @@ interface Ownership {
 }
 
 /**
- * Converts a node for the write query: only labels and properties (the refs are not stored), with the values converted to
- * Neo4j types by the attributes of its annotation shape (annotations) or its classifier (all other nodes), and the
- * selector of an annotation as JSON string (see `toStoredSelector`).
+ * Converts a node for the write query: labels and properties only, values converted by its shape (annotations) or
+ * classifier. Annotations get their `type` from the shape and the selector as JSON string.
  */
 function convertNodeToNeo4jFormat(node: Node<object>, context: ModelContext): Node<object> {
   const baseNodeRef: string | undefined = node.classifierRef ? getBaseNodeRef(context, node.classifierRef) : undefined;
@@ -36,7 +35,9 @@ function convertNodeToNeo4jFormat(node: Node<object>, context: ModelContext): No
     const shape: ModelAnnotationShape | undefined = node.shapeRef ? findShape(context, node.shapeRef) : undefined;
     const fields: ModelAttribute[] = shape ? getShapeProperties(shape) : [];
 
-    return { nodeLabels: node.nodeLabels, properties: toStoredSelector(toNeo4jTypes(context, node.properties, fields)) };
+    const properties: Record<string, unknown> = toStoredSelector(toNeo4jTypes(context, node.properties, fields));
+
+    return { nodeLabels: node.nodeLabels, properties: shape ? { ...properties, type: shape.type } : properties };
   } else {
     const fields: ModelAttribute[] = node.classifierRef ? getNodeAttributes(context, node.classifierRef) : [];
 

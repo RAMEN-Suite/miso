@@ -81,12 +81,14 @@ const propertiesTextStyleSchema = z.strictObject({
 
 const iconStyleSchema = z.strictObject({ kind: z.literal("icon"), icon: iconSpecInputSchema });
 
+const mathDisplaySchema = z.enum(["inline", "block"]);
+
 const mathTextStyleSchema = z.strictObject({
   kind: z.literal("math"),
   /** Attribute ref (`<modelId>:<attributeId>`) of the annotation property that holds the LaTeX notation */
   property: z.string(),
-  /** CSS `display` of the formula. `block` also renders it in display mode (own line, larger operators). */
-  display: z.string().optional(),
+  /** `inline` (default) sits in the line; `block` renders the formula in display mode on its own line. */
+  display: mathDisplaySchema.optional(),
 });
 
 const highlightTextStyleSchema = z
@@ -106,6 +108,9 @@ export const HIGHLIGHT_STYLE_KEYS = propertiesTextStyleSchema
 
 /** The kinds of markers, from the schema */
 export const MARKER_KINDS = markerStyleSchema.options.map((option) => option.shape.kind.value);
+
+/** The display values of a math marker, from the schema */
+export const MATH_DISPLAYS = mathDisplaySchema.options;
 
 /** Predefined CSS properties. The keys are the camelCase names of the corresponding CSS properties. */
 export type PropertiesTextStyle = z.infer<typeof propertiesTextStyleSchema>;

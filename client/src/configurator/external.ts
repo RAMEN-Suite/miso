@@ -20,6 +20,7 @@ export {
   HIGHLIGHT_STYLE_KEYS,
   ICON_KINDS,
   MARKER_KINDS,
+  MATH_DISPLAYS,
   TEXT_ANNOTATION_REPRESENTATIONS,
   describeConfigTerm,
   type ConfigTerm,

@@ -103,11 +103,13 @@ const propertiesTextStyleSchema = z.strictObject({
 
 const iconStyleSchema = z.strictObject({ kind: z.literal("icon"), icon: iconSpecInputSchema });
 
+const mathDisplaySchema = z.enum(["inline", "block"]);
+
 const mathTextStyleSchema = z.strictObject({
   kind: z.literal("math"),
   /** Attribute ref of the annotation property that holds the LaTeX notation */
   property: z.string(),
-  display: z.string().optional(),
+  display: mathDisplaySchema.optional(),
 });
 
 const highlightTextStyleSchema = z.discriminatedUnion("kind", [propertiesTextStyleSchema]);

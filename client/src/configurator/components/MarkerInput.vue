@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import Select from "primevue/select";
-import { MARKER_KINDS, type IconSpecInput, type MarkerStyle } from "../external";
-import { EMPTY_ENTRY_PT, withEmptyEntry, withEmptySuggestion, type SelectEntry } from "../utils/selectEntries";
+import { MARKER_KINDS, MATH_DISPLAYS, type IconSpecInput, type MarkerStyle } from "../external";
+import { EMPTY_ENTRY_PT, withEmptyEntry, type SelectEntry } from "../utils/selectEntries";
 import IconSpecInputField from "./IconSpecInput.vue";
 
 type MarkerKind = MarkerStyle["kind"];
+type MathDisplay = (typeof MATH_DISPLAYS)[number];
 
 const props = defineProps<{
   modelValue: MarkerStyle | undefined;
@@ -21,7 +22,7 @@ const KIND_OPTIONS: SelectEntry<MarkerKind>[] = withEmptyEntry(
   MARKER_KINDS.map((value) => ({ label: KIND_LABELS[value], value })),
 );
 
-const DISPLAY_OPTIONS: string[] = withEmptySuggestion(["inline-block", "inline", "block"]);
+const DISPLAY_OPTIONS: SelectEntry<MathDisplay>[] = withEmptyEntry(MATH_DISPLAYS.map((value) => ({ label: value, value })));
 
 /** The properties as dropdown entries, after the empty one */
 const propertyOptions = computed<SelectEntry<string>[]>(() =>
@@ -48,18 +49,16 @@ function onIcon(icon: IconSpecInput | undefined): void {
 }
 
 function onMathProperty(property: string | null | undefined): void {
-  const display: string | undefined = props.modelValue?.kind === "math" ? props.modelValue.display : undefined;
+  const display: MathDisplay | undefined = props.modelValue?.kind === "math" ? props.modelValue.display : undefined;
 
   emit("update:modelValue", property ? { kind: "math", property, ...(display ? { display } : {}) } : undefined);
 }
 
-function onMathDisplay(value: string | undefined): void {
+function onMathDisplay(display: MathDisplay | null | undefined): void {
   if (props.modelValue?.kind !== "math") {
     return;
   }
 
-  // The empty entry is a non-breaking space
-  const display: string | undefined = value?.trim();
   const { display: _previous, ...rest } = props.modelValue;
 
   emit("update:modelValue", display ? { ...rest, display } : rest);
@@ -102,10 +101,11 @@ function onMathDisplay(value: string | undefined): void {
         aria-label="Display"
         :model-value="modelValue?.kind === 'math' ? modelValue.display : undefined"
         :options="DISPLAY_OPTIONS"
+        option-label="label"
+        option-value="value"
         :disabled="modelValue?.kind !== 'math'"
-        placeholder="display"
+        placeholder="inline"
         :pt="EMPTY_ENTRY_PT"
-        editable
         size="small"
         class="w-40"
         @update:model-value="onMathDisplay"

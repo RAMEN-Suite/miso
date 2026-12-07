@@ -25,6 +25,9 @@ const ICON_BOX_STYLES: MarkerElementStyles = { width: "1em", height: "1em", line
 /** Styles of the icon element inside the box. */
 const ICON_CONTENT_STYLES: MarkerElementStyles = { display: "block", width: "100%", height: "100%" };
 
+/** Styles of a formula with display `block`, which gets a line of its own. */
+const MATH_BLOCK_STYLES: MarkerElementStyles = { display: "block" };
+
 /** Shown instead of a formula whose notation is empty or missing. */
 const EMPTY_MATH_PLACEHOLDER = "∅" as const;
 
@@ -78,9 +81,8 @@ export function renderMarker(
 
   if (!markerElement || marker?.kind === "icon") {
     Object.assign(element.style, ICON_BOX_STYLES);
-  } else if (marker?.kind === "math") {
-    // Applied after the base styles, so a configured `display` overrides `inline-block`
-    Object.assign(element.style, getMathStyles(marker));
+  } else if (marker?.kind === "math" && marker.display === "block") {
+    Object.assign(element.style, MATH_BLOCK_STYLES);
   }
 
   element.appendChild(markerElement ?? createFallbackElement());
@@ -127,18 +129,6 @@ function createMathElement(marker: MathTextStyle, properties: Readonly<Record<st
   }
 
   return element;
-}
-
-/**
- * Returns the CSS properties of a math marker, which are all its keys except `kind` and `property`.
- *
- * @param {MathTextStyle} marker The math marker.
- * @returns {MarkerElementStyles} The CSS properties, keyed by their camelCase names.
- */
-function getMathStyles(marker: MathTextStyle): MarkerElementStyles {
-  const { kind: _kind, property: _property, ...styles } = marker;
-
-  return styles;
 }
 
 /**

@@ -244,26 +244,24 @@ export default class WriteValidationService {
       UNWIND $uuids AS uuid
       MATCH ${baseNodePattern("n", "uuid: uuid")}
       OPTIONAL MATCH (n)-[r]-${baseNodePattern("m")}
+      // Nodes once, not per relationship: the Content would repeat its whole text for every annotation
+      WITH collect(DISTINCT n) + collect(DISTINCT m) AS nodes, collect(DISTINCT r) AS relationships
 
       RETURN
-        {properties: n {.*}, nodeLabels: labels(n)} AS node,
-        collect(CASE WHEN r IS NULL THEN null ELSE {
-          type: type(r),
-          from: startNode(r).uuid,
-          to: endNode(r).uuid,
-          neighbour: {properties: m {.*}, nodeLabels: labels(m)}
-        } END) AS links
+        [x IN nodes | {properties: x {.*}, nodeLabels: labels(x)}] AS nodes,
+        [r IN relationships | {type: type(r), from: startNode(r).uuid, to: endNode(r).uuid}] AS relations
       `,
       { uuids },
     );
+    // Aggregating without grouping always returns one row
+    const record = neighbourhoodResult.records[0];
 
-    for (const record of neighbourhoodResult.records) {
-      addStoredNode(graph, record.get("node") as StoredNodeRecord);
+    for (const node of record.get("nodes") as StoredNodeRecord[]) {
+      addStoredNode(graph, node);
+    }
 
-      for (const link of record.get("links") as (StoredGraphRelation & { neighbour: StoredNodeRecord })[]) {
-        addStoredNode(graph, link.neighbour);
-        addStoredRelation(graph, { type: link.type, from: link.from, to: link.to });
-      }
+    for (const relation of record.get("relations") as StoredGraphRelation[]) {
+      addStoredRelation(graph, relation);
     }
 
     const withoutCarrier: string[] = this.annotationsWithoutCarrier(graph);

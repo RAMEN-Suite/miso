@@ -206,7 +206,7 @@ describe("validateElements", () => {
   });
 
   test.for(["xcx_qlm_zdb", "legacy.id.with.dots:0001"])(
-    "the legacy uuid %s is only reported on its node, not as a schema error of its relations",
+    "the legacy uuid %s is accepted, on its node and in its relations",
     (shortUuid) => {
       const graph: ElementGraph = buildValidGraph();
 
@@ -216,10 +216,8 @@ describe("validateElements", () => {
       const diagnostics: ElementDiagnostic[] = validateElements(context, graph);
 
       expect(diagnostics.filter((diagnostic) => diagnostic.code === "INSTANCE_SCHEMA_INVALID")).toEqual([]);
-      // The test model's Text declares no `text`, so RAMEN core reports that too; only the uuid finding matters here
-      expect(findingsOf(diagnostics, shortUuid)).toEqual(
-        expect.arrayContaining([expect.objectContaining({ attribute: "uuid", code: "CONSTRAINT_FORMAT_MISMATCH" })]),
-      );
+      // The test model's Text declares no `text`, so RAMEN core reports that; only the uuid matters here
+      expect(findingsOf(diagnostics, shortUuid).filter((diagnostic) => diagnostic.attribute === "uuid")).toEqual([]);
       expect(findingsOf(diagnostics, A1)).toEqual([]);
     },
   );

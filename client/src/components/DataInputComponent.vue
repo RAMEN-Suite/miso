@@ -97,6 +97,9 @@ const temporalValue = computed<string>({
   },
 });
 
+/** The value is missing, e.g. a Boolean nobody has set yet */
+const hasNoValue = computed<boolean>(() => modelValue.value === null || modelValue.value === undefined);
+
 /** The value of a string input. A cleared value (or item) is stored as no value, not as `""`. */
 const textValue = computed<string | null | undefined>({
   get: () => modelValue.value,
@@ -168,7 +171,12 @@ const textValue = computed<string | null | undefined>({
     size="small"
     class="w-full"
   />
-  <div v-else-if="isBoolean(valueType)" class="checkbox-field">
+  <div
+    v-else-if="isBoolean(valueType)"
+    class="checkbox-field"
+    :class="{ 'opacity-50': hasNoValue }"
+    :title="hasNoValue ? 'No value' : undefined"
+  >
     <Checkbox v-model="modelValue" :name="name" :disabled="isDisabled" binary />
   </div>
   <JsonInput

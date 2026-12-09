@@ -1,6 +1,15 @@
+import { RAMEN_INSTANCE_ERROR, VALIDATION_ERROR } from "@ramen-suite/core";
 import ApiError from "../../errors/api.error";
 import { PROBLEM_CODES, type ProblemCode } from "../../config/errors";
 import type { ElementDiagnostic, ProblemDetails } from "../../models/types";
+
+/** Core's codes of a property value that doesn't fit its data type */
+const WRONG_VALUE_CODES: readonly string[] = [
+  VALIDATION_ERROR.INSTANCE_PROPERTY_ARRAY_REQUIRED,
+  VALIDATION_ERROR.INSTANCE_PROPERTY_LITERAL_INVALID,
+  VALIDATION_ERROR.INSTANCE_PROPERTY_SCALAR_REQUIRED,
+  VALIDATION_ERROR.INSTANCE_PROPERTY_TYPE_INVALID,
+];
 
 /** How many diagnostics a summary shows, the rest are counted */
 const SHOWN_DIAGNOSTIC_COUNT: number = 3;
@@ -28,19 +37,47 @@ function codeOfStatus(status: number): Exclude<ProblemCode, "config-invalid"> {
 }
 
 /**
- * The message of a caught value, for showing it to the user. A rejected write also lists its first diagnostics.
+ * A diagnostic in plain words for the user, for the common findings of RAMEN core. Others keep core's message.
+ *
+ * @param {ElementDiagnostic} diagnostic - The diagnostic.
+ * @returns {string} The message.
+ */
+function describeDiagnostic(diagnostic: ElementDiagnostic): string {
+  const property: string = diagnostic.attribute ? `"${diagnostic.attribute}"` : "A property";
+
+  // Core's codes are enums, compared as strings
+  const code: string = diagnostic.code;
+
+  if (code === (RAMEN_INSTANCE_ERROR.ANNOTATION_RELATION_CARDINALITY as string)) {
+    return "An annotation has too few or too many references.";
+  } else if (code === (VALIDATION_ERROR.INSTANCE_PROPERTY_REQUIRED as string)) {
+    return `${property} is required.`;
+  } else if (WRONG_VALUE_CODES.includes(code)) {
+    return `${property} has a value of the wrong type.`;
+  } else if (code === (VALIDATION_ERROR.INSTANCE_CARDINALITY_INVALID as string) && diagnostic.attribute) {
+    return `${property} has too few or too many values.`;
+  }
+
+  return diagnostic.message;
+}
+
+/**
+ * The message of a caught value, for showing it to the user. A write rejected by the validation also lists its first
+ * diagnostics.
  *
  * @param {unknown} error - The caught value.
  * @param {string} fallback - The message if the value has none.
+ * @param {string} [rejectedMessage] - The message for a write rejected by the validation, instead of the server's
+ *   generic one, e.g. why a delete was refused.
  * @returns {string} The message.
  */
-export function getErrorMessage(error: unknown, fallback: string): string {
+export function getErrorMessage(error: unknown, fallback: string, rejectedMessage?: string): string {
   if (!(error instanceof Error) || error.message === "") {
     return fallback;
   }
 
   if (error instanceof ApiError && error.problem.code === "validation-failed" && error.problem.issues?.length) {
-    return `${error.message} ${summarizeDiagnostics(error.problem.issues)}`;
+    return `${rejectedMessage ?? error.message} ${summarizeDiagnostics(error.problem.issues)}`;
   }
 
   return error.message;
@@ -80,16 +117,18 @@ export function isProblemDetails(body: unknown): body is ProblemDetails {
 }
 
 /**
- * Summarizes diagnostics for a toast: the first messages, and how many more there are.
+ * Summarizes diagnostics for a toast: the first messages in plain words (see {@linkcode describeDiagnostic}), each
+ * once, and how many more there are.
  *
  * @param {ElementDiagnostic[]} diagnostics - The diagnostics, not empty.
  * @returns {string} The summary.
  */
 export function summarizeDiagnostics(diagnostics: ElementDiagnostic[]): string {
-  const lines: string[] = diagnostics.slice(0, SHOWN_DIAGNOSTIC_COUNT).map((diagnostic) => diagnostic.message);
+  const messages: string[] = [...new Set(diagnostics.map(describeDiagnostic))];
+  const lines: string[] = messages.slice(0, SHOWN_DIAGNOSTIC_COUNT);
 
-  if (diagnostics.length > SHOWN_DIAGNOSTIC_COUNT) {
-    lines.push(`... and ${diagnostics.length - SHOWN_DIAGNOSTIC_COUNT} more`);
+  if (messages.length > SHOWN_DIAGNOSTIC_COUNT) {
+    lines.push(`... and ${messages.length - SHOWN_DIAGNOSTIC_COUNT} more`);
   }
 
   return lines.join(" · ");

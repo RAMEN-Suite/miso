@@ -1,5 +1,6 @@
 import type { Attribute } from "@ramen-suite/core";
 import type {
+  AnnotationShapeConfig,
   AppearanceVariant,
   ModelAnnotationShape,
   ModelAttribute,
@@ -176,7 +177,8 @@ function checkTextShapes(context: ModelContext): ConfigFinding[] {
 
   for (const shape of context.config.model.annotations) {
     const ref: string = shapeRefOf(shape);
-    const hasSettings: boolean = getShapeConfig(context, shape)?.editors?.text !== undefined;
+    const config: AnnotationShapeConfig | undefined = getShapeConfig(context, shape);
+    const hasSettings: boolean = config?.editors?.text !== undefined;
     const warn = (message: string): void => {
       findings.push({ severity: "warning", path: `elements.annotations["${ref}"] ("${shape.type}").editors.text`, message, ref });
     };
@@ -191,6 +193,15 @@ function checkTextShapes(context: ModelContext): ConfigFinding[] {
       }
     } else if (!hasSettings) {
       warn("no extent configured (defaults to range)");
+    }
+
+    if (config?.group !== undefined && (mappedRefs.has(ref) || config.editors?.text?.extent === "blocks")) {
+      findings.push({
+        severity: "warning",
+        path: `elements.annotations["${ref}"] ("${shape.type}").group`,
+        message: "ignored, the annotation type is listed in the Document tab",
+        ref,
+      });
     }
   }
 

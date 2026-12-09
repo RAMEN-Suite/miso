@@ -5564,7 +5564,6 @@
       },
       "WN8BRsTfD2ROCwLy:O4pztEbnIYlAtv39": {
         "name": "addrLine",
-        "group": "structure",
         "editors": {
           "text": {
             "extent": "blocks"
@@ -5573,7 +5572,6 @@
       },
       "WN8BRsTfD2ROCwLy:C92Ykwz60fgsGHym": {
         "name": "address",
-        "group": "structure",
         "editors": {
           "text": {
             "extent": "blocks"
@@ -5686,7 +5684,6 @@
       },
       "WN8BRsTfD2ROCwLy:kloav974WQoqUNaT": {
         "name": "cell",
-        "group": "structure",
         "attributes": {
           "WN8BRsTfD2ROCwLy:gfiwFk93ycpXcXhE": {
             "name": "role",
@@ -5711,7 +5708,6 @@
       },
       "WN8BRsTfD2ROCwLy:k7vt5XZY0isea8zz": {
         "name": "closer",
-        "group": "structure",
         "editors": {
           "text": {
             "extent": "blocks"
@@ -5765,7 +5761,6 @@
       },
       "WN8BRsTfD2ROCwLy:CbyGvRfEtMTr79Hg": {
         "name": "dateline",
-        "group": "structure",
         "editors": {
           "text": {
             "extent": "blocks"
@@ -5790,7 +5785,6 @@
       },
       "WN8BRsTfD2ROCwLy:PqqreJSvZeDoP9CJ": {
         "name": "div",
-        "group": "structure",
         "editors": {
           "text": {
             "extent": "blocks"
@@ -5799,7 +5793,6 @@
       },
       "WN8BRsTfD2ROCwLy:Hfb40yJIDMewnZAd": {
         "name": "div-letter",
-        "group": "structure",
         "editors": {
           "text": {
             "extent": "blocks"
@@ -5873,8 +5866,7 @@
         }
       },
       "WN8BRsTfD2ROCwLy:tCJWY5wwHuLGpCFD": {
-        "name": "head",
-        "group": "structure"
+        "name": "head"
       },
       "WN8BRsTfD2ROCwLy:OjFXJMS4wbmqW2Jb": {
         "name": "hi",
@@ -5892,12 +5884,10 @@
         }
       },
       "WN8BRsTfD2ROCwLy:jEuEhpDkaokwwfXC": {
-        "name": "item",
-        "group": "structure"
+        "name": "item"
       },
       "WN8BRsTfD2ROCwLy:dCTCFMLXtKSklzQY": {
         "name": "l",
-        "group": "structure",
         "editors": {
           "text": {
             "extent": "blocks"
@@ -5905,12 +5895,10 @@
         }
       },
       "WN8BRsTfD2ROCwLy:vpyhuMfsIIuhILzV": {
-        "name": "lb",
-        "group": "structure"
+        "name": "lb"
       },
       "WN8BRsTfD2ROCwLy:EBtvrHkzEqnu0xYc": {
         "name": "lg",
-        "group": "structure",
         "editors": {
           "text": {
             "extent": "blocks"
@@ -5919,7 +5907,6 @@
       },
       "WN8BRsTfD2ROCwLy:7TErCsBaI5Cgh28T": {
         "name": "lg-poem",
-        "group": "structure",
         "editors": {
           "text": {
             "extent": "blocks"
@@ -5927,8 +5914,7 @@
         }
       },
       "WN8BRsTfD2ROCwLy:CX3Ytuw6tDSb5GS7": {
-        "name": "list",
-        "group": "structure"
+        "name": "list"
       },
       "WN8BRsTfD2ROCwLy:3JC9dJS2iTjY5dSX": {
         "name": "metamark",
@@ -5982,7 +5968,6 @@
       },
       "WN8BRsTfD2ROCwLy:VApofvo7703coE8K": {
         "name": "note-receipt",
-        "group": "structure",
         "editors": {
           "text": {
             "extent": "blocks"
@@ -5991,7 +5976,6 @@
       },
       "WN8BRsTfD2ROCwLy:4pf2ck24jfJbMDHB": {
         "name": "opener",
-        "group": "structure",
         "editors": {
           "text": {
             "extent": "blocks"
@@ -6015,8 +5999,7 @@
         }
       },
       "WN8BRsTfD2ROCwLy:wukd4AcIavLrRCRG": {
-        "name": "p",
-        "group": "structure"
+        "name": "p"
       },
       "WN8BRsTfD2ROCwLy:7CrgiUbP9s5uP55j": {
         "name": "pb",
@@ -6075,7 +6058,6 @@
       },
       "WN8BRsTfD2ROCwLy:zpVJYpuE3vHKCPU0": {
         "name": "postscript",
-        "group": "structure",
         "editors": {
           "text": {
             "extent": "blocks"
@@ -6117,7 +6099,6 @@
       },
       "WN8BRsTfD2ROCwLy:5KT7xyHNISpuMYEA": {
         "name": "row",
-        "group": "structure",
         "attributes": {
           "WN8BRsTfD2ROCwLy:LIMg9Hm2Hv3mJieD": {
             "name": "rows",
@@ -6238,7 +6219,6 @@
       },
       "WN8BRsTfD2ROCwLy:7nU8tL9oafbyT6kJ": {
         "name": "salute",
-        "group": "structure",
         "editors": {
           "text": {
             "extent": "blocks"
@@ -6277,7 +6257,6 @@
       },
       "WN8BRsTfD2ROCwLy:EWE45sn9E0ZeWIJL": {
         "name": "signed",
-        "group": "structure",
         "editors": {
           "text": {
             "extent": "blocks"
@@ -6316,8 +6295,7 @@
         }
       },
       "WN8BRsTfD2ROCwLy:l4yRykQ9HWh0Rojt": {
-        "name": "table",
-        "group": "structure"
+        "name": "table"
       },
       "WN8BRsTfD2ROCwLy:dpJASmf1WaXo8715": {
         "name": "unclear",

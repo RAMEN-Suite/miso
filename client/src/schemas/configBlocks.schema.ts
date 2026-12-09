@@ -259,7 +259,9 @@ export function checkNativeAttributes(
  */
 const groupSchema = z
   .string()
-  .describe("The group the annotation type is listed under in the toolbar and the filter. Without one: other.");
+  .describe(
+    "The group the annotation type is listed under in the toolbar's Annotations tab and in the filter. Once any type has a group, types without one are listed under other. Not used for mapped types and extent blocks, which are in the Document tab.",
+  );
 
 const shortcutSchema = z
   .string()

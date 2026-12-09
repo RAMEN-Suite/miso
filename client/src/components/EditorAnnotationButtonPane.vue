@@ -24,12 +24,11 @@ import TabList from "primevue/tablist";
 import Tab from "primevue/tab";
 import TabPanels from "primevue/tabpanels";
 import TabPanel from "primevue/tabpanel";
-import { STRUCTURE_ANNOTATION_GROUP } from "../config/annotations";
 
 /** A block is either a paragraph or one of the existing heading levels. */
 type BlockTypeValue = "paragraph" | (typeof HEADING_LEVELS)[number];
 
-const { groupedAndSortedAnnotationShapes, getAnnotationRepresentation } = useConfigStore();
+const { annotationShapesByGroup, hasAnnotationGroups, structureShapes, getAnnotationRepresentation } = useConfigStore();
 const { selectedOptions } = useFilterStore();
 const { tiptap } = useTiptapStore();
 const { annotateBlock, annotateInline } = useAnnotateSelection();
@@ -49,16 +48,12 @@ const structureButtonProps = {
   style: { height: "35px", width: "35px" },
 } as const;
 
-const annotationCategories = computed(() =>
-  Object.entries(groupedAndSortedAnnotationShapes.value ?? {}).filter(([category]) => category !== STRUCTURE_ANNOTATION_GROUP),
-);
+const annotationCategories = computed(() => Object.entries(annotationShapesByGroup.value));
 
 const selectedCategory = ref<string>("");
 
 const blockClassificationShapes = computed<ModelAnnotationShape[]>(() =>
-  (groupedAndSortedAnnotationShapes.value?.[STRUCTURE_ANNOTATION_GROUP] ?? []).filter(
-    (shape) => getAnnotationRepresentation(shape) === "blockClassification",
-  ),
+  structureShapes.value.filter((shape) => getAnnotationRepresentation(shape) === "blockClassification"),
 );
 
 /** Font size per heading level in the block type dropdown, so options preview their size like in a word processor. */
@@ -308,7 +303,7 @@ function openTableMenu(event: Event): void {
         </div>
       </TabPanel>
       <TabPanel value="annotations">
-        <Tabs v-model:value="selectedCategory">
+        <Tabs v-if="hasAnnotationGroups" v-model:value="selectedCategory">
           <TabList>
             <Tab v-for="[category, shapes] in annotationCategories" :key="category" :value="category" v-bind="tabProps">
               {{ capitalize(category) }} ({{ shapes.length }})
@@ -328,6 +323,15 @@ function openTableMenu(event: Event): void {
             </TabPanel>
           </TabPanels>
         </Tabs>
+        <div v-else class="buttons">
+          <AnnotationButton
+            v-for="shape in annotationCategories.flatMap(([, shapes]) => shapes)"
+            :key="shapeRefOf(shape)"
+            :disabled="!selectedOptions.includes(shapeRefOf(shape))"
+            :shape="shape"
+            @clicked="annotateInline($event)"
+          />
+        </div>
       </TabPanel>
     </TabPanels>
   </Tabs>

@@ -4,6 +4,7 @@ import { parseMisoConfig, type ConfigFinding } from "../../../../src/schemas/mis
 import { collectConfigWarnings } from "../../../../src/utils/helper/configChecks";
 import { createModelContext } from "../../../../src/utils/helper/modelHelper";
 import { addNativeShapes } from "../../../fixtures/nativeMappings";
+import { testConfig, testShapeRefByType } from "../../../fixtures/config";
 
 /**
  * A model with required properties: `signature` on Letter (Collection), `flag` (Boolean) on Letter, `key` on the
@@ -158,5 +159,38 @@ describe("mapped shapes the editor can't fill in", () => {
 
   test("line breaks ask for their data in the annotation modal", () => {
     expect(mappedShapeWarnings({ lang: true, person: true, native: "hardBreak" })).toEqual([]);
+  });
+});
+
+describe("groups", () => {
+  /**
+   * The group warnings of the test config whose annotation entries have the given groups.
+   *
+   * @param {Record<string, string>} groupByType - The group of each annotation type.
+   */
+  function groupWarnings(groupByType: Record<string, string>): ConfigFinding[] {
+    const annotations = structuredClone(testConfig.config.elements.annotations);
+
+    for (const [type, group] of Object.entries(groupByType)) {
+      annotations[testShapeRefByType[type]] = { ...annotations[testShapeRefByType[type]], name: type, group };
+    }
+
+    const config = { ...testConfig.config, elements: { ...testConfig.config.elements, annotations } };
+
+    return collectConfigWarnings(createModelContext(config, testConfig.model)).filter((finding) =>
+      finding.path.endsWith(".group"),
+    );
+  }
+
+  test("a group on an inline type is fine", () => {
+    expect(groupWarnings({ add: "edition" })).toEqual([]);
+  });
+
+  test("a group on a mapped type or one with extent blocks is reported as ignored", () => {
+    const warnings: ConfigFinding[] = groupWarnings({ p: "structure", opener: "edition" });
+
+    expect(warnings.map((finding) => finding.ref).toSorted()).toEqual(
+      [testShapeRefByType.p, testShapeRefByType.opener].toSorted(),
+    );
   });
 });

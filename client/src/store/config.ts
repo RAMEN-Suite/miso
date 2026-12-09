@@ -19,7 +19,6 @@ import {
 import type { AnnotationMapping, NativeShape, TextAnnotationRepresentation } from "../editors/text/src";
 import { getNativeTypeConfig, NATIVE_TYPES } from "../editors/text/src/config/constants";
 import { initializeNodeIcons } from "../config/icons";
-import { STRUCTURE_ANNOTATION_GROUP } from "../config/annotations";
 import { formatFinding, type ParsedMisoConfig } from "../schemas/misoConfig.schema";
 import { collectConfigWarnings } from "../utils/helper/configChecks";
 import { BASE_NODE_REF } from "../config/ramen";
@@ -99,9 +98,28 @@ const editorShapes = computed<ModelAnnotationShape[]>(() =>
   modelContext.value && editorContentTypeRef.value ? getShapesForNode(modelContext.value, editorContentTypeRef.value) : [],
 );
 
-/** {@linkcode editorShapes} by group, each group sorted by type */
-const groupedAndSortedAnnotationShapes = computed<Record<string, ModelAnnotationShape[]>>(() =>
-  modelContext.value ? sortAnnotationShapesInGroup(groupAnnotationShapes(modelContext.value, editorShapes.value)) : {},
+/** The {@linkcode editorShapes} of the Document tab (mapped and extent `blocks`), sorted by type */
+const structureShapes = computed<ModelAnnotationShape[]>(() => {
+  const context: ModelContext | undefined = modelContext.value;
+
+  return context ? sortByType(editorShapes.value.filter((shape) => representationOf(context, shape) !== "inline")) : [];
+});
+
+/** The inline {@linkcode editorShapes} of the Annotations tab by group, each group sorted by type */
+const annotationShapesByGroup = computed<Record<string, ModelAnnotationShape[]>>(() => {
+  const context: ModelContext | undefined = modelContext.value;
+
+  return context
+    ? groupInlineShapes(
+        context,
+        editorShapes.value.filter((shape) => representationOf(context, shape) === "inline"),
+      )
+    : {};
+});
+
+/** Whether an inline shape has a configured group: only then the Annotations tab and the filter show groups */
+const hasAnnotationGroups = computed<boolean>(() =>
+  Object.keys(annotationShapesByGroup.value).some((group) => group !== DEFAULT_ANNOTATION_GROUP),
 );
 
 /**
@@ -118,37 +136,48 @@ function carriedShapesOf(context: ModelContext, node: Node<BaseNodeProperties>):
 }
 
 /**
- * Groups annotation shapes by their configured `group`. Shapes mapped to a native type are always
- * in {@linkcode STRUCTURE_ANNOTATION_GROUP}.
+ * Groups annotation shapes by their configured `group`, those without one under {@linkcode DEFAULT_ANNOTATION_GROUP}.
  *
  * @param {ModelContext} context - The model context.
  * @param {ModelAnnotationShape[]} shapes - The annotation shapes.
- * @return {Record<string, ModelAnnotationShape[]>} The annotation shapes by group.
+ * @return {Record<string, ModelAnnotationShape[]>} The annotation shapes by group, each sorted by type.
  */
-function groupAnnotationShapes(context: ModelContext, shapes: ModelAnnotationShape[]): Record<string, ModelAnnotationShape[]> {
+function groupInlineShapes(context: ModelContext, shapes: ModelAnnotationShape[]): Record<string, ModelAnnotationShape[]> {
   const grouped: Record<string, ModelAnnotationShape[]> = {};
 
-  for (const shape of shapes) {
-    const category: string = nativeByShapeRef.value.has(shapeRefOf(shape))
-      ? STRUCTURE_ANNOTATION_GROUP
-      : (getShapeConfig(context, shape)?.group ?? DEFAULT_ANNOTATION_GROUP);
+  for (const shape of sortByType(shapes)) {
+    const group: string = getShapeConfig(context, shape)?.group ?? DEFAULT_ANNOTATION_GROUP;
 
-    grouped[category] = [...(grouped[category] ?? []), shape];
+    grouped[group] = [...(grouped[group] ?? []), shape];
   }
 
   return grouped;
 }
 
 /**
- * Sorts the annotation shapes of each group alphabetically by their type.
+ * How an annotation shape is represented in the text editor: `structure` if it is mapped to a native type,
+ * `blockClassification` for the extent `blocks`, otherwise `inline`.
  *
- * @param {Record<string, ModelAnnotationShape[]>} grouped - The annotation shapes by group.
- * @return {Record<string, ModelAnnotationShape[]>} The annotation shapes by group, sorted by type.
+ * @param {ModelContext} context - The model context.
+ * @param {ModelAnnotationShape} shape - The annotation shape.
+ * @returns {TextAnnotationRepresentation} The representation.
  */
-function sortAnnotationShapesInGroup(grouped: Record<string, ModelAnnotationShape[]>): Record<string, ModelAnnotationShape[]> {
-  return Object.fromEntries(
-    Object.entries(grouped).map(([category, shapes]) => [category, shapes.toSorted((a, b) => a.type.localeCompare(b.type))]),
-  );
+function representationOf(context: ModelContext, shape: ModelAnnotationShape): TextAnnotationRepresentation {
+  if (nativeByShapeRef.value.has(shapeRefOf(shape))) {
+    return "structure";
+  }
+
+  return getShapeConfig(context, shape)?.editors?.text?.extent === "blocks" ? "blockClassification" : "inline";
+}
+
+/**
+ * Sorts annotation shapes alphabetically by their type.
+ *
+ * @param {ModelAnnotationShape[]} shapes - The annotation shapes.
+ * @returns {ModelAnnotationShape[]} A sorted copy.
+ */
+function sortByType(shapes: ModelAnnotationShape[]): ModelAnnotationShape[] {
+  return shapes.toSorted((a, b) => a.type.localeCompare(b.type));
 }
 
 /**
@@ -255,11 +284,7 @@ export function useConfigStore() {
    * @returns {TextAnnotationRepresentation} The derived representation
    */
   function getAnnotationRepresentation(shape: ModelAnnotationShape): TextAnnotationRepresentation {
-    if (getNativeType(shape)) {
-      return "structure";
-    }
-
-    return getAnnotationExtent(shape) === "blocks" ? "blockClassification" : "inline";
+    return representationOf(getModelContext(), shape);
   }
 
   /**
@@ -639,6 +664,7 @@ export function useConfigStore() {
 
   return {
     annotationHasConstraints,
+    annotationShapesByGroup,
     getAllCollectionAttributes,
     getAnnotationExtent,
     getAnnotationRepresentation,
@@ -661,10 +687,11 @@ export function useConfigStore() {
     getPriority,
     getShapeOfNative,
     getTextAnnotationAppearance,
-    groupedAndSortedAnnotationShapes,
+    hasAnnotationGroups: readonly(hasAnnotationGroups),
     initializeConfig,
     isInitialized: readonly(isInitialized),
     isZeroPoint,
     setEditorContentType,
+    structureShapes,
   };
 }

@@ -1,29 +1,22 @@
 <script lang="ts" setup>
-import { computed, ComputedRef, ref, useTemplateRef } from "vue";
+import { ref, useTemplateRef } from "vue";
 import { useFilterStore } from "../store/filter";
 import { useConfigStore } from "../store/config";
 import { capitalize } from "../utils/helper/helper";
 import type { ModelAnnotationShape } from "../models/types";
 import { shapeRefOf } from "../utils/helper/modelHelper";
 import AnnotationTypeIcon from "./AnnotationTypeIcon.vue";
-import { STRUCTURE_ANNOTATION_GROUP } from "../config/annotations";
 import Button from "primevue/button";
 import Checkbox from "primevue/checkbox";
 import Popover from "primevue/popover";
 
 const { areAllOptionsSelected, selectedOptions, selectAllOptions, toggleOptions } = useFilterStore();
-const { groupedAndSortedAnnotationShapes } = useConfigStore();
+const { annotationShapesByGroup, hasAnnotationGroups } = useConfigStore();
 
 const popover = useTemplateRef<InstanceType<typeof Popover>>("popover");
 
 /** Categories whose option list is currently collapsed in the filter pane. Purely visual, does not affect the selection. */
 const collapsedCategories = ref<Set<string>>(new Set());
-
-const filterableCategories: ComputedRef<Record<string, ModelAnnotationShape[]>> = computed(() => {
-  return Object.fromEntries(
-    Object.entries(groupedAndSortedAnnotationShapes.value ?? {}).filter(([category]) => category !== STRUCTURE_ANNOTATION_GROUP),
-  );
-});
 
 /**
  * Counts how many of the given annotation shapes are currently selected.
@@ -104,8 +97,8 @@ function togglePopover(event: Event): void {
     <Popover ref="popover">
       <div class="filter-panel flex flex-col gap-2">
         <div class="categories flex flex-col">
-          <section v-for="(shapes, category) in filterableCategories" :key="category" class="category">
-            <div class="category-header flex items-center gap-1">
+          <section v-for="(shapes, category) in annotationShapesByGroup" :key="category" class="category">
+            <div v-if="hasAnnotationGroups" class="category-header flex items-center gap-1">
               <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -- No id as component prop currently -->
               <label
                 :for="`filter-category-${category}`"

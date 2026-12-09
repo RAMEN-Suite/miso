@@ -1,7 +1,7 @@
 import type { ConfigFinding } from "../external";
 
 /** A control of an element's form that findings can point to; the form shows them below it */
-export type FindingField = "extent" | "shortcut" | "styling" | "variants" | "attributes";
+export type FindingField = "extent" | "group" | "shortcut" | "styling" | "variants" | "attributes";
 
 /** The path of an entry, e.g. `elements.annotations["<ref>"] ("name")`, and what follows it */
 const ENTRY_PATH_PATTERN: RegExp = /^elements\.\w+\["[^"]*"\] \("[^"]*"\)(.*)$/;
@@ -25,6 +25,8 @@ export function fieldsOf(finding: ConfigFinding): FindingField[] {
     return ["styling"];
   } else if (rest.startsWith(".editors.text")) {
     return ["extent"];
+  } else if (rest.startsWith(".group")) {
+    return ["group"];
   } else if (rest.startsWith(".controls.shortcut")) {
     return ["shortcut"];
   }

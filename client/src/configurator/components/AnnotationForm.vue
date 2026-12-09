@@ -134,7 +134,7 @@ const shownFields = computed<Set<FindingField>>(() => {
   const fields = new Set<FindingField>(["attributes"]);
 
   if (textCarriers.value.length > 0) {
-    fields.add("shortcut").add("extent");
+    fields.add("group").add("shortcut").add("extent");
 
     if (!mapping.value && extent.value !== "blocks") {
       fields.add("styling").add("variants");
@@ -270,17 +270,20 @@ function setTextStyle<K extends keyof TextAnnotationAppearance>(key: K, value: T
       <div class="grid grid-cols-[10rem_1fr] gap-x-3 gap-y-2 items-center">
         <!-- eslint-disable vuejs-accessibility/label-has-for -- Eslint config does not recognize PrimeVue's components; the controls have an aria-label -->
         <label class="text-sm text-slate-600 flex items-center gap-1.5">Group <TermHint term="group" /></label>
-        <Select
-          aria-label="Group"
-          :model-value="mapping ? undefined : entry?.group"
-          :options="withEmptySuggestion(groupOptions)"
-          :pt="EMPTY_ENTRY_PT"
-          :disabled="!!mapping"
-          editable
-          size="small"
-          :placeholder="mapping ? 'structure (mapped)' : 'other'"
-          @update:model-value="setGroup"
-        />
+        <div class="flex flex-col gap-1">
+          <Select
+            aria-label="Group"
+            :model-value="mapping ? undefined : entry?.group"
+            :options="withEmptySuggestion(groupOptions)"
+            :pt="EMPTY_ENTRY_PT"
+            :disabled="!!mapping"
+            editable
+            size="small"
+            :placeholder="mapping || extent === 'blocks' ? 'Document tab' : 'other'"
+            @update:model-value="setGroup"
+          />
+          <FieldFindings :findings="ownFindings" :highlighted="highlightedFinding" field="group" />
+        </div>
 
         <label class="text-sm text-slate-600 flex items-center gap-1.5"> Shortcut <TermHint term="shortcut" /> </label>
         <div class="flex flex-col gap-1">

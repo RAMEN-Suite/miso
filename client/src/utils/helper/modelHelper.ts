@@ -708,12 +708,11 @@ export function isAllowedTarget(context: ModelContext, nodeRef: string, targetRe
 /**
  * Whether the user can edit an attribute.
  *
- * @param {ModelContext} context - The model context.
  * @param {ModelAttribute} entry - The attribute.
- * @returns {boolean} `false` if it is read-only in the model or configured with `editable: false`, otherwise `true`.
+ * @returns {boolean} `false` if it is read-only in the model, otherwise `true`.
  */
-export function isEditable(context: ModelContext, entry: ModelAttribute): boolean {
-  return entry.attribute.isReadOnly !== true && getAttributeConfig(context, entry)?.editable !== false;
+export function isEditable(entry: ModelAttribute): boolean {
+  return entry.attribute.isReadOnly !== true;
 }
 
 /**

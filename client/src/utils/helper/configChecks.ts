@@ -273,7 +273,7 @@ function checkVariants(context: ModelContext): ConfigFinding[] {
 function unreachableReasonOf(context: ModelContext, entry: ModelAttribute): string | undefined {
   if (!isVisible(context, entry)) {
     return "hidden";
-  } else if (!isEditable(context, entry)) {
+  } else if (!isEditable(entry)) {
     return "not editable";
   }
 

@@ -9,8 +9,11 @@ import { testConfig, testShapeRefByType } from "../../../fixtures/config";
 /**
  * A model with required properties: `signature` on Letter (Collection), `flag` (Boolean) on Letter, `key` on the
  * annotation shape `persName`. The settings of the properties are given per test.
+ *
+ * @param options - How the model is built.
+ * @param options.readOnlyKey - Whether `key` is read-only in the model.
  */
-function buildRequiredFieldsModel() {
+function buildRequiredFieldsModel({ readOnlyKey = false }: { readOnlyKey?: boolean } = {}) {
   const edition = RamenModel.create("Required fields test");
   const letter = edition.createNode({ name: "Letter", refines: RAMEN_ELEMENT.COLLECTION }).element;
   const text = edition.createNode({ name: "Text", refines: RAMEN_ELEMENT.CONTENT }).element;
@@ -22,7 +25,7 @@ function buildRequiredFieldsModel() {
   const persName = edition.createAnnotationShape({
     node: family,
     type: "persName",
-    properties: [{ name: "key", typeId: DataTypes.String, bounds: required }],
+    properties: [{ name: "key", typeId: DataTypes.String, bounds: required, isReadOnly: readOnlyKey }],
     relations: [{ relations: [onText], direction: "incoming", bounds: required }],
   }).element;
   const { mappings, classifiers } = addNativeShapes(edition, text);
@@ -78,9 +81,15 @@ describe("required properties that can never be filled in", () => {
     ]);
   });
 
-  test("a required property of an annotation type that isn't editable is reported", () => {
-    expect(unfillable({}, { editable: false })).toEqual([
-      expect.objectContaining({ ref: refs.persName, attributeRef: refs.key, message: expect.stringContaining("not editable") }),
+  test("a required property of an annotation type that is read-only in the model is reported", () => {
+    const readOnly = buildRequiredFieldsModel({ readOnlyKey: true });
+
+    expect(readOnly.unfillable({})).toEqual([
+      expect.objectContaining({
+        ref: readOnly.refs.persName,
+        attributeRef: readOnly.refs.key,
+        message: expect.stringContaining("not editable"),
+      }),
     ]);
   });
 

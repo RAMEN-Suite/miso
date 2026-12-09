@@ -5686,8 +5686,7 @@
         "name": "cell",
         "attributes": {
           "WN8BRsTfD2ROCwLy:gfiwFk93ycpXcXhE": {
-            "name": "role",
-            "editable": false
+            "name": "role"
           }
         }
       },
@@ -6101,16 +6100,13 @@
         "name": "row",
         "attributes": {
           "WN8BRsTfD2ROCwLy:LIMg9Hm2Hv3mJieD": {
-            "name": "rows",
-            "editable": false
+            "name": "rows"
           },
           "WN8BRsTfD2ROCwLy:pI7ncYrWx9CzETFP": {
-            "name": "cols",
-            "editable": false
+            "name": "cols"
           },
           "WN8BRsTfD2ROCwLy:iMOPo0GntM1sg9fW": {
-            "name": "role",
-            "editable": false
+            "name": "role"
           }
         }
       },

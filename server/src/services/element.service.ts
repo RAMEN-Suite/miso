@@ -123,7 +123,7 @@ export default class ElementService {
         throw new ValidationError(`"${name}" is not a property of this entry.`);
       }
 
-      if (!isEditable(context, entry)) {
+      if (!isEditable(entry)) {
         throw new ValidationError(`"${name}" can not be edited.`);
       }
 

@@ -374,15 +374,9 @@ const classifierConfigSchema = contentTypeConfigSchema;
 /** The settings of an attribute (or annotation shape property) */
 const visibleSchema = z.boolean().describe("Whether users see the attribute in forms and cards. Default: yes.");
 
-const editableSchema = z
-  .boolean()
-  .describe("Whether users can change the attribute. Default: yes; never for attributes that are read-only in the model.");
-
 const attributeConfigSchema = z.strictObject({
   /** Visible by user. Defaults to `true`. */
   visible: visibleSchema.optional(),
-  /** Editable by user. Defaults to `true`; always `false` for attributes that are read-only in the model. */
-  editable: editableSchema.optional(),
 });
 
 /** Configuration of an attribute */

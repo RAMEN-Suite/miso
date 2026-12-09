@@ -1,6 +1,6 @@
 import katex from "katex";
 import "katex/dist/katex.min.css";
-import type { AnnotationAppearance, AppearanceOverride, IconSpecInput, MarkerStyle, MathTextStyle } from "../external";
+import type { TextAnnotationAppearance, AppearanceOverride, IconSpecInput, MarkerStyle, MathTextStyle } from "../external";
 
 /**
  * Markers of zero-point annotations as DOM elements. Pure functions of the appearance and the annotation's properties,
@@ -35,13 +35,13 @@ const EMPTY_MATH_PLACEHOLDER = "∅" as const;
  * Resolves the marker of a zero-point annotation from the configured appearance. The marker of a variant matching
  * the annotation's property values replaces the marker of the annotation type, the last matching variant wins.
  *
- * @param {AnnotationAppearance | undefined} appearance The appearance of the annotation type, with property names in
+ * @param {TextAnnotationAppearance | undefined} appearance The appearance of the annotation type, with property names in
  *   `variants` (see `toEditorAppearance`).
  * @param {Readonly<Record<string, unknown>> | undefined} properties The annotation's properties.
  * @returns {MarkerStyle | undefined} The marker, or `undefined` if no marker is configured.
  */
 function resolveMarker(
-  appearance: AnnotationAppearance | undefined,
+  appearance: TextAnnotationAppearance | undefined,
   properties: Readonly<Record<string, unknown>> | undefined,
 ): MarkerStyle | undefined {
   let marker: MarkerStyle | undefined = appearance?.marker;
@@ -66,12 +66,12 @@ function resolveMarker(
  * none is configured or it is malformed. Sets the marker styles on `element`.
  *
  * @param {HTMLElement} element The element that holds the marker, e.g. the node view's DOM.
- * @param {AnnotationAppearance | undefined} appearance The appearance of the annotation type.
+ * @param {TextAnnotationAppearance | undefined} appearance The appearance of the annotation type.
  * @param {Readonly<Record<string, unknown>> | undefined} properties The annotation's properties.
  */
 export function renderMarker(
   element: HTMLElement,
-  appearance: AnnotationAppearance | undefined,
+  appearance: TextAnnotationAppearance | undefined,
   properties: Readonly<Record<string, unknown>> | undefined,
 ): void {
   const marker: MarkerStyle | undefined = resolveMarker(appearance, properties);

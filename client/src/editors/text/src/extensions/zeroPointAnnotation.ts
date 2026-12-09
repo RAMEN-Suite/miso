@@ -1,5 +1,5 @@
 import { Node, NodeViewRendererProps } from "@tiptap/core";
-import { Annotation, AnnotationAppearance, cloneDeep } from "../external";
+import { Annotation, TextAnnotationAppearance, cloneDeep } from "../external";
 import { Range } from "../models/types";
 import { renderMarker } from "../rendering/marker";
 import { findNodeBoundariesByUuid } from "../utils/helper/positionHelper";
@@ -38,7 +38,7 @@ interface ZeroPointAttributes {
 
 interface ZeroPointOptions {
   /** Returns the configured appearance of the given annotation shape (by ref), used to render its marker. */
-  getAppearance: (shapeRef: string) => AnnotationAppearance | undefined;
+  getAppearance: (shapeRef: string) => TextAnnotationAppearance | undefined;
 }
 
 export const ZeroPointAnnotation = Node.create<ZeroPointOptions>({

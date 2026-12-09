@@ -7,7 +7,7 @@ import { BulletList, ListItem } from "@tiptap/extension-list";
 import { TableKit } from "@tiptap/extension-table";
 import { Gapcursor, UndoRedo } from "@tiptap/extensions";
 import InvisibleCharacters, { ParagraphNode, SpaceCharacter } from "@tiptap/extension-invisible-characters";
-import { AnnotationAppearance } from "../external";
+import { TextAnnotationAppearance } from "../external";
 import { AnnotationAttributes } from "./annotationAttributes";
 import { AnnotationDecoration } from "./annotationDecoration";
 import { AnnotationHighlight } from "./annotationHighlight";
@@ -22,7 +22,7 @@ import { ZeroPointAnnotation } from "./zeroPointAnnotation";
 /** What the host provides to configure the editor's extensions. */
 export interface ExtensionOptions {
   /** Returns the configured appearance of an annotation shape (by ref), used to render markers and highlights. */
-  getAppearance: (shapeRef: string) => AnnotationAppearance | undefined;
+  getAppearance: (shapeRef: string) => TextAnnotationAppearance | undefined;
   /** Called with the uuid of a line break whose `¬` formatting mark was clicked, e.g. to edit its properties. */
   onHardBreakMarkerClick?: (uuid: string) => void;
   /**

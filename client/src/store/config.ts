@@ -1,7 +1,8 @@
 import { computed, readonly, shallowRef } from "vue";
 import { useFilterStore } from "./filter";
 import {
-  AnnotationAppearance,
+  TextAnnotationAppearance,
+  TextEditorSettings,
   AnnotationExtent,
   AnnotationNode,
   BaseNodeProperties,
@@ -73,7 +74,7 @@ const editorContentTypeRef = shallowRef<string | null>(null);
  * The appearances of the text annotation shapes as the text editor reads them (property names instead of attribute
  * refs), by shape ref. Built once on initialization, since the editor looks them up for every annotation it renders.
  */
-const editorAppearancesByRef = shallowRef<Map<string, AnnotationAppearance>>(new Map());
+const editorAppearancesByRef = shallowRef<Map<string, TextAnnotationAppearance>>(new Map());
 
 /** Mapping between the editor's native types and the project's annotation shapes. Built on initialization. */
 const annotationMapping = shallowRef<AnnotationMapping>({ shapeByNative: {}, attrByNative: {} });
@@ -228,7 +229,7 @@ export function useConfigStore() {
 
   /**
    * Returns the extent of an annotation shape (`zeroPoint`/`range`/`blocks`). A shape mapped to a native type has the native
-   * type's extent; otherwise the configured `editing.extent` is used, `range` if there is none.
+   * type's extent; otherwise the configured `editors.text.extent` is used, `range` if there is none.
    *
    * @param {ModelAnnotationShape} shape The annotation shape
    * @returns {AnnotationExtent} The resolved extent
@@ -240,7 +241,7 @@ export function useConfigStore() {
       return getNativeTypeConfig(native).extent;
     }
 
-    return getShapeConfig(getModelContext(), shape)?.editing?.extent ?? "range";
+    return getShapeConfig(getModelContext(), shape)?.editors?.text?.extent ?? "range";
   }
 
   /**
@@ -478,9 +479,9 @@ export function useConfigStore() {
    * Passed to the text editor, which renders highlights and markers from it.
    *
    * @param {string} shapeRef - The ref of the annotation shape.
-   * @returns {AnnotationAppearance | undefined} The appearance, if one is configured.
+   * @returns {TextAnnotationAppearance | undefined} The appearance, if one is configured.
    */
-  function getTextAnnotationAppearance(shapeRef: string): AnnotationAppearance | undefined {
+  function getTextAnnotationAppearance(shapeRef: string): TextAnnotationAppearance | undefined {
     return editorAppearancesByRef.value.get(shapeRef);
   }
 
@@ -510,17 +511,18 @@ export function useConfigStore() {
    * Builds the editor appearances of the text annotation shapes, see {@linkcode toEditorAppearance}.
    *
    * @param {ModelContext} context - The model context.
-   * @returns {Map<string, AnnotationAppearance>} The appearances by shape ref; shapes without a configured appearance
+   * @returns {Map<string, TextAnnotationAppearance>} The appearances by shape ref; shapes without a configured appearance
    *   are left out.
    */
-  function collectEditorAppearances(context: ModelContext): Map<string, AnnotationAppearance> {
-    const byRef = new Map<string, AnnotationAppearance>();
+  function collectEditorAppearances(context: ModelContext): Map<string, TextAnnotationAppearance> {
+    const byRef = new Map<string, TextAnnotationAppearance>();
 
     for (const shape of textShapes.value) {
-      const appearance: AnnotationAppearance | undefined = getShapeConfig(context, shape)?.appearance;
+      const settings: TextEditorSettings | undefined = getShapeConfig(context, shape)?.editors?.text;
+      const appearance: TextAnnotationAppearance | undefined = settings ? toEditorAppearance(shape, settings) : undefined;
 
       if (appearance) {
-        byRef.set(shapeRefOf(shape), toEditorAppearance(shape, appearance));
+        byRef.set(shapeRefOf(shape), appearance);
       }
     }
 

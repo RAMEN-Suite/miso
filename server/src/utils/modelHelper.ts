@@ -311,7 +311,7 @@ export function getRefinements(context: ModelContext, baseNodeRef: string): { re
 }
 
 /**
- * The config of an annotation shape (group, controls, appearance, editing): its entry in `elements.annotations`.
+ * The config of an annotation shape (group, controls, appearance, editors): its entry in `elements.annotations`.
  * Passed through, not read by the server.
  *
  * @param {ModelContext} context - The model context.

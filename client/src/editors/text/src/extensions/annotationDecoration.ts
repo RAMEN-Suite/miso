@@ -5,7 +5,7 @@ import { Extension } from "@tiptap/core";
 import { Node } from "@tiptap/pm/model";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { AddAnnotationStep } from "../steps/addAnnotationStep";
-import { Annotation, AnnotationAppearance, cloneDeep, useConfigStore } from "../external";
+import { Annotation, TextAnnotationAppearance, cloneDeep, useConfigStore } from "../external";
 import { getHighlightStyle } from "../rendering/highlight";
 import { RemoveAnnotationStep } from "../steps/removeAnnotationStep";
 import { UpdateAnnotationStep } from "../steps/updateAnnotationStep";
@@ -122,9 +122,9 @@ interface AnnotationDecorationOptions {
    * Returns the configured appearance of the given annotation shape, used for the inline style of its decorations.
    *
    * @param {string} shapeRef The ref of the annotation shape
-   * @returns {AnnotationAppearance | undefined} The configured appearance or undefined if not found
+   * @returns {TextAnnotationAppearance | undefined} The configured appearance or undefined if not found
    */
-  getAppearance: (shapeRef: string) => AnnotationAppearance | undefined;
+  getAppearance: (shapeRef: string) => TextAnnotationAppearance | undefined;
 }
 
 function findDecorationsByUuid(decorationSet: DecorationSet, uuid: string): Decoration[] {

@@ -32,7 +32,6 @@ export type AnnotationNode = Node<IAnnotation>;
 
 // Types of the settings of model elements (entries of `elements`), inferred from their schemas
 export type {
-  AnnotationAppearance,
   AnnotationExtent,
   AnnotationShapeConfig,
   AppearanceOverride,
@@ -52,6 +51,8 @@ export type {
   NodeConfig,
   PropertiesTextStyle,
   SvgIconSpec,
+  TextAnnotationAppearance,
+  TextEditorSettings,
   UrlIconSpec,
 } from "../schemas/configBlocks.schema";
 

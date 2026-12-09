@@ -2,12 +2,15 @@ import type { RamenFile, RamenModel } from "@ramen-suite/core";
 import {
   findAttribute,
   shapeRefOf,
+  textAppearanceOf,
   type AnnotationExtent,
   type AppearanceOverride,
   type AppearanceVariant,
   type AttributeOwner,
   type ContentMedium,
   type MisoConfig,
+  type TextAnnotationAppearance,
+  type TextEditorSettings,
 } from "../external";
 
 /**
@@ -27,7 +30,7 @@ export type AnnotationEntry = MisoConfig["elements"]["annotations"][string];
 const CONFIG_KEY_ORDER = ["$schema", "id", "meta", "model", "general", "elements", "editors"] as const;
 
 /** Optional containers of an entry that are left out of the export when empty */
-const ENTRY_CONTAINERS = ["controls", "appearance", "editing", "attributes"] as const;
+const ENTRY_CONTAINERS = ["controls", "appearance", "editors", "attributes"] as const;
 
 /**
  * Returns a copy of `object` with `key` set to `value`, or without `key` if `value` is `undefined` or an empty string.
@@ -133,9 +136,6 @@ export function editAnnotationEntry(
 /** The kinds of styles of an appearance: highlights for range annotations, markers for zero points */
 export type StyleKind = "highlight" | "marker";
 
-/** All kinds of styles of an appearance */
-export const STYLE_KINDS: readonly StyleKind[] = ["highlight", "marker"];
-
 /** The styles of one kind taken out of an entry: the type's own and each variant value's */
 export interface TakenStyles {
   own?: NonNullable<AppearanceOverride[StyleKind]>;
@@ -159,23 +159,48 @@ export function styleKindsOf(extent: AnnotationExtent): StyleKind[] {
 }
 
 /**
- * Whether an entry has styles of a kind (its own or in a variant).
+ * Sets the text editor settings of an entry, in place. Without an extent and appearance, `editors.text` is removed (the
+ * default is `range`); with an appearance but no extent, `range` is written, since the extent decides which styles
+ * apply. `blocks` has no appearance, so the given one is dropped. Empty variant lists are left out.
  *
- * @param {AnnotationEntry | undefined} entry - The entry.
- * @param {StyleKind} kind - The kind.
- * @returns {boolean} `true` if there is at least one.
+ * @param {AnnotationEntry} entry - The entry, changed in place.
+ * @param {AnnotationExtent | undefined} extent - The extent, `undefined` for the default.
+ * @param {TextAnnotationAppearance | undefined} appearance - The appearance; empty ones are left out.
  */
-export function hasStyles(entry: AnnotationEntry | undefined, kind: StyleKind): boolean {
-  const appearance = entry?.appearance;
+export function setTextSettings(
+  entry: AnnotationEntry,
+  extent: AnnotationExtent | undefined,
+  appearance: TextAnnotationAppearance | undefined,
+): void {
+  const compact: TextAnnotationAppearance | undefined =
+    appearance?.variants?.length === 0 ? withKey(appearance, "variants", undefined) : appearance;
+  const styles: TextAnnotationAppearance | undefined =
+    compact && Object.values(compact).some((value) => value !== undefined) ? compact : undefined;
+  let settings: TextEditorSettings | undefined;
 
-  return (
-    appearance?.[kind] !== undefined ||
-    (appearance?.variants ?? []).some((variant) => Object.values(variant.values).some((override) => override[kind] !== undefined))
-  );
+  if (extent === "blocks") {
+    settings = { extent };
+  } else if (extent === "zeroPoint") {
+    settings = { extent, appearance: styles };
+  } else if (extent === "range" || styles) {
+    settings = { extent: "range", appearance: styles };
+  }
+
+  entry.editors = withKey(entry.editors, "text", settings);
 }
 
 /**
- * Takes the styles of a kind out of an entry, in place. Variant values left without override and variants left
+ * Sets the text appearance of an entry, in place, keeping its extent.
+ *
+ * @param {AnnotationEntry} entry - The entry, changed in place.
+ * @param {TextAnnotationAppearance | undefined} appearance - The appearance.
+ */
+export function setTextAppearance(entry: AnnotationEntry, appearance: TextAnnotationAppearance | undefined): void {
+  setTextSettings(entry, entry.editors?.text?.extent, appearance);
+}
+
+/**
+ * Takes the text styles of a kind out of an entry, in place. Variant values left without override and variants left
  * without values are removed.
  *
  * @param {AnnotationEntry} entry - The entry, changed in place.
@@ -183,12 +208,14 @@ export function hasStyles(entry: AnnotationEntry | undefined, kind: StyleKind): 
  * @returns {TakenStyles | undefined} The styles, `undefined` if the entry has none of that kind.
  */
 export function takeStyles(entry: AnnotationEntry, kind: StyleKind): TakenStyles | undefined {
-  if (!hasStyles(entry, kind) || !entry.appearance) {
+  const appearance: TextAnnotationAppearance | undefined = textAppearanceOf(entry.editors?.text);
+
+  if (!appearance || !hasStyles(appearance, kind)) {
     return undefined;
   }
 
-  const taken: TakenStyles = { own: entry.appearance[kind], variants: [] };
-  const variants = (entry.appearance.variants ?? []).flatMap((variant) => {
+  const taken: TakenStyles = { own: appearance[kind], variants: [] };
+  const variants: AppearanceVariant[] = (appearance.variants ?? []).flatMap((variant) => {
     const values: Record<string, AppearanceOverride> = {};
 
     for (const [value, override] of Object.entries(variant.values)) {
@@ -207,20 +234,21 @@ export function takeStyles(entry: AnnotationEntry, kind: StyleKind): TakenStyles
     return Object.keys(values).length > 0 ? [{ ...variant, values }] : [];
   });
 
-  entry.appearance = withKey(withKey(entry.appearance, kind, undefined), "variants", variants.length > 0 ? variants : undefined);
+  setTextAppearance(entry, withKey(withKey(appearance, kind, undefined), "variants", variants.length > 0 ? variants : undefined));
 
   return taken;
 }
 
 /**
- * Puts styles taken with {@linkcode takeStyles} back into an entry, in place. Styles the entry has meanwhile are kept.
+ * Puts text styles taken with {@linkcode takeStyles} back into an entry, in place. Styles the entry has meanwhile are
+ * kept.
  *
  * @param {AnnotationEntry} entry - The entry, changed in place.
  * @param {StyleKind} kind - The kind.
  * @param {TakenStyles} taken - The styles.
  */
 export function putStyles(entry: AnnotationEntry, kind: StyleKind, taken: TakenStyles): void {
-  const appearance: NonNullable<AnnotationEntry["appearance"]> = { ...entry.appearance };
+  const appearance: TextAnnotationAppearance = { ...textAppearanceOf(entry.editors?.text) };
 
   if (taken.own && appearance[kind] === undefined) {
     (appearance as Record<StyleKind, unknown>)[kind] = taken.own;
@@ -245,7 +273,7 @@ export function putStyles(entry: AnnotationEntry, kind: StyleKind, taken: TakenS
   }
 
   appearance.variants = variants.length > 0 ? variants : undefined;
-  entry.appearance = Object.values(appearance).some((value) => value !== undefined) ? appearance : undefined;
+  setTextAppearance(entry, appearance);
 }
 
 /**
@@ -370,7 +398,7 @@ export function serializeConfig(config: MisoConfig): string {
   return `${JSON.stringify(toExportConfig(config), null, 2)}\n`;
 }
 
-/** Leaves out empty containers, attribute entries that hold only their name hint, and empty variant lists */
+/** Leaves out empty containers and attribute entries that hold only their name hint */
 function compactEntry(entry: ClassifierEntry | AnnotationEntry): void {
   const record = entry as Record<string, unknown>;
 
@@ -378,10 +406,6 @@ function compactEntry(entry: ClassifierEntry | AnnotationEntry): void {
     if (Object.keys(attributeEntry).every((key) => key === "name")) {
       delete entry.attributes?.[attributeRef];
     }
-  }
-
-  if (entry.appearance && "variants" in entry.appearance && entry.appearance.variants?.length === 0) {
-    delete entry.appearance.variants;
   }
 
   for (const key of ENTRY_CONTAINERS) {
@@ -426,6 +450,20 @@ function deleteIfEmpty(container: object, key: string): void {
     // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- Only called with the fixed section keys
     delete record[key];
   }
+}
+
+/**
+ * Whether a text appearance has styles of a kind (its own or in a variant).
+ *
+ * @param {TextAnnotationAppearance} appearance - The appearance.
+ * @param {StyleKind} kind - The kind.
+ * @returns {boolean} `true` if there is at least one.
+ */
+function hasStyles(appearance: TextAnnotationAppearance, kind: StyleKind): boolean {
+  return (
+    appearance[kind] !== undefined ||
+    (appearance.variants ?? []).some((variant) => Object.values(variant.values).some((override) => override[kind] !== undefined))
+  );
 }
 
 /** Node classifiers (name) and annotation shapes (`type`) of a model, by qualified ref */

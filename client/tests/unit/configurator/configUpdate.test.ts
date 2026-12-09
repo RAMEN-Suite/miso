@@ -7,10 +7,15 @@ import {
   pruneGoneEntries,
   refreshNameHints,
   serializeConfig,
+  putStyles,
   setContentMedium,
+  setTextSettings,
+  takeStyles,
   toExportConfig,
   withKey,
+  type AnnotationEntry,
 } from "../../../src/configurator/utils/configUpdate";
+import { textAppearanceOf } from "../../../src/utils/helper/appearance";
 
 /** A deep copy of the test config, to change */
 function copyOfTestConfig(): MisoConfig {
@@ -84,13 +89,47 @@ describe("toExportConfig", () => {
     const config: MisoConfig = copyOfTestConfig();
 
     editAnnotationEntry(config, shapeRef(config, "add"), "add", (entry) => {
-      entry.appearance = { highlight: { kind: "properties", color: "#2563eb" } };
+      entry.editors = { text: { extent: "range", appearance: { highlight: { kind: "properties", color: "#2563eb" } } } };
     });
 
     const parsed = parseMisoConfig(JSON.parse(serializeConfig(config)));
 
     expect(parsed.config.model).toEqual(testConfig.config.model);
-    expect(parsed.config.elements.annotations[shapeRef(config, "add")]?.appearance?.highlight?.color).toBe("#2563eb");
+    expect(textAppearanceOf(parsed.config.elements.annotations[shapeRef(config, "add")]?.editors?.text)?.highlight?.color).toBe("#2563eb");
+  });
+});
+
+describe("text editor settings", () => {
+  test("setTextSettings writes range for styles without an extent, drops empty settings and appearances of blocks", () => {
+    const entry: AnnotationEntry = { name: "add" };
+
+    setTextSettings(entry, undefined, { highlight: { kind: "properties", color: "red" } });
+    expect(entry.editors?.text).toEqual({ extent: "range", appearance: { highlight: { kind: "properties", color: "red" } } });
+
+    setTextSettings(entry, "blocks", textAppearanceOf(entry.editors?.text));
+    expect(entry.editors?.text).toEqual({ extent: "blocks" });
+
+    setTextSettings(entry, undefined, undefined);
+    expect(entry.editors).toBeUndefined();
+  });
+
+  test("styles taken out for another extent come back with their variants", () => {
+    const entry: AnnotationEntry = { name: "add" };
+    const highlight = { kind: "properties" as const, color: "red" };
+
+    setTextSettings(entry, "range", {
+      highlight,
+      variants: [{ property: "a:b", values: { x: { highlight } } }],
+    });
+
+    const taken = takeStyles(entry, "highlight");
+
+    setTextSettings(entry, "zeroPoint", textAppearanceOf(entry.editors?.text));
+    expect(entry.editors?.text).toEqual({ extent: "zeroPoint" });
+
+    setTextSettings(entry, "range", textAppearanceOf(entry.editors?.text));
+    putStyles(entry, "highlight", taken ?? { variants: [] });
+    expect(textAppearanceOf(entry.editors?.text)).toEqual({ highlight, variants: [{ property: "a:b", values: { x: { highlight } } }] });
   });
 });
 

@@ -5,11 +5,11 @@ import { addNativeShapes } from "./nativeMappings";
 
 /** Annotation types of the text family besides the native structure types: one or two per extent */
 const TEXT_ANNOTATION_TYPES: { type: string; settings: AnnotationShapeConfig }[] = [
-  { type: "opener", settings: { editing: { extent: "blocks" } } },
-  { type: "closer", settings: { editing: { extent: "blocks" } } },
-  { type: "add", settings: { editing: { extent: "range" } } },
-  { type: "del", settings: { editing: { extent: "range" } } },
-  { type: "metamark", settings: { editing: { extent: "zeroPoint" } } },
+  { type: "opener", settings: { editors: { text: { extent: "blocks" } } } },
+  { type: "closer", settings: { editors: { text: { extent: "blocks" } } } },
+  { type: "add", settings: { editors: { text: { extent: "range" } } } },
+  { type: "del", settings: { editors: { text: { extent: "range" } } } },
+  { type: "metamark", settings: { editors: { text: { extent: "zeroPoint" } } } },
 ];
 
 /**

@@ -38,7 +38,7 @@ export {
   getTypeRef,
   shapeRefOf,
 } from "../utils/helper/modelHelper";
-export { toEditorAppearance } from "../utils/helper/appearance";
+export { textAppearanceOf, toEditorAppearance } from "../utils/helper/appearance";
 export { BASE_NODE_REF, BASE_NODE_REFS } from "../config/ramen";
 export { NATIVE_TYPES, getNativeTypeConfig, nativeTypeIcon } from "../editors/text/src/config/constants";
 export { getHighlightStyle } from "../editors/text/src/rendering/highlight";
@@ -47,7 +47,6 @@ export { default as IconView } from "../components/RAMENNodeIcon.vue";
 export { BASE_NODE_ICONS, normalizeIconSpec } from "../config/icons";
 
 export type {
-  AnnotationAppearance,
   AnnotationExtent,
   AppearanceOverride,
   AppearanceVariant,
@@ -59,4 +58,6 @@ export type {
   ModelAnnotationShape,
   ModelContext,
   NativeType,
+  TextAnnotationAppearance,
+  TextEditorSettings,
 } from "../models/types";

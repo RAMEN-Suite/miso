@@ -14,7 +14,6 @@ export type { IAnnotation } from "../../../models/IAnnotation";
 export type { TextPositionSelector } from "../../../utils/helper/selector";
 export type {
   Annotation,
-  AnnotationAppearance,
   AnnotationExtent,
   AnnotationNode,
   AppearanceOverride,
@@ -28,4 +27,5 @@ export type {
   MathTextStyle,
   ModelAnnotationShape,
   NativeType,
+  TextAnnotationAppearance,
 } from "../../../models/types";

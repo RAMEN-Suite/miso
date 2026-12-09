@@ -168,42 +168,64 @@ export const nativeTypeSchema = z
 /** The extents of annotations, from the schema */
 export const ANNOTATION_EXTENTS = annotationExtentSchema.options;
 
-const appearanceOverrideSchema = z.strictObject({
-  highlight: highlightTextStyleSchema.optional(),
-  marker: markerStyleSchema.optional(),
-});
+const VARIANTS_DESCRIPTION: string =
+  "Different highlights or markers for annotations with certain property values, e.g. another color per hand. Later variants win.";
 
-const appearanceVariantSchema = z.strictObject({
-  /** Attribute ref (`<modelId>:<attributeId>`) of the annotation property whose value is matched */
-  property: z.string(),
-  /** Appearance overrides keyed by property value */
-  values: z.record(z.string(), appearanceOverrideSchema),
-});
+/**
+ * The variants of a text appearance, with overrides of one kind of style (highlights for `range`, markers for
+ * `zeroPoint`).
+ *
+ * @param {T} overrideSchema - The schema of an override.
+ * @returns The schema of the variants.
+ */
+function variantsSchemaOf<T extends z.ZodType>(overrideSchema: T) {
+  return z
+    .array(
+      z.strictObject({
+        /** Attribute ref (`<modelId>:<attributeId>`) of the annotation property whose value is matched */
+        property: z.string(),
+        /** Overrides keyed by property value */
+        values: z.record(z.string(), overrideSchema),
+      }),
+    )
+    .describe(VARIANTS_DESCRIPTION);
+}
 
-const appearanceVariantsSchema = z
-  .array(appearanceVariantSchema)
-  .describe(
-    "Different highlights or markers for annotations with certain property values, e.g. another color per hand. Later variants win.",
-  );
+const highlightVariantsSchema = variantsSchemaOf(z.strictObject({ highlight: highlightTextStyleSchema.optional() }));
 
+const markerVariantsSchema = variantsSchemaOf(z.strictObject({ marker: markerStyleSchema.optional() }));
+
+/** The appearance of an annotation type outside the editors: toolbar, annotation lists */
 const annotationAppearanceSchema = z.strictObject({
-  /** Icon in the toolbar and in annotation lists */
   icon: iconSpecInputSchema.optional(),
-  /** Styling of the annotated text. Only applies to `range` annotations. */
-  highlight: highlightTextStyleSchema.optional(),
-  /** Marker that is rendered at the position of the annotation. Only applies to `zeroPoint` annotations. */
-  marker: markerStyleSchema.optional(),
-  /**
-   * Overrides for annotations with certain property values. They override the type's appearance and are applied in
-   * order, so later matches win. Highlights are merged field by field, a marker replaces the previous one. The icon
-   * can't be overridden, since it identifies the annotation type in places without annotation data (e.g. the toolbar).
-   * In the config, `property` is an attribute ref; the text editor gets the property name.
-   *
-   * @example
-   * [{ "property": "<modelId>:<attributeId of hand>", "values": { "#author": { "highlight": { "kind": "properties", "backgroundColor": "green" } } } }]
-   */
-  variants: appearanceVariantsSchema.optional(),
 });
+
+const rangeTextSettingsSchema = z.strictObject({
+  extent: z.literal("range"),
+  appearance: z
+    .strictObject({ highlight: highlightTextStyleSchema.optional(), variants: highlightVariantsSchema.optional() })
+    .optional(),
+});
+
+const zeroPointTextSettingsSchema = z.strictObject({
+  extent: z.literal("zeroPoint"),
+  appearance: z.strictObject({ marker: markerStyleSchema.optional(), variants: markerVariantsSchema.optional() }).optional(),
+});
+
+const blocksTextSettingsSchema = z.strictObject({ extent: z.literal("blocks") });
+
+/**
+ * The text editor's settings of an annotation type, by extent: the extent decides where the annotation sits and how it
+ * is stored, the appearance holds what the extent can show (a highlight for `range`, a marker for `zeroPoint`, nothing
+ * for `blocks`, which are shown as tags and lines). Variants override the type's style in order, so later matches win;
+ * highlights are merged field by field, a marker replaces the previous one. In the config, `property` is an attribute
+ * ref; the text editor gets the property name.
+ */
+const textEditorSettingsSchema = z
+  .discriminatedUnion("extent", [rangeTextSettingsSchema, zeroPointTextSettingsSchema, blocksTextSettingsSchema])
+  .describe(
+    "The text editor's settings of the annotation type: its extent and what it looks like. Without them, the type has the extent range and no highlight.",
+  );
 
 /**
  * Reports every attribute of a native mapping that the native type doesn't have.
@@ -255,18 +277,18 @@ const annotationShapeConfigSchema = z.strictObject({
     .optional(),
   appearance: annotationAppearanceSchema.optional(),
   /**
-   * How annotations of this type are placed in the content. Ignored for annotation types mapped to a native type of the
-   * editor, which brings its own.
+   * The settings per editor. Ignored for annotation types mapped to a native type of the editor, which brings its own
+   * extent and is drawn as document structure.
    */
-  editing: z
+  editors: z
     .strictObject({
-      extent: annotationExtentSchema.optional(),
+      text: textEditorSettingsSchema.optional(),
     })
     .optional(),
 });
 
 /**
- * How far an annotation extends in its content, configured in `editing.extent` of its entry. All are stored as a
+ * How far an annotation extends in its content, configured in `editors.text.extent` of its entry. All are stored as a
  * `TextPositionSelector` (a zero point has the same start and end).
  * - `range`: covers a range in the text, marked with the selector's `start` and `end` (both inclusive).
  * - `zeroPoint`: an atom between two characters; `start` is an offset, not a range start.
@@ -278,14 +300,34 @@ export type AnnotationExtent = z.infer<typeof annotationExtentSchema>;
 /** The structural node types the editor implements natively (tiptap node types) */
 export type NativeType = z.infer<typeof nativeTypeSchema>;
 
-/** Appearance overrides for annotations with a certain property value */
-export type AppearanceOverride = z.infer<typeof appearanceOverrideSchema>;
+/** The text editor's settings of an annotation type (`editors.text` of its entry), by extent */
+export type TextEditorSettings = z.infer<typeof textEditorSettingsSchema>;
 
-/** Overrides of the appearance per value of one annotation property */
-export type AppearanceVariant = z.infer<typeof appearanceVariantSchema>;
+/** Style overrides for annotations with a certain property value */
+export interface AppearanceOverride {
+  highlight?: HighlightTextStyle;
+  marker?: MarkerStyle;
+}
 
-/** How annotations of a type are rendered */
-export type AnnotationAppearance = z.infer<typeof annotationAppearanceSchema>;
+/** Overrides of the style per value of one annotation property */
+export interface AppearanceVariant {
+  /** In the config an attribute ref, in the text editor the property name */
+  property: string;
+  values: Record<string, AppearanceOverride>;
+}
+
+/**
+ * The text appearance of an annotation type in one shape for every extent, as the text editor reads it: the
+ * `appearance` of the `editors.text` settings with property names instead of attribute refs (see
+ * `toEditorAppearance`).
+ */
+export interface TextAnnotationAppearance {
+  /** Styling of the annotated text (`range`) */
+  highlight?: HighlightTextStyle;
+  /** What is shown at the position of the annotation (`zeroPoint`) */
+  marker?: MarkerStyle;
+  variants?: AppearanceVariant[];
+}
 
 /**
  * Configuration of an annotation shape (the settings of its `elements.annotations` entry). Everything in here is
@@ -383,7 +425,7 @@ const CONFIG_TERM_SCHEMAS = {
   icon: iconSpecInputSchema,
   highlight: highlightTextStyleSchema,
   marker: markerStyleSchema,
-  variants: appearanceVariantsSchema,
+  variants: highlightVariantsSchema,
   nameHint: nameHintSchema,
 } as const;
 

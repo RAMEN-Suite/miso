@@ -3,7 +3,6 @@ import { computed } from "vue";
 import InputText from "primevue/inputtext";
 import Select from "primevue/select";
 import SelectButton from "primevue/selectbutton";
-import Button from "primevue/button";
 import {
   ANNOTATION_EXTENT_DESCRIPTIONS,
   ANNOTATION_EXTENTS,
@@ -14,23 +13,24 @@ import {
   getShapesForNode,
   IconView,
   shapeRefOf,
-  type AnnotationAppearance,
+  textAppearanceOf,
+  type AnnotationExtent,
   type ConfigFinding,
   type ConfigMapping,
   type ContentMedium,
   type IconSpecInput,
   type ModelAnnotationShape,
+  type TextAnnotationAppearance,
 } from "../external";
 import { useConfigDraft } from "../state/useConfigDraft";
 import { attributeRowsOf, variantPropertiesOf, type AttributeRow, type VariantProperty } from "../utils/attributes";
 import {
   editAnnotationEntry,
-  hasStyles,
-  STYLE_KINDS,
+  setTextAppearance,
+  setTextSettings,
   styleKindsOf,
   withKey,
   type AnnotationEntry,
-  type StyleKind,
 } from "../utils/configUpdate";
 import { shapeIconOf } from "../utils/elementIcons";
 import { useTimedHighlight } from "../state/useTimedHighlight";
@@ -51,15 +51,12 @@ import TermHint from "./TermHint.vue";
 import TextAnnotationPreview from "./TextAnnotationPreview.vue";
 import VariantsEditor from "./VariantsEditor.vue";
 
-type Editing = NonNullable<AnnotationEntry["editing"]>;
-type Extent = NonNullable<Editing["extent"]>;
-
 const props = defineProps<{ shapeRef: string }>();
 
 const { draft, requiredContext: ctx, findings, selection, setStylesAside, bringBackStyles } = useConfigDraft();
 
 /** Typed against the schema's values, so a new extent needs a description */
-const EXTENT_DESCRIPTIONS: Record<Extent, string> = ANNOTATION_EXTENT_DESCRIPTIONS;
+const EXTENT_DESCRIPTIONS: Record<AnnotationExtent, string> = ANNOTATION_EXTENT_DESCRIPTIONS;
 
 const shape = computed<ModelAnnotationShape | undefined>(() => findShape(ctx.value, props.shapeRef));
 
@@ -112,19 +109,16 @@ const contentCarriersByMedium = computed<Map<ContentMedium, Carrier[]>>(() => {
 const textCarriers = computed<Carrier[]>(() => contentCarriersByMedium.value.get("text") ?? []);
 const imageCarriers = computed<Carrier[]>(() => contentCarriersByMedium.value.get("image") ?? []);
 
-const extent = computed<Extent>(() => {
-  const nativeExtent: Extent | undefined = mapping.value ? getNativeTypeConfig(mapping.value.native).extent : undefined;
+const extent = computed<AnnotationExtent>(() => {
+  const nativeExtent: AnnotationExtent | undefined = mapping.value
+    ? getNativeTypeConfig(mapping.value.native).extent
+    : undefined;
 
-  return nativeExtent ?? entry.value?.editing?.extent ?? "range";
+  return nativeExtent ?? entry.value?.editors?.text?.extent ?? "range";
 });
 
-/** The kinds of styles that don't apply to the current extent */
-const inapplicableStyleKinds = computed<StyleKind[]>(() => inapplicableStyleKindsOf(extent.value));
-
-/** The inapplicable kinds the entry still has, e.g. from a config written by hand */
-const presentInapplicableStyleKinds = computed<StyleKind[]>(() =>
-  inapplicableStyleKinds.value.filter((kind) => hasStyles(entry.value, kind)),
-);
+/** The text appearance of the entry (highlight or marker, variants) */
+const textAppearance = computed<TextAnnotationAppearance | undefined>(() => textAppearanceOf(entry.value?.editors?.text));
 
 /** The groups of all entries, as suggestions */
 const groupOptions = computed<string[]>(() =>
@@ -185,51 +179,34 @@ function setShortcut(shortcut: string | undefined): void {
 }
 
 /**
- * The kinds of styles that don't apply to an extent.
+ * Sets the extent. The styles of the current extent are set aside (the schema allows each extent only its own kind)
+ * and the ones set aside for the new extent come back, so switching back and forth loses nothing.
  *
- * @param {Extent} value - The extent.
- * @returns {StyleKind[]} The other kinds; both for blocks.
+ * @param {AnnotationExtent | null | undefined} value - The extent, empty for the default (range).
  */
-function inapplicableStyleKindsOf(value: Extent): StyleKind[] {
-  const applicable: StyleKind[] = styleKindsOf(value);
-
-  return STYLE_KINDS.filter((kind) => !applicable.includes(kind));
-}
-
-/**
- * Sets the extent. The styles that don't apply to it are set aside (they would only warn) and the ones set aside for
- * it come back, so switching back and forth loses nothing.
- *
- * @param {Extent | null | undefined} value - The extent, empty for the default (range).
- */
-function setExtent(value: Extent | null | undefined): void {
-  const next: Extent = value ?? "range";
-
+function setExtent(value: AnnotationExtent | null | undefined): void {
   edit((target) => {
-    target.editing = withKey(target.editing, "extent", value ?? undefined);
-
-    for (const kind of inapplicableStyleKindsOf(next)) {
+    for (const kind of styleKindsOf(target.editors?.text?.extent ?? "range")) {
       setStylesAside(props.shapeRef, target, kind);
     }
 
-    for (const kind of styleKindsOf(next)) {
+    setTextSettings(target, value ?? undefined, textAppearanceOf(target.editors?.text));
+
+    for (const kind of styleKindsOf(value ?? "range")) {
       bringBackStyles(props.shapeRef, target, kind);
     }
   });
 }
 
-/** Sets the styles that don't apply to the extent aside; switching the extent brings them back */
-function setInapplicableStylesAside(): void {
+function setIcon(icon: IconSpecInput | undefined): void {
   edit((target) => {
-    for (const kind of inapplicableStyleKinds.value) {
-      setStylesAside(props.shapeRef, target, kind);
-    }
+    target.appearance = withKey(target.appearance, "icon", icon);
   });
 }
 
-function setAppearance<K extends keyof AnnotationAppearance>(key: K, value: AnnotationAppearance[K] | undefined): void {
+function setTextStyle<K extends keyof TextAnnotationAppearance>(key: K, value: TextAnnotationAppearance[K] | undefined): void {
   edit((target) => {
-    target.appearance = withKey(target.appearance, key, value);
+    setTextAppearance(target, withKey(textAppearanceOf(target.editors?.text), key, value));
   });
 }
 </script>
@@ -283,7 +260,7 @@ function setAppearance<K extends keyof AnnotationAppearance>(key: K, value: Anno
     <section v-if="!mapping" class="grid grid-cols-[10rem_1fr] gap-x-3 gap-y-2 items-center">
       <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -- No id as component prop currently -->
       <label class="text-sm text-slate-600 flex items-center gap-1.5">Icon <TermHint term="icon" /></label>
-      <IconSpecInputField :model-value="entry?.appearance?.icon" @update:model-value="setAppearance('icon', $event)" />
+      <IconSpecInputField :model-value="entry?.appearance?.icon" @update:model-value="setIcon" />
     </section>
 
     <!-- Text Content: the text editor's settings, styling and preview -->
@@ -322,7 +299,7 @@ function setAppearance<K extends keyof AnnotationAppearance>(key: K, value: Anno
         </label>
         <div class="flex flex-col gap-1">
           <SelectButton
-            :model-value="mapping ? extent : entry?.editing?.extent"
+            :model-value="mapping ? extent : entry?.editors?.text?.extent"
             :options="ANNOTATION_EXTENTS"
             :disabled="!!mapping"
             size="small"
@@ -330,7 +307,7 @@ function setAppearance<K extends keyof AnnotationAppearance>(key: K, value: Anno
             @update:model-value="setExtent"
           >
             <template #option="{ option }">
-              <span :title="EXTENT_DESCRIPTIONS[option as Extent]">{{ option }}</span>
+              <span :title="EXTENT_DESCRIPTIONS[option as AnnotationExtent]">{{ option }}</span>
             </template>
           </SelectButton>
           <small class="text-slate-500">{{ EXTENT_DESCRIPTIONS[extent] }}</small>
@@ -338,24 +315,6 @@ function setAppearance<K extends keyof AnnotationAppearance>(key: K, value: Anno
         </div>
 
         <!-- eslint-enable vuejs-accessibility/label-has-for -->
-      </div>
-
-      <div
-        v-if="!mapping && presentInapplicableStyleKinds.length > 0"
-        class="flex items-center gap-2 rounded px-2 py-1 border-l-4 border-amber-500 bg-amber-50 text-sm text-amber-900"
-      >
-        <span class="flex-1">
-          The entry also has {{ presentInapplicableStyleKinds.map((kind) => `${kind}s`).join(" and ") }}, which don't
-          apply to {{ extent }}.
-        </span>
-        <Button
-          label="Set aside"
-          size="small"
-          severity="warn"
-          text
-          title="Removes them from the config; switching the extent brings them back (until another config is opened)"
-          @click="setInapplicableStylesAside"
-        />
       </div>
 
       <template v-if="!mapping && extent !== 'blocks'">
@@ -366,14 +325,14 @@ function setAppearance<K extends keyof AnnotationAppearance>(key: K, value: Anno
           <FieldFindings :findings="ownFindings" :highlighted="highlightedFinding" field="styling" />
           <HighlightStyleInput
             v-if="extent === 'range'"
-            :model-value="entry?.appearance?.highlight"
-            @update:model-value="setAppearance('highlight', $event)"
+            :model-value="textAppearance?.highlight"
+            @update:model-value="setTextStyle('highlight', $event)"
           />
           <MarkerInput
             v-else
-            :model-value="entry?.appearance?.marker"
+            :model-value="textAppearance?.marker"
             :properties="properties"
-            @update:model-value="setAppearance('marker', $event)"
+            @update:model-value="setTextStyle('marker', $event)"
           />
         </div>
 
@@ -381,10 +340,10 @@ function setAppearance<K extends keyof AnnotationAppearance>(key: K, value: Anno
           <h4 class="font-medium flex items-center gap-1.5">Variants <TermHint term="variants" /></h4>
           <FieldFindings :findings="ownFindings" :highlighted="highlightedFinding" field="variants" />
           <VariantsEditor
-            :model-value="entry?.appearance?.variants"
+            :model-value="textAppearance?.variants"
             :properties="properties"
             :extent="extent"
-            @update:model-value="setAppearance('variants', $event)"
+            @update:model-value="setTextStyle('variants', $event)"
           />
         </div>
       </template>
@@ -392,7 +351,7 @@ function setAppearance<K extends keyof AnnotationAppearance>(key: K, value: Anno
       <!-- Mapped shapes are document structure, there is nothing to preview -->
       <div v-if="!mapping" class="flex flex-col gap-2">
         <h4 class="font-medium">Preview</h4>
-        <TextAnnotationPreview :shape="shape" :appearance="entry?.appearance" :extent="extent" />
+        <TextAnnotationPreview :shape="shape" :settings="entry?.editors?.text" />
       </div>
     </section>
 

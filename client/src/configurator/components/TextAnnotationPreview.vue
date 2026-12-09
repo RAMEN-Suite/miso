@@ -5,9 +5,10 @@ import {
   getHighlightStyle,
   renderMarker,
   toEditorAppearance,
-  type AnnotationAppearance,
   type AnnotationExtent,
   type ModelAnnotationShape,
+  type TextAnnotationAppearance,
+  type TextEditorSettings,
 } from "../external";
 
 /** A line of the preview: the annotation with some property values */
@@ -18,23 +19,23 @@ interface PreviewRow {
 
 const props = defineProps<{
   shape: ModelAnnotationShape;
-  /** The appearance as configured (attribute refs) */
-  appearance: AnnotationAppearance | undefined;
-  /** Annotations mapped to a native type have no preview */
-  extent: AnnotationExtent;
+  /** The text editor settings as configured (attribute refs). Annotations mapped to a native type have no preview. */
+  settings: TextEditorSettings | undefined;
 }>();
+
+const extent = computed<AnnotationExtent>(() => props.settings?.extent ?? "range");
 
 const annotatedText = ref<string>("dolor sit");
 const sampleFormula = ref<string>("\\frac{a}{b}");
 
 /** The appearance as the editor reads it (property names) */
-const editorAppearance = computed<AnnotationAppearance | undefined>(() =>
-  props.appearance ? toEditorAppearance(props.shape, props.appearance) : undefined,
+const editorAppearance = computed<TextAnnotationAppearance | undefined>(() =>
+  props.settings ? toEditorAppearance(props.shape, props.settings) : undefined,
 );
 
 /** The property a math marker reads its notation from, by name */
 const mathProperties = computed<string[]>(() => {
-  const appearance: AnnotationAppearance | undefined = editorAppearance.value;
+  const appearance: TextAnnotationAppearance | undefined = editorAppearance.value;
   const markers = [
     appearance?.marker,
     ...(appearance?.variants ?? []).flatMap((v) => Object.values(v.values).map((o) => o.marker)),

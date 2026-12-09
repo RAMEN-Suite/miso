@@ -118,29 +118,46 @@ const markerStyleSchema = z.discriminatedUnion("kind", [iconStyleSchema, mathTex
 
 // ----- Annotation shapes -----
 
-const appearanceOverrideSchema = z.strictObject({
-  highlight: highlightTextStyleSchema.optional(),
-  marker: markerStyleSchema.optional(),
-});
+/**
+ * Variants of a text appearance, with overrides of one kind of style. `property` is the attribute ref of an annotation
+ * property.
+ *
+ * @param {T} overrideSchema - The schema of an override.
+ * @returns The schema of the variants.
+ */
+function variantsSchemaOf<T extends z.ZodType>(overrideSchema: T) {
+  return z.array(z.strictObject({ property: z.string(), values: z.record(z.string(), overrideSchema) }));
+}
 
-const annotationAppearanceSchema = z.strictObject({
-  icon: iconSpecInputSchema.optional(),
-  highlight: highlightTextStyleSchema.optional(),
-  marker: markerStyleSchema.optional(),
-  /** `property` is the attribute ref of an annotation property */
-  variants: z.array(z.strictObject({ property: z.string(), values: z.record(z.string(), appearanceOverrideSchema) })).optional(),
-});
+/** The text editor's settings of an annotation shape, by extent: `blocks` has no appearance */
+const textEditorSettingsSchema = z.discriminatedUnion("extent", [
+  z.strictObject({
+    extent: z.literal("range"),
+    appearance: z
+      .strictObject({
+        highlight: highlightTextStyleSchema.optional(),
+        variants: variantsSchemaOf(z.strictObject({ highlight: highlightTextStyleSchema.optional() })).optional(),
+      })
+      .optional(),
+  }),
+  z.strictObject({
+    extent: z.literal("zeroPoint"),
+    appearance: z
+      .strictObject({
+        marker: markerStyleSchema.optional(),
+        variants: variantsSchemaOf(z.strictObject({ marker: markerStyleSchema.optional() })).optional(),
+      })
+      .optional(),
+  }),
+  z.strictObject({ extent: z.literal("blocks") }),
+]);
 
 /** The settings of an annotation shape */
 const annotationShapeConfigSchema = z.strictObject({
   group: z.string().optional(),
   controls: z.strictObject({ shortcut: z.string().optional() }).optional(),
-  appearance: annotationAppearanceSchema.optional(),
-  editing: z
-    .strictObject({
-      extent: z.enum(["zeroPoint", "range", "blocks"]).optional(),
-    })
-    .optional(),
+  appearance: z.strictObject({ icon: iconSpecInputSchema.optional() }).optional(),
+  editors: z.strictObject({ text: textEditorSettingsSchema.optional() }).optional(),
 });
 
 // ----- Node types and attributes -----

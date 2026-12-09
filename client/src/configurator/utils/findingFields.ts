@@ -19,14 +19,14 @@ export function fieldsOf(finding: ConfigFinding): FindingField[] {
     return ["attributes"];
   } else if (rest === undefined) {
     return [];
-  } else if (rest.startsWith(".editing")) {
+  } else if (rest.startsWith(".editors.text.appearance.variants")) {
+    return ["variants"];
+  } else if (rest.startsWith(".editors.text.appearance")) {
+    return ["styling"];
+  } else if (rest.startsWith(".editors.text")) {
     return ["extent"];
   } else if (rest.startsWith(".controls.shortcut")) {
     return ["shortcut"];
-  } else if (rest.startsWith(".appearance.variants")) {
-    return ["variants"];
-  } else if (rest.startsWith(".appearance.highlight") || rest.startsWith(".appearance.marker")) {
-    return ["styling"];
   }
 
   return [];

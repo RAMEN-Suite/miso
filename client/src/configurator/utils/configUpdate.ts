@@ -320,8 +320,8 @@ export function pruneGoneEntries(config: MisoConfig): MisoConfig {
 }
 
 /**
- * The config as it is exported: name hints from the model, empty containers and entries that hold only their name hint
- * left out, and the top-level keys in a fixed order.
+ * The config as it is exported: name hints from the model, empty containers, entries that hold only their name hint and
+ * empty sections (they are the default) left out, and the top-level keys in a fixed order.
  *
  * @param {MisoConfig} config - The config.
  * @returns {MisoConfig} The export form, a copy.
@@ -342,6 +342,8 @@ export function toExportConfig(config: MisoConfig): MisoConfig {
       }
     }
   }
+
+  compactSections(copy);
 
   return Object.fromEntries(
     CONFIG_KEY_ORDER.filter((key) => copy[key] !== undefined).map((key) => [key, copy[key]]),
@@ -382,9 +384,38 @@ function compactEntry(entry: ClassifierEntry | AnnotationEntry): void {
   }
 }
 
+/** Leaves out the sections that are empty, innermost first, since a missing section reads as empty */
+function compactSections(config: MisoConfig): void {
+  const record = config as unknown as Record<string, Record<string, unknown>>;
+
+  deleteIfEmpty(config.general, "templates");
+  deleteIfEmpty(config.elements, "classifiers");
+  deleteIfEmpty(config.elements, "annotations");
+  deleteIfEmpty(config.editors.text, "mappings");
+  deleteIfEmpty(config.editors, "text");
+
+  for (const key of ["general", "elements", "editors"]) {
+    deleteIfEmpty(record, key);
+  }
+}
+
 /** A deep copy, without `undefined` values (as in the JSON) */
 function copyConfig(config: MisoConfig): MisoConfig {
   return JSON.parse(JSON.stringify(config)) as MisoConfig;
+}
+
+/** Deletes `key` from `container` if its value is an empty array or object */
+function deleteIfEmpty(container: object, key: string): void {
+  const record = container as Record<string, unknown>;
+  const value: unknown = record[key];
+  const isEmpty: boolean = Array.isArray(value)
+    ? value.length === 0
+    : value !== null && typeof value === "object" && Object.keys(value).length === 0;
+
+  if (isEmpty) {
+    // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- Only called with the fixed section keys
+    delete record[key];
+  }
 }
 
 /** Node classifiers (name) and annotation shapes (`type`) of a model, by qualified ref */

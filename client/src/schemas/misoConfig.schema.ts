@@ -19,7 +19,9 @@ import {
 // Schema of the config file: `$schema`, `id`, `meta`, the raw model, and the app's settings (`general`, `elements`,
 // `editors`). The model is validated and read by RAMEN core, so it is typed with RAMEN core's `RamenFile` and never
 // changed. The settings refer to model elements by qualified ref (`<modelId>:<id>`, attributes included); the refs are
-// checked against the model in `parseMisoConfig`.
+// checked against the model in `parseMisoConfig`. Only `$schema`, `id` and `model` are required: a missing section
+// parses as "nothing configured" (`prefault`, so nested defaults apply too), so a new optional key never forces
+// existing configs to change. What a model needs (e.g. the native mappings) is a check, not a required key.
 
 const mappingSchema = z
   .strictObject({
@@ -49,8 +51,8 @@ const specialCharacterGroupConfigSchema: z.ZodType<SpecialCharacterGroupConfig> 
 
 /** Settings only the text editor reads */
 const textEditorConfigSchema = z.strictObject({
-  /** The editor's native types and the annotation shapes that implement them */
-  mappings: z.array(mappingSchema),
+  /** The editor's native types and the annotation shapes that implement them. Defaults to none. */
+  mappings: z.array(mappingSchema).prefault([]),
   /**
    * The groups of the special characters picker, in the picker's order: ids of built-in groups and groups of the
    * project's own (see `SpecialCharacterGroupConfig`). Without it, all built-in groups are offered.
@@ -60,16 +62,19 @@ const textEditorConfigSchema = z.strictObject({
 
 /** How model elements are shown and edited, by section of element kind and keyed by qualified ref */
 const elementsSchema = z.strictObject({
-  /** Settings of node classifiers (RAMEN base nodes included) */
-  classifiers: z.record(z.string(), classifierEntrySchema),
-  /** Settings of annotation shapes */
-  annotations: z.record(z.string(), annotationEntrySchema),
+  /** Settings of node classifiers (RAMEN base nodes included). Defaults to none. */
+  classifiers: z.record(z.string(), classifierEntrySchema).prefault({}),
+  /** Settings of annotation shapes. Defaults to none. */
+  annotations: z.record(z.string(), annotationEntrySchema).prefault({}),
 });
 
 /** URL of the config format, with its version, e.g. `https://ramen-schema.org/miso/1.0.0/config.schema.json` */
 const CONFIG_SCHEMA_URL_PATTERN: RegExp = /^https:\/\/ramen-schema\.org\/miso\/\d+\.\d+\.\d+\/config\.schema\.json$/;
 
-/** URL of the current version of the config format, for new configs */
+/**
+ * URL of the current version of the config format, for new configs. A new optional key raises the minor version, a
+ * renamed or removed key the major version.
+ */
 export const CONFIG_SCHEMA_URL = "https://ramen-schema.org/miso/1.0.0/config.schema.json" as const;
 
 const misoConfigSchema = z.strictObject({
@@ -87,15 +92,19 @@ const misoConfigSchema = z.strictObject({
   /** The raw model, never changed by the app. Validated by RAMEN core in `parseMisoConfig`. */
   model: z.custom<RamenFile>((value) => typeof value === "object" && value !== null, "The model must be an object"),
   /** Settings that concern the whole app, not a single editor */
-  general: z.strictObject({
-    /** Subgraph templates (currently always empty) */
-    templates: z.array(z.unknown()),
-  }),
-  elements: elementsSchema,
+  general: z
+    .strictObject({
+      /** Subgraph templates (currently always empty). Defaults to none. */
+      templates: z.array(z.unknown()).prefault([]),
+    })
+    .prefault({}),
+  elements: elementsSchema.prefault({}),
   /** Settings of the Content editors, one section per editor */
-  editors: z.strictObject({
-    text: textEditorConfigSchema,
-  }),
+  editors: z
+    .strictObject({
+      text: textEditorConfigSchema.prefault({}),
+    })
+    .prefault({}),
 });
 
 /** The config: the raw RAMEN model and the app's settings of its elements, keyed by ref */

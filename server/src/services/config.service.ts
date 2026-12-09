@@ -209,6 +209,8 @@ export default class ConfigService {
   /**
    * Checks that the data is a Miso config with a valid model and valid settings (`elements`, mappings, their refs),
    * creates its model context and logs the warnings of the checks and the problems the name lookups can't handle.
+   * Only `$schema`, `id` and `model` are required; missing sections are filled with their defaults (see
+   * {@linkcode withDefaults}).
    *
    * @param {unknown} data - The parsed JSON.
    * @throws {ConfigInvalidError} If the data is no Miso config, its model is invalid, an `elements` entry is invalid or
@@ -216,14 +218,11 @@ export default class ConfigService {
    * @return {ModelContext} The model context of the config.
    */
   private static validate(data: unknown): ModelContext {
-    const candidate = data as Partial<IMisoConfig> | null;
+    const candidate = (data ?? {}) as Partial<IMisoConfig>;
     const requiredKeys: [string, unknown][] = [
-      ["$schema", candidate?.$schema],
-      ["id", candidate?.id],
-      ["model", candidate?.model],
-      ["general", candidate?.general],
-      ["elements", candidate?.elements],
-      ["editors.text.mappings", candidate?.editors?.text?.mappings],
+      ["$schema", candidate.$schema],
+      ["id", candidate.id],
+      ["model", candidate.model],
     ];
     const missing: ConfigFinding[] = requiredKeys
       .filter(([, value]) => !value)
@@ -233,7 +232,7 @@ export default class ConfigService {
       throw new ConfigInvalidError("The config file is no Miso config.", missing);
     }
 
-    const config = candidate as IMisoConfig;
+    const config: IMisoConfig = ConfigService.withDefaults(candidate);
     let model: RamenModel;
 
     try {
@@ -259,5 +258,28 @@ export default class ConfigService {
     );
 
     return context;
+  }
+
+  /**
+   * Fills the sections a config may leave out with their defaults ("nothing configured"), so that every reader gets a
+   * complete config. Mirrors the defaults of the client's config schema.
+   *
+   * @param {Partial<IMisoConfig>} config - The config as read, its required keys checked.
+   * @returns {IMisoConfig} A shallow copy with all sections.
+   */
+  private static withDefaults(config: Partial<IMisoConfig>): IMisoConfig {
+    return {
+      ...config,
+      general: { ...config.general, templates: config.general?.templates ?? [] },
+      elements: {
+        ...config.elements,
+        classifiers: config.elements?.classifiers ?? {},
+        annotations: config.elements?.annotations ?? {},
+      },
+      editors: {
+        ...config.editors,
+        text: { ...config.editors?.text, mappings: config.editors?.text?.mappings ?? [] },
+      },
+    } as IMisoConfig;
   }
 }

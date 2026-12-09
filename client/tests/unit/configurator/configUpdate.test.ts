@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { RAMEN_ELEMENT, RamenModel, type RamenFile } from "@ramen-suite/core";
 import { testConfig } from "../../fixtures/config";
-import { parseMisoConfig, type MisoConfig } from "../../../src/schemas/misoConfig.schema";
+import { checkConfig, parseMisoConfig, type MisoConfig } from "../../../src/schemas/misoConfig.schema";
 import {
   editAnnotationEntry,
   pruneGoneEntries,
@@ -55,9 +55,29 @@ describe("toExportConfig", () => {
 
   test("writes the top-level keys in a fixed order", () => {
     const config: MisoConfig = copyOfTestConfig();
+    config.meta = { description: "Test" };
+    config.general.templates = [{}];
     const shuffled = Object.fromEntries(Object.entries(config).reverse()) as MisoConfig;
 
-    expect(Object.keys(toExportConfig(shuffled))).toEqual(["$schema", "id", "model", "general", "elements", "editors"]);
+    expect(Object.keys(toExportConfig(shuffled))).toEqual(["$schema", "id", "meta", "model", "general", "elements", "editors"]);
+  });
+
+  test("leaves out empty sections, which read as empty again", () => {
+    const config: MisoConfig = copyOfTestConfig();
+    config.elements.classifiers = {};
+    config.elements.annotations = {};
+
+    const exported = toExportConfig(config) as Partial<MisoConfig>;
+
+    expect(exported.general).toBeUndefined();
+    expect(exported.elements).toBeUndefined();
+    expect(exported.editors?.text.mappings).toEqual(config.editors.text.mappings);
+
+    // Without the classifier entries the Content medium is missing, a problem of its own; only the sections matter here
+    const reparsed = checkConfig(JSON.parse(serializeConfig(config)));
+
+    expect(reparsed.config?.general).toEqual({ templates: [] });
+    expect(reparsed.config?.elements).toEqual({ classifiers: {}, annotations: {} });
   });
 
   test("the export is a valid config with the model unchanged", () => {
@@ -141,5 +161,18 @@ describe("name hints and gone entries", () => {
 
     expect(pruned.elements.annotations[removedRef]).toBeUndefined();
     expect(pruned.elements.annotations[shapeRef(config, "add")]).toBeDefined();
+  });
+});
+
+describe("optional sections", () => {
+  test("a config with only $schema, id and model parses with empty sections", () => {
+    const { $schema, id, model } = copyOfTestConfig();
+    const result = checkConfig({ $schema, id, model });
+
+    expect(result.config?.general).toEqual({ templates: [] });
+    expect(result.config?.elements).toEqual({ classifiers: {}, annotations: {} });
+    expect(result.config?.editors).toEqual({ text: { mappings: [] } });
+    // What the model needs is a check: its text Contents need the native mappings
+    expect(result.findings.some((finding) => finding.path === "editors.text.mappings")).toBe(true);
   });
 });

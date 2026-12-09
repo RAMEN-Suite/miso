@@ -577,15 +577,16 @@ export function getShapesForNode(context: ModelContext, nodeRef: string): ModelA
 }
 
 /**
- * The annotation shapes Content nodes may carry, each once.
+ * The annotation shapes text Content types may carry, each once. Shapes only carried by image Content are left out.
  *
  * @param {ModelContext} context - The model context.
- * @returns {ModelAnnotationShape[]} The shapes, in the order of the Content carriers.
+ * @returns {ModelAnnotationShape[]} The shapes, in the order of the text Content types.
  */
 export function getTextShapes(context: ModelContext): ModelAnnotationShape[] {
   const byRef = new Map<string, ModelAnnotationShape>();
+  const textRefs: string[] = getContentCarrierRefs(context).filter((ref) => getContentMedium(context, ref) === "text");
 
-  for (const shape of getContentCarrierRefs(context).flatMap((ref) => getShapesForNode(context, ref))) {
+  for (const shape of textRefs.flatMap((ref) => getShapesForNode(context, ref))) {
     byRef.set(shapeRefOf(shape), shape);
   }
 

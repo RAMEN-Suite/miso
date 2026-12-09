@@ -19,6 +19,7 @@ import {
   resolveRelationRef,
   resolveShapeRef,
   getTextShapes,
+  shapeRefOf,
 } from "../../../../src/utils/helper/modelHelper";
 import { addNativeShapes } from "../../../fixtures/nativeMappings";
 import ConfigValidationError from "../../../../src/errors/configValidation.error";
@@ -459,10 +460,17 @@ function buildMediaTestModel() {
   const transcription = edition.createNode({ name: "Transcription", refines: text }).element;
   const scan = edition.createNode({ name: "Scan", refines: RAMEN_ELEMENT.CONTENT }).element;
   const note = edition.createNode({ name: "Note", refines: RAMEN_ELEMENT.CONTENT }).element;
+  const imageFamily = edition.createNode({ name: "ImageAnnotation", refines: RAMEN_ELEMENT.ANNOTATION }).element;
+  const onScan: Relation = edition.hasAnnotation(scan, imageFamily).element;
+  const zone = edition.createAnnotationShape({
+    node: imageFamily,
+    type: "zone",
+    relations: [{ relations: [onScan], direction: "incoming", bounds: { lowerBound: 1, upperBound: 1 } }],
+  }).element;
   const { mappings, classifiers } = addNativeShapes(edition, text);
   const modelId: string = edition.getModel().id;
   const ref = (element: { id: string }): string => `${modelId}:${element.id}`;
-  const refs = { text: ref(text), transcription: ref(transcription), scan: ref(scan), note: ref(note) };
+  const refs = { text: ref(text), transcription: ref(transcription), scan: ref(scan), note: ref(note), zone: ref(zone) };
 
   /**
    * Checks a config of the model, with the given classifier entries over the default ones.
@@ -503,6 +511,14 @@ describe("media of Content types", () => {
 
     expect(problemsOf()).toEqual([]);
     expect(config && model && getContentMedium(createModelContext(config, model), refs.transcription)).toBe("text");
+  });
+
+  test("only text Content types carry text shapes", () => {
+    const { config, model } = check();
+    const textShapeRefs: string[] = config && model ? getTextShapes(createModelContext(config, model)).map(shapeRefOf) : [];
+
+    expect(textShapeRefs.length).toBeGreaterThan(0);
+    expect(textShapeRefs).not.toContain(refs.zone);
   });
 
   test("RAMEN's Content node has no medium and isn't checked", () => {

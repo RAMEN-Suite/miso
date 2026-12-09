@@ -137,6 +137,8 @@ const textValue = computed<string | null | undefined>({
     :disabled="isDisabled"
     :required="required"
     :invalid="isInvalid"
+    :max-fraction-digits="0"
+    :use-grouping="false"
     size="small"
     show-buttons
     fluid

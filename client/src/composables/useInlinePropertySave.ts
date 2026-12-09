@@ -165,8 +165,9 @@ export function useInlinePropertySave<T extends PatchableNode>(draft: () => T, s
 
       onSaved?.(updated);
 
-      // A newer value of the same property might be on its way already
-      if (savedNode.properties[name] === value) {
+      // A newer value of the same property might be on its way already. Compared by content: objects and lists are read
+      // back as reactive proxies, which are never identical to the value
+      if (isSameValue(savedNode.properties[name], value)) {
         setFieldState(savedNode, name, null);
       }
     } catch (error: unknown) {
@@ -174,7 +175,7 @@ export function useInlinePropertySave<T extends PatchableNode>(draft: () => T, s
       const timedOut: boolean = error instanceof NetworkError && error.code === "timeout";
       const message: string = describeSaveError(error);
 
-      if (!timedOut && savedNode.properties[name] === value) {
+      if (!timedOut && isSameValue(savedNode.properties[name], value)) {
         savedNode.properties[name] = previous;
       }
 

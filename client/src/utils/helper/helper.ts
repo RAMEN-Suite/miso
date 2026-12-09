@@ -102,7 +102,7 @@ export function formatPropertyValue(value: unknown, entry?: ModelAttribute): str
   }
 
   if ((entry && isList(entry)) || Array.isArray(value)) {
-    return Array.isArray(value) && value.length > 0 ? value.join(", ") : "—";
+    return Array.isArray(value) && value.length > 0 ? value.map((item: unknown) => formatPropertyValue(item)).join(", ") : "—";
   }
 
   if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {

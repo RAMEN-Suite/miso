@@ -2,7 +2,8 @@
 import { computed, ComputedRef } from "vue";
 import { camelCaseToTitleCase, formatPropertyValue } from "../utils/helper/helper";
 import { useConfigStore } from "../store/config";
-import { isList, isVisible } from "../utils/helper/modelHelper";
+import { isList, isVisible, validateValue } from "../utils/helper/modelHelper";
+import { getFieldStatusIcon } from "../composables/useInlinePropertySave";
 import type { ModelAttribute, ModelContext } from "../models/types";
 import DataInputComponent from "../components/DataInputComponent.vue";
 import DataInputGroup from "../components/DataInputGroup.vue";
@@ -33,6 +34,18 @@ const visibleFields: ComputedRef<ModelAttribute[]> = computed(() => props.fields
 function displayValue(field: ModelAttribute): string {
   return formatPropertyValue(properties.value?.[field.attribute.name], field);
 }
+
+/**
+ * Why the value of a field doesn't match the model, updated while typing.
+ *
+ * @param {ModelAttribute} field - The attribute of the field.
+ * @returns {string | null} The messages, or `null` if the value is valid.
+ */
+function invalidMessage(field: ModelAttribute): string | null {
+  const problems: string[] = validateValue(context, field, properties.value?.[field.attribute.name]);
+
+  return problems.length > 0 ? problems.join(" ") : null;
+}
 </script>
 
 <template>
@@ -49,7 +62,13 @@ function displayValue(field: ModelAttribute): string {
           <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -- No id as component prop currently -->
           <label :for="field.attribute.name">{{ camelCaseToTitleCase(field.attribute.name) }}</label>
         </td>
-        <td class="properties-value">
+        <td class="properties-value value-with-status">
+          <span
+            v-if="!isViewMode && invalidMessage(field)"
+            v-tooltip.top="invalidMessage(field)"
+            class="field-status input-status is-error"
+            :class="getFieldStatusIcon({ state: 'error' })"
+          ></span>
           <span v-if="isViewMode" class="properties-text">{{ displayValue(field) }}</span>
           <DataInputGroup
             v-else-if="isList(field)"

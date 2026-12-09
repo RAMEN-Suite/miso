@@ -111,44 +111,6 @@ function handleFieldFocusOut(field: ModelAttribute, event: FocusEvent): void {
 </template>
 
 <style scoped>
-.field-status {
-  font-size: 0.8125rem;
-  color: var(--p-text-muted-color);
-}
-
-.field-status.is-error {
-  color: var(--p-red-600);
-  cursor: help;
-}
-
-.value-with-status {
-  position: relative;
-}
-
-.input-status {
-  position: absolute;
-  top: 50%;
-  right: 0.5rem;
-  z-index: 1;
-  height: 1em;
-  margin-top: -0.5em;
-  line-height: 1;
-  pointer-events: none;
-}
-
-.input-status.is-error {
-  pointer-events: auto;
-}
-
-.properties-row.is-multiline .input-status {
-  top: calc(var(--properties-cell-padding-y) + 1rem);
-  right: 2.25rem;
-}
-
-.value-with-status :deep(.p-inputtext) {
-  padding-right: 1.75rem;
-}
-
 .properties-table :deep(.p-inputtext),
 .properties-table :deep(.p-select) {
   border-color: transparent;

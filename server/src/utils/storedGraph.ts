@@ -9,16 +9,19 @@ import type {
   ElementResponse,
   Fingerprint,
   ModelAnnotationShape,
+  ModelAttribute,
   ModelContext,
   NodeUpdateObject,
   RefResolution,
 } from "../models/types.js";
-import { fromStoredSelector, toNativeTypes } from "./helper.js";
+import { fromStoredObjects, fromStoredSelector, toNativeTypes } from "./helper.js";
 import { ELEMENT_DIAGNOSTIC_CODE } from "./instanceMapper.js";
 import {
   familyRefOf,
   findShape,
   getBaseNodeRef,
+  getNodeAttributes,
+  getShapeProperties,
   resolveClassifierRef,
   resolveRelationRef,
   resolveShapeRef,
@@ -202,7 +205,8 @@ export function storedNodeCypher(variable: string): string {
  * Converts a graph to the element format: classifiers resolved from the labels, annotations resolved from their carrier
  * and `type` (along the chain of carriers for annotations on annotations), relations from the classifiers of their ends
  * and their type. Unresolvable names give `classifierRef: null` or `relationRef: null`, with a finding; nothing is left
- * out, so reads show the stored data as it is. The stored labels are kept in `nodeLabels`.
+ * out, so reads show the stored data as it is. The stored labels are kept in `nodeLabels`, `Object` values are parsed by
+ * the attributes of the resolved classifier or shape.
  *
  * @param {ModelContext} context - The model context.
  * @param {StoredGraph} graph - The graph.
@@ -216,8 +220,8 @@ export function toElementGraph(
   const carrierOf: Map<string, string> = carriersOf(graph);
   const resolved = new Map<string, ElementNode>();
   // Most nodes share their labels, carrier and type with many others: each combination is looked up in the model once
-  const classifiers = new Map<string, { resolution: RefResolution; isAnnotation: boolean }>();
-  const shapes = new Map<string, { resolution: RefResolution; familyRef: string | null }>();
+  const classifiers = new Map<string, { resolution: RefResolution; isAnnotation: boolean; fields: ModelAttribute[] }>();
+  const shapes = new Map<string, { resolution: RefResolution; familyRef: string | null; fields: ModelAttribute[] }>();
   const relationRefs = new Map<string, RefResolution>();
 
   /** Resolves a node, and before an annotation its carrier. `visiting` guards against cycles of annotations. */
@@ -234,12 +238,19 @@ export function toElementGraph(
       throw new InternalServerError(`The stored graph has no node ${uuid}.`);
     }
 
-    const { resolution: labelResolution, isAnnotation } = cachedValue(classifiers, node.nodeLabels.join("\0"), () => {
+    const {
+      resolution: labelResolution,
+      isAnnotation,
+      fields: classifierFields,
+    } = cachedValue(classifiers, node.nodeLabels.join("\0"), () => {
       const resolution: RefResolution = resolveClassifierRef(context, node.nodeLabels);
+      const isAnnotation: boolean = !!resolution.ref && getBaseNodeRef(context, resolution.ref) === BASE_NODE_REF.Annotation;
 
       return {
         resolution,
-        isAnnotation: !!resolution.ref && getBaseNodeRef(context, resolution.ref) === BASE_NODE_REF.Annotation,
+        isAnnotation,
+        // An annotation's attributes come from its shape
+        fields: resolution.ref && !isAnnotation ? getNodeAttributes(context, resolution.ref) : [],
       };
     });
     const stored = {
@@ -249,6 +260,7 @@ export function toElementGraph(
     };
     let element: ElementNode;
     let problem: string | undefined = labelResolution.problem;
+    let fields: ModelAttribute[] = classifierFields;
 
     if (isAnnotation) {
       const carrierUuid: string | undefined = carrierOf.get(uuid);
@@ -263,11 +275,19 @@ export function toElementGraph(
       } else if (!carrierRef) {
         shapeResolution = { ref: null, problem: `Annotation type "${type}" without a carrier that can be resolved` };
       } else {
-        ({ resolution: shapeResolution, familyRef } = cachedValue(shapes, `${carrierRef}\0${type}`, () => {
+        ({
+          resolution: shapeResolution,
+          familyRef,
+          fields,
+        } = cachedValue(shapes, `${carrierRef}\0${type}`, () => {
           const resolution: RefResolution = resolveShapeRef(context, carrierRef, type);
           const shape: ModelAnnotationShape | undefined = resolution.ref ? findShape(context, resolution.ref) : undefined;
 
-          return { resolution, familyRef: shape ? familyRefOf(shape) : null };
+          return {
+            resolution,
+            familyRef: shape ? familyRefOf(shape) : null,
+            fields: shape ? getShapeProperties(shape) : [],
+          };
         }));
       }
 
@@ -276,6 +296,8 @@ export function toElementGraph(
     } else {
       element = { ...stored, classifierRef: labelResolution.ref };
     }
+
+    element.properties = fromStoredObjects(context, node.properties, fields) as ElementNode["properties"];
 
     if (problem) {
       findings.push({

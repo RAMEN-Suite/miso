@@ -19,6 +19,7 @@ import {
 import InputNumber from "primevue/inputnumber";
 import InputText from "primevue/inputtext";
 import Select from "primevue/select";
+import JsonInput from "./JsonInput.vue";
 import { Checkbox } from "primevue";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Data can be of very different shape. Maybe fix in the future
@@ -101,15 +102,6 @@ const textValue = computed<string | null | undefined>({
     modelValue.value = value === "" && !props.item ? null : value;
   },
 });
-
-/** Read-only display of an `Object` property. Functionality will be implemented later */
-const objectValue = computed<string>(() => {
-  if (modelValue.value === null || modelValue.value === undefined) {
-    return "—";
-  } else {
-    return JSON.stringify(modelValue.value, null, 2);
-  }
-});
 </script>
 
 <template>
@@ -175,7 +167,13 @@ const objectValue = computed<string>(() => {
   <div v-else-if="isBoolean(valueType)" class="checkbox-field">
     <Checkbox v-model="modelValue" :name="name" :disabled="isDisabled" binary />
   </div>
-  <pre v-else-if="isObject(valueType)" class="object-field">{{ objectValue }}</pre>
+  <JsonInput
+    v-else-if="isObject(valueType)"
+    v-model="modelValue"
+    :disabled="isDisabled"
+    :required="required"
+    :invalid="isInvalid"
+  />
   <div v-else class="default-field" :style="{ backgroundColor: '#ffb1c0', borderRadius: '5px' }">
     {{ modelValue }}
   </div>
@@ -186,19 +184,5 @@ const objectValue = computed<string>(() => {
   padding-block: var(--p-inputtext-sm-padding-y);
   border-block: 1px solid transparent;
   line-height: normal;
-}
-
-.object-field {
-  margin: 0;
-  padding: var(--p-inputtext-sm-padding-y) var(--p-inputtext-sm-padding-x);
-  border: 1px solid var(--p-inputtext-disabled-background);
-  border-radius: var(--p-inputtext-border-radius);
-  background: var(--p-inputtext-disabled-background);
-  color: var(--p-inputtext-disabled-color);
-  font-size: var(--p-inputtext-sm-font-size);
-  white-space: pre-wrap;
-  word-break: break-word;
-  max-height: 12rem;
-  overflow: auto;
 }
 </style>

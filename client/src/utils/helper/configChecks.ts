@@ -8,7 +8,22 @@ import type {
   ModelContext,
 } from "../../models/types";
 import type { ConfigFinding } from "../../schemas/misoConfig.schema";
-import { findAttribute, getOptions, getShapeConfig, getTextShapes, shapeRefOf } from "./modelHelper";
+import { BASE_NODE_REF } from "../../config/ramen";
+import {
+  attributeRefOf,
+  findAttribute,
+  getNodeAttributes,
+  getNodeTypeOption,
+  getOptions,
+  getRefinements,
+  getShapeConfig,
+  getShapeProperties,
+  getTextShapes,
+  isEditable,
+  isRequired,
+  isVisible,
+  shapeRefOf,
+} from "./modelHelper";
 
 /**
  * Checks of the settings that need the imported model, beyond the ref checks of `checkConfig`. All findings are
@@ -20,12 +35,13 @@ import { findAttribute, getOptions, getShapeConfig, getTextShapes, shapeRefOf } 
  * - shortcuts used by several text annotation types
  * - text annotation shapes without a configured extent or representation (not mapped to a native type)
  * - mappings to shapes that Content nodes can't carry, native types mapped twice
+ * - required properties that are hidden or not editable and have no initial value, so the type can never be created
  *
  * @param {ModelContext} context - The model context.
  * @returns {ConfigFinding[]} The warnings, with the ref of the shape they concern.
  */
 export function collectConfigWarnings(context: ModelContext): ConfigFinding[] {
-  return [...checkAppearances(context), ...checkShortcuts(context), ...checkTextShapes(context)];
+  return [...checkAppearances(context), ...checkRequiredFields(context), ...checkShortcuts(context), ...checkTextShapes(context)];
 }
 
 /** Appearance of each configured annotation shape */
@@ -82,6 +98,45 @@ function checkAppearances(context: ModelContext): ConfigFinding[] {
   }
 
   return findings;
+}
+
+/**
+ * Required properties nobody can fill in: hidden or not editable, and without an initial value (see
+ * `getNodeTypeOption`). The create modals keep their submit disabled until every required property has a value.
+ */
+function checkRequiredFields(context: ModelContext): ConfigFinding[] {
+  const nodeTypeRefs: string[] = [BASE_NODE_REF.Collection, BASE_NODE_REF.Content, BASE_NODE_REF.Entity].flatMap((baseRef) =>
+    getRefinements(context, baseRef).map(({ ref }) => ref),
+  );
+  const fields: { entry: ModelAttribute; initialData: Record<string, unknown>; section: string }[] = [
+    ...nodeTypeRefs.flatMap((ref) => {
+      const { initialData } = getNodeTypeOption(context, ref);
+
+      // The create modals fill the attributes of RAMEN's base nodes (`label`) themselves
+      return getNodeAttributes(context, ref, true).map((entry) => ({ entry, initialData, section: "classifiers" }));
+    }),
+    ...context.config.model.annotations.flatMap((shape) =>
+      getShapeProperties(shape).map((entry) => ({ entry, initialData: {}, section: "annotations" })),
+    ),
+  ];
+  const findings = new Map<string, ConfigFinding>();
+
+  for (const { entry, initialData, section } of fields) {
+    const attributeRef: string = attributeRefOf(entry);
+    const unreachable: string | undefined = unreachableReasonOf(context, entry);
+
+    if (unreachable && isRequired(entry) && !(entry.attribute.name in initialData) && !findings.has(attributeRef)) {
+      findings.set(attributeRef, {
+        severity: "warning",
+        path: `elements.${section}["${entry.ownerRef}"].attributes["${attributeRef}"] ("${entry.attribute.name}")`,
+        message: `is required, but ${unreachable} and without an initial value, so it can never be filled in`,
+        ref: entry.ownerRef,
+        attributeRef,
+      });
+    }
+  }
+
+  return [...findings.values()];
 }
 
 /** Shortcuts used by several text annotation types (shortcuts are only registered for these) */
@@ -162,4 +217,15 @@ function checkTextShapes(context: ModelContext): ConfigFinding[] {
   });
 
   return findings;
+}
+
+/** Why the user can't fill in a property: `hidden`, `not editable`, or `undefined` if they can */
+function unreachableReasonOf(context: ModelContext, entry: ModelAttribute): string | undefined {
+  if (!isVisible(context, entry)) {
+    return "hidden";
+  } else if (!isEditable(context, entry)) {
+    return "not editable";
+  }
+
+  return undefined;
 }

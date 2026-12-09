@@ -19,11 +19,12 @@ import { isBoolean, isDate, isNumeric, isString } from "./propertyType.js";
 type FilterValueType = AttributeValueType | "Array";
 
 /**
- * How a target is compared: its value type and, for enums, the allowed values. `distinct` has no attribute in the
- * model, so it compares as a plain `String`.
+ * How a target is compared: its value type, the value type of the items for lists (filter values are items) and, for
+ * enums, the allowed values. `distinct` has no attribute in the model, so it compares as a plain `String`.
  */
 interface Comparison {
   valueType: FilterValueType;
+  itemType: AttributeValueType;
   options?: string[] | number[];
 }
 
@@ -119,10 +120,13 @@ function comparisonOf(context: ModelContext, target: FilterTarget, properties: M
   const entry: ModelAttribute | undefined = target.kind === "property" ? properties.get(target.field) : undefined;
 
   if (!entry) {
-    return { valueType: "String" };
+    return { valueType: "String", itemType: "String" };
   } else {
+    const itemType: AttributeValueType = getValueType(context, entry);
+
     return {
-      valueType: isList(entry) ? "Array" : getValueType(context, entry),
+      valueType: isList(entry) ? "Array" : itemType,
+      itemType,
       options: getOptions(context, entry),
     };
   }
@@ -137,12 +141,12 @@ function comparisonOf(context: ModelContext, target: FilterTarget, properties: M
  * fixed-width, so comparing them as strings orders them chronologically.
  *
  * @param {unknown} value - The raw value.
- * @param {FilterValueType} valueType - The value type to coerce to. List items are compared as strings.
+ * @param {AttributeValueType} valueType - The value type to coerce to (the item type for lists).
  * @returns {string | number | boolean} The coerced value.
  * @throws {ValidationError} If the value cannot represent the datatype.
  */
-function coerceValue(value: unknown, valueType: FilterValueType): string | number | boolean {
-  if (valueType === "Array" || isString(valueType)) {
+function coerceValue(value: unknown, valueType: AttributeValueType): string | number | boolean {
+  if (isString(valueType)) {
     if (typeof value !== "string") {
       throw new ValidationError(`Expected a string value, got ${typeof value}.`);
     }
@@ -201,7 +205,7 @@ function coerceValue(value: unknown, valueType: FilterValueType): string | numbe
  *   not a declared option.
  */
 function coercePropertyConditions(rawConditions: FilterCondition[], comparison: Comparison): FilterCondition[] {
-  const { valueType, options } = comparison;
+  const { valueType, itemType, options } = comparison;
   const supported: FilterComparator[] = COMPARATORS_BY_DATATYPE[valueType];
 
   const allowed: FilterComparator[] = options?.length
@@ -228,10 +232,10 @@ function coercePropertyConditions(rawConditions: FilterCondition[], comparison: 
     if (LIST_COMPARATORS.includes(comparator) && Array.isArray(value)) {
       conditions.push({
         comparator,
-        value: value.map((entry: unknown) => assertOption(coerceValue(entry, valueType), options)),
+        value: value.map((entry: unknown) => assertOption(coerceValue(entry, itemType), options)),
       });
     } else {
-      conditions.push({ comparator, value: assertOption(coerceValue(value, valueType), options) });
+      conditions.push({ comparator, value: assertOption(coerceValue(value, itemType), options) });
     }
   });
 
@@ -405,15 +409,32 @@ function conditionCypher(expression: string, valueType: FilterValueType, conditi
 }
 
 /**
+ * Builds the Cypher check for a stored value that counts as "no value" although it exists.
+ * Only text (`''`) and lists (`[]`) have one: comparing `''` against a number would compare across types.
+ * @param {string} lhs - The node value.
+ * @param {FilterValueType} valueType - The value type of the property.
+ * @returns {string | null} A parenthesized Cypher boolean expression, or `null` if the type has no blank value.
+ */
+function blankValueCypher(lhs: string, valueType: FilterValueType): string | null {
+  if (valueType === "String") {
+    return `(${lhs} = '')`;
+  } else if (valueType === "Array") {
+    return `(size(${lhs}) = 0)`;
+  } else {
+    return null;
+  }
+}
+
+/**
  * Builds the bare comparison Cypher predicate, value against value.
  *
- * Three cases need special treatment:
+ * Four cases need special treatment:
  *
  * - The substring comparators lower-case both sides.
  * - `between` reads its two bounds out of a single list parameter, so it needs the bare `name`
  *   instead of the ready-made `rhs`.
- * - `isEmpty`/`isNotEmpty` treat an empty string as "no value", but only for text: comparing `''`
- *   against a number would compare across types.
+ * - `in` on a list matches if any item is one of the values.
+ * - `isEmpty`/`isNotEmpty` also treat a blank value as "no value" (see {@link blankValueCypher}).
  *
  * @param {object} params - The prepared fragments of the comparison.
  * @param {FilterComparator} params.comparator - The comparator to render.
@@ -432,6 +453,7 @@ function buildPredicate(params: {
   valueType: FilterValueType;
 }): string {
   const { comparator, lhs, rhs, name, valueType } = params;
+  const blank: string | null = blankValueCypher(lhs, valueType);
 
   switch (comparator) {
     case "contains":
@@ -460,11 +482,11 @@ function buildPredicate(params: {
     case "between":
       return `${lhs} >= $${name}[0] AND ${lhs} <= $${name}[1]`;
     case "in":
-      return `${lhs} IN $${name}`;
+      return valueType === "Array" ? `any(item IN ${lhs} WHERE item IN $${name})` : `${lhs} IN $${name}`;
     case "isEmpty":
-      return valueType === "String" ? `${lhs} IS NULL OR ${lhs} = ''` : `${lhs} IS NULL`;
+      return blank === null ? `${lhs} IS NULL` : `${lhs} IS NULL OR ${blank}`;
     case "isNotEmpty":
-      return valueType === "String" ? `${lhs} IS NOT NULL AND ${lhs} <> ''` : `${lhs} IS NOT NULL`;
+      return blank === null ? `${lhs} IS NOT NULL` : `${lhs} IS NOT NULL AND NOT ${blank}`;
     default:
       throw new ValidationError(`Unsupported comparator "${String(comparator)}".`);
   }

@@ -22,6 +22,7 @@ import {
   resolveShapeRef,
   getTextShapes,
   shapeRefOf,
+  validateValue,
 } from "../../../../src/utils/helper/modelHelper";
 import { addNativeShapes } from "../../../fixtures/nativeMappings";
 import ConfigValidationError from "../../../../src/errors/configValidation.error";
@@ -338,7 +339,7 @@ describe("requiresParent", () => {
   });
 });
 
-describe("getInvalidItemIndexes", () => {
+describe("getInvalidItemIndexes and validateValue", () => {
   const edition = RamenModel.create("List test");
   const letter = edition.createNode({ name: "Letter", refines: RAMEN_ELEMENT.COLLECTION }).element;
   const text = edition.createNode({ name: "Text", refines: RAMEN_ELEMENT.CONTENT }).element;
@@ -362,6 +363,13 @@ describe("getInvalidItemIndexes", () => {
 
   test("the number of items is no item error", () => {
     expect(getInvalidItemIndexes(listContext, pages, [1])).toEqual(new Set());
+  });
+
+  test("an attribute RAMEN core doesn't know on the node is a broken config, not an invalid value", () => {
+    const unknown: ModelAttribute = { ...pages, attribute: { ...pages.attribute, name: "unknown" } };
+
+    expect(() => validateValue(listContext, unknown, [1, 2])).toThrow(ConfigValidationError);
+    expect(() => getInvalidItemIndexes(listContext, unknown, [1, 2])).toThrow(ConfigValidationError);
   });
 });
 

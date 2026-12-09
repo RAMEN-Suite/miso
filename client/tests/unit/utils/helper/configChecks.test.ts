@@ -71,12 +71,12 @@ function buildRequiredFieldsModel({ readOnlyKey = false }: { readOnlyKey?: boole
 describe("required properties that can never be filled in", () => {
   const { refs, unfillable } = buildRequiredFieldsModel();
 
-  test("visible, editable properties are fine", () => {
+  test("properties that are neither hidden nor read-only are fine", () => {
     expect(unfillable({})).toEqual([]);
   });
 
   test("a hidden required property of a node type is reported", () => {
-    expect(unfillable({ [refs.signature]: { name: "signature", visible: false } })).toEqual([
+    expect(unfillable({ [refs.signature]: { name: "signature", hidden: true } })).toEqual([
       expect.objectContaining({ ref: refs.letter, attributeRef: refs.signature, message: expect.stringContaining("hidden") }),
     ]);
   });
@@ -94,7 +94,7 @@ describe("required properties that can never be filled in", () => {
   });
 
   test("a required Boolean starts as false, so hiding it is fine", () => {
-    expect(unfillable({ [refs.flag]: { name: "flag", visible: false } })).toEqual([]);
+    expect(unfillable({ [refs.flag]: { name: "flag", hidden: true } })).toEqual([]);
   });
 });
 

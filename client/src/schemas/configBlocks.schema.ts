@@ -371,12 +371,11 @@ export type ContentTypeConfig = z.infer<typeof contentTypeConfigSchema>;
 /** The settings of a node classifier. `medium` only applies to Content refinements. */
 const classifierConfigSchema = contentTypeConfigSchema;
 
-/** The settings of an attribute (or annotation shape property) */
-const visibleSchema = z.boolean().describe("Whether users see the attribute in forms and cards. Default: yes.");
+const hiddenSchema = z.boolean().describe("Whether the attribute is left out of forms and cards. Default: no.");
 
+/** The settings of an attribute (or annotation shape property) */
 const attributeConfigSchema = z.strictObject({
-  /** Visible by user. Defaults to `true`. */
-  visible: visibleSchema.optional(),
+  hidden: hiddenSchema.optional(),
 });
 
 /** Configuration of an attribute */

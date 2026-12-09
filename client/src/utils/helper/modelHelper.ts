@@ -758,10 +758,10 @@ export function isRequired(entry: ModelAttribute): boolean {
  *
  * @param {ModelContext} context - The model context.
  * @param {ModelAttribute} entry - The attribute.
- * @returns {boolean} `false` if it is configured with `visible: false`, otherwise `true`.
+ * @returns {boolean} `false` if it is configured with `hidden: true`, otherwise `true`.
  */
 export function isVisible(context: ModelContext, entry: ModelAttribute): boolean {
-  return getAttributeConfig(context, entry)?.visible !== false;
+  return getAttributeConfig(context, entry)?.hidden !== true;
 }
 
 /**

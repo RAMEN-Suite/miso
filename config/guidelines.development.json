@@ -5512,7 +5512,7 @@
         "attributes": {
           "lW611f30a2ky4276g3l8N:8c3cef32d4648158": {
             "name": "label",
-            "visible": false
+            "hidden": true
           }
         }
       }

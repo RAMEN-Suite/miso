@@ -170,7 +170,7 @@ const classifierConfigSchema = z.strictObject({
 
 /** The settings of an attribute (or annotation shape property) */
 const attributeConfigSchema = z.strictObject({
-  visible: z.boolean().optional(),
+  hidden: z.boolean().optional(),
 });
 
 // ----- Entries of `elements` -----

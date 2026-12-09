@@ -1060,7 +1060,13 @@ function valueErrorsOf(context: ModelContext, entry: ModelAttribute, value: unkn
 
   try {
     const result = shape
-      ? context.model.validateAnnotationValue(familyRefOf(shape), shape.type, entry.attribute.name, value, DATA_VALIDATION_OPTIONS)
+      ? context.model.validateAnnotationValue(
+          familyRefOf(shape),
+          shape.type,
+          entry.attribute.name,
+          value,
+          DATA_VALIDATION_OPTIONS,
+        )
       : context.model.validateAttributeValue(entry.ownerRef, entry.attribute.name, value, DATA_VALIDATION_OPTIONS);
 
     return result.diagnostics.filter((diagnostic) => diagnostic.severity === "error");

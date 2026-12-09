@@ -83,6 +83,14 @@ export interface ElementResponse extends ElementGraph {
   diagnostics: ElementDiagnostic[];
 }
 
+/** The response of a hierarchy delete */
+export interface DeleteResponse {
+  /** uuids of the deleted Collections and Contents, including cascaded descendants */
+  deleted: string[];
+  /** The warnings of the validation, for the remaining neighbours of the deleted nodes */
+  diagnostics: ElementDiagnostic[];
+}
+
 /** The response of a write: the findings of the validation and the annotations deleted as orphans */
 export interface WriteResponse {
   /** The findings of the validation, for the touched nodes */

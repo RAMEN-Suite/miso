@@ -155,7 +155,7 @@ export default class WriteValidationService {
    * @returns {Promise<ElementDiagnostic[]>} The findings of the touched nodes, only warnings.
    * @throws {ValidationError} If there are errors.
    */
-  private async validate(tx: ManagedTransaction, context: ModelContext, touched: Set<string>): Promise<ElementDiagnostic[]> {
+  public async validate(tx: ManagedTransaction, context: ModelContext, touched: Set<string>): Promise<ElementDiagnostic[]> {
     const neighbourhood: StoredGraph = await this.loadNeighbourhood(tx, [...touched]);
     const diagnostics: ElementDiagnostic[] = this.validateGraph(context, neighbourhood, touched);
 

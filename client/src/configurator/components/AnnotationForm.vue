@@ -64,7 +64,7 @@ const entry = computed<AnnotationEntry | undefined>(() => draft.value?.elements.
 
 /** The mapping to a native type of the editor, which brings its own extent, group and icon */
 const mapping = computed<ConfigMapping | undefined>(() =>
-  draft.value?.editors.text.mappings.find((candidate) => candidate.annotation === props.shapeRef),
+  draft.value?.editors.text.mappings.find((candidate) => candidate.shape === props.shapeRef),
 );
 
 /** The shape's icon, the native type's when it is mapped */

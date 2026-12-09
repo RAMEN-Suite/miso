@@ -97,7 +97,7 @@ const setAsideMappedSettings = new Map<string, MappedSettings & { name: string }
  * @param {MisoConfig} config - The config.
  */
 function syncMappedSettings(config: MisoConfig): void {
-  const mappedRefs = new Set<string>(config.editors.text.mappings.map((mapping) => mapping.annotation));
+  const mappedRefs = new Set<string>(config.editors.text.mappings.map((mapping) => mapping.shape));
 
   for (const [ref, entry] of Object.entries(config.elements.annotations)) {
     const group: MappedSettings["group"] = entry.group;
@@ -167,7 +167,7 @@ watch(
 
 // Mapping or unmapping a shape sets its group and icon aside or brings them back (an edit, unlike the sync on open)
 watch(
-  () => draft.value?.editors.text.mappings.map((mapping) => mapping.annotation).join("\n"),
+  () => draft.value?.editors.text.mappings.map((mapping) => mapping.shape).join("\n"),
   () => {
     if (draft.value) {
       syncMappedSettings(draft.value);

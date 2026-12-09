@@ -89,7 +89,7 @@ describe("toExportConfig", () => {
     const config: MisoConfig = copyOfTestConfig();
 
     editAnnotationEntry(config, shapeRef(config, "add"), "add", (entry) => {
-      entry.editors = { text: { extent: "range", appearance: { highlight: { kind: "properties", color: "#2563eb" } } } };
+      entry.editors = { text: { extent: "range", appearance: { highlight: { kind: "style", color: "#2563eb" } } } };
     });
 
     const parsed = parseMisoConfig(JSON.parse(serializeConfig(config)));
@@ -103,8 +103,8 @@ describe("text editor settings", () => {
   test("setTextSettings writes range for styles without an extent, drops empty settings and appearances of blocks", () => {
     const entry: AnnotationEntry = { name: "add" };
 
-    setTextSettings(entry, undefined, { highlight: { kind: "properties", color: "red" } });
-    expect(entry.editors?.text).toEqual({ extent: "range", appearance: { highlight: { kind: "properties", color: "red" } } });
+    setTextSettings(entry, undefined, { highlight: { kind: "style", color: "red" } });
+    expect(entry.editors?.text).toEqual({ extent: "range", appearance: { highlight: { kind: "style", color: "red" } } });
 
     setTextSettings(entry, "blocks", textAppearanceOf(entry.editors?.text));
     expect(entry.editors?.text).toEqual({ extent: "blocks" });
@@ -115,7 +115,7 @@ describe("text editor settings", () => {
 
   test("styles taken out for another extent come back with their variants", () => {
     const entry: AnnotationEntry = { name: "add" };
-    const highlight = { kind: "properties" as const, color: "red" };
+    const highlight = { kind: "style" as const, color: "red" };
 
     setTextSettings(entry, "range", {
       highlight,
@@ -183,12 +183,12 @@ describe("name hints and gone entries", () => {
     const ref: string = shapeRef(config, "add");
 
     config.elements.annotations[ref].name = "outdated";
-    config.editors.text.mappings[0].type = "outdated";
+    config.editors.text.mappings[0].name = "outdated";
 
     const refreshed: MisoConfig = refreshNameHints(config);
 
     expect(refreshed.elements.annotations[ref].name).toBe("add");
-    expect(refreshed.editors.text.mappings[0].type).not.toBe("outdated");
+    expect(refreshed.editors.text.mappings[0].name).not.toBe("outdated");
     expect(config.elements.annotations[ref].name).toBe("outdated");
   });
 

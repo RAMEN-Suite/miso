@@ -288,8 +288,8 @@ export function withModel(config: MisoConfig, model: RamenFile): MisoConfig {
 }
 
 /**
- * Returns a copy of the config with the name hints of all entries (attribute entries included) and the `type` hints of
- * the mappings set from the model. Entries of elements the model doesn't have are left as they are.
+ * Returns a copy of the config with the name hints of all entries (attribute entries included) and mappings set from
+ * the model. Entries of elements the model doesn't have are left as they are.
  *
  * @param {MisoConfig} config - The config.
  * @returns {MisoConfig} The copy.
@@ -315,7 +315,7 @@ export function refreshNameHints(config: MisoConfig): MisoConfig {
   }
 
   for (const mapping of copy.editors.text.mappings) {
-    mapping.type = owners.get(mapping.annotation)?.name ?? mapping.type;
+    mapping.name = owners.get(mapping.shape)?.name ?? mapping.name;
   }
 
   return copy;

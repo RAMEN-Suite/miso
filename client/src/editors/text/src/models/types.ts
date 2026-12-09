@@ -86,7 +86,7 @@ export interface ApiJson {
  *
  * @example
  * // Entry of editors.text.mappings
- * { "native": "tableCell", "annotation": "<modelId>:<cell id>", "type": "cell", "attributes": { "colspan": "<modelId>:<cols id>", "rowspan": "<modelId>:<rows id>" } }
+ * { "native": "tableCell", "shape": "<modelId>:<cell id>", "name": "cell", "attributes": { "colspan": "<modelId>:<cols id>", "rowspan": "<modelId>:<rows id>" } }
  *
  * // Resulting mapping
  * shapeByNative: {

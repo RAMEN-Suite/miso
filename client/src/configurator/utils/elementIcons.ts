@@ -27,7 +27,7 @@ export function classifierIconOf(context: ModelContext, classifierRef: string): 
  * @returns {IconSpecInput | undefined} The icon, `undefined` if none is set.
  */
 export function shapeIconOf(context: ModelContext, shapeRef: string): IconSpecInput | undefined {
-  const native = context.config.editors.text.mappings.find((mapping) => mapping.annotation === shapeRef)?.native;
+  const native = context.config.editors.text.mappings.find((mapping) => mapping.shape === shapeRef)?.native;
 
   if (native) {
     return nativeTypeIcon(native);

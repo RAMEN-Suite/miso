@@ -67,7 +67,7 @@ export function collectConfigWarnings(context: ModelContext): ConfigFinding[] {
  */
 function checkMappedShapes(context: ModelContext): ConfigFinding[] {
   return context.config.editors.text.mappings.flatMap((mapping, index): ConfigFinding[] => {
-    const shape: ModelAnnotationShape | undefined = findShape(context, mapping.annotation);
+    const shape: ModelAnnotationShape | undefined = findShape(context, mapping.shape);
 
     if (!shape || NATIVES_WITH_MODAL.includes(mapping.native)) {
       return [];
@@ -91,7 +91,7 @@ function checkMappedShapes(context: ModelContext): ConfigFinding[] {
             severity: "warning",
             path: `editors.text.mappings[${index}] (${mapping.native})`,
             message: `the editor creates "${shape.type}" without asking for ${missing.join(" and ")}, so saving it always fails`,
-            ref: mapping.annotation,
+            ref: mapping.shape,
           },
         ]
       : [];
@@ -172,7 +172,7 @@ function checkTextShapes(context: ModelContext): ConfigFinding[] {
   const findings: ConfigFinding[] = [];
   const textShapes: ModelAnnotationShape[] = getTextShapes(context);
   const textShapeRefs = new Set<string>(textShapes.map(shapeRefOf));
-  const mappedRefs = new Set<string>(context.config.editors.text.mappings.map((mapping) => mapping.annotation));
+  const mappedRefs = new Set<string>(context.config.editors.text.mappings.map((mapping) => mapping.shape));
 
   for (const shape of context.config.model.annotations) {
     const ref: string = shapeRefOf(shape);
@@ -199,19 +199,19 @@ function checkTextShapes(context: ModelContext): ConfigFinding[] {
   context.config.editors.text.mappings.forEach((mapping, index) => {
     const path: string = `editors.text.mappings[${index}] (${mapping.native})`;
 
-    if (!textShapeRefs.has(mapping.annotation)) {
+    if (!textShapeRefs.has(mapping.shape)) {
       findings.push({
         severity: "warning",
         path,
-        message: `"${mapping.annotation}" is no annotation shape on Content nodes`,
-        ref: mapping.annotation,
+        message: `"${mapping.shape}" is no annotation shape on Content nodes`,
+        ref: mapping.shape,
       });
     } else if (mappedNativeTypes.has(mapping.native)) {
       findings.push({
         severity: "warning",
         path,
         message: `native type "${mapping.native}" is mapped twice`,
-        ref: mapping.annotation,
+        ref: mapping.shape,
       });
     } else {
       mappedNativeTypes.add(mapping.native);

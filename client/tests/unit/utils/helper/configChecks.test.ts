@@ -125,7 +125,7 @@ function mappedShapeWarnings(options: { lang?: boolean; person?: boolean; native
     elements: { classifiers, annotations: {} },
     editors: {
       text: {
-        mappings: mappings.map((mapping) => (mapping.native === native ? { ...mapping, annotation: pRef, type: "p" } : mapping)),
+        mappings: mappings.map((mapping) => (mapping.native === native ? { ...mapping, shape: pRef, name: "p" } : mapping)),
       },
     },
   });

@@ -394,7 +394,7 @@ export function getInvalidItemIndexes(context: ModelContext, entry: ModelAttribu
  * @returns {Record<string, string>} The property names by native attribute.
  */
 export function getMappedAttributeNames(context: ModelContext, mapping: ConfigMapping): Record<string, string> {
-  const shape: ModelAnnotationShape | undefined = findShape(context, mapping.annotation);
+  const shape: ModelAnnotationShape | undefined = findShape(context, mapping.shape);
   const names: Record<string, string> = {};
 
   if (!shape) {

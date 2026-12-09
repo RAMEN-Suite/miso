@@ -55,8 +55,8 @@ const NATIVE_TYPE_ATTRIBUTES: Readonly<Record<string, NativeTypeAttribute[]>> = 
 const mappingSchema = z
   .strictObject({
     native: z.enum(Object.keys(NATIVE_TYPE_ATTRIBUTES) as [string, ...string[]]),
-    annotation: z.string(),
-    type: z.string(),
+    shape: z.string(),
+    name: z.string(),
     attributes: z.record(z.string(), z.string()).optional(),
   })
   .superRefine((mapping, ctx) => {
@@ -85,8 +85,8 @@ const iconSpecInputSchema = z.union([z.string(), iconSpecSchema]);
 
 // ----- Annotation styles -----
 
-const propertiesTextStyleSchema = z.strictObject({
-  kind: z.literal("properties"),
+const cssTextStyleSchema = z.strictObject({
+  kind: z.literal("style"),
   color: z.string().optional(),
   backgroundColor: z.string().optional(),
   fontWeight: z.string().optional(),
@@ -112,7 +112,7 @@ const mathTextStyleSchema = z.strictObject({
   display: mathDisplaySchema.optional(),
 });
 
-const highlightTextStyleSchema = z.discriminatedUnion("kind", [propertiesTextStyleSchema]);
+const highlightTextStyleSchema = z.discriminatedUnion("kind", [cssTextStyleSchema]);
 
 const markerStyleSchema = z.discriminatedUnion("kind", [iconStyleSchema, mathTextStyleSchema]);
 
@@ -290,7 +290,7 @@ export function checkElements(model: RamenFile, elements: unknown): ConfigFindin
 
 /**
  * Checks the entries of `editors.text.mappings` (known native type, its attributes) against the model: the annotation
- * shape must exist (its `type` hint only warns), the mapped attribute refs must be properties of that shape, and the
+ * shape must exist (its name hint only warns), the mapped attribute refs must be properties of that shape, and the
  * shape must not override the editor's built-in attributes: each one must be a property of the shape (the mapped one,
  * otherwise the one with the built-in name) with the built-in type, cardinality and constraints. Shapes may add
  * properties of their own.
@@ -316,24 +316,24 @@ export function checkMappings(model: RamenFile, mappings: ConfigMapping[]): Conf
       return;
     }
 
-    const shape = model.annotations.find((candidate) => `${candidate.modelId}:${candidate.id}` === mapping.annotation);
+    const shape = model.annotations.find((candidate) => shapeRefOf(candidate) === mapping.shape);
 
     if (!shape) {
       findings.push({
         severity: "problem",
         path,
-        message: `the annotation shape "${mapping.annotation}" doesn't exist in the model`,
-        ref: mapping.annotation,
+        message: `the annotation shape "${mapping.shape}" doesn't exist in the model`,
+        ref: mapping.shape,
       });
       return;
     }
 
-    if (mapping.type !== shape.type) {
+    if (mapping.name !== shape.type) {
       findings.push({
         severity: "warning",
         path,
-        message: `type hint "${mapping.type}" differs from the model's "${shape.type}", the model wins`,
-        ref: mapping.annotation,
+        message: `name hint "${mapping.name}" differs from the model's "${shape.type}", the model wins`,
+        ref: mapping.shape,
       });
     }
 
@@ -349,7 +349,7 @@ export function checkMappings(model: RamenFile, mappings: ConfigMapping[]): Conf
           severity: "problem",
           path: `${path}.attributes.${nativeAttribute}`,
           message: `"${attributeRef}" is no property of the annotation shape "${shape.type}"`,
-          ref: mapping.annotation,
+          ref: mapping.shape,
           attributeRef,
         });
       }
@@ -358,12 +358,12 @@ export function checkMappings(model: RamenFile, mappings: ConfigMapping[]): Conf
     for (const builtinAttribute of NATIVE_TYPE_ATTRIBUTES[mapping.native] ?? []) {
       const name: string = mappedNames[builtinAttribute.name] ?? builtinAttribute.name;
       const property: Attribute | undefined = shape.properties.find((candidate) => candidate.name === name);
-      const label: string = `Annotation shape "${shape.type}" (${mapping.annotation}).${name}, built-in attribute "${builtinAttribute.name}" of "${mapping.native}"`;
+      const label: string = `Annotation shape "${shape.type}" (${mapping.shape}).${name}, built-in attribute "${builtinAttribute.name}" of "${mapping.native}"`;
       const problem = (message: string): ConfigFinding => ({
         severity: "problem",
         path: label,
         message,
-        ref: mapping.annotation,
+        ref: mapping.shape,
       });
 
       if (!property) {
@@ -461,14 +461,14 @@ export function checkContentMedia(context: ModelContext, mappings: ConfigMapping
       const carriedRefs = new Set<string>(getShapesForNode(context, ref).map(shapeRefOf));
 
       for (const mapping of mappings) {
-        const shape: ModelAnnotationShape | undefined = findShape(context, mapping.annotation);
+        const shape: ModelAnnotationShape | undefined = findShape(context, mapping.shape);
 
         // A mapping to a shape the model doesn't have is reported by `checkMappings`
-        if (shape && !carriedRefs.has(mapping.annotation)) {
+        if (shape && !carriedRefs.has(mapping.shape)) {
           findings.push({
             severity: "problem",
             path,
-            message: `doesn't carry the annotation shape "${shape.type}" (${mapping.annotation}) mapped to the native type "${mapping.native}", texts are built from it`,
+            message: `doesn't carry the annotation shape "${shape.type}" (${mapping.shape}) mapped to the native type "${mapping.native}", texts are built from it`,
             ref,
           });
         }

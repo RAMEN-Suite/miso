@@ -33,7 +33,7 @@ export function resolveAnnotationIcon(shape: ModelAnnotationShape | undefined): 
   }
 
   const shapeRef: string = shapeRefOf(shape);
-  const native = iconContext.config.editors.text.mappings.find((mapping) => mapping.annotation === shapeRef)?.native;
+  const native = iconContext.config.editors.text.mappings.find((mapping) => mapping.shape === shapeRef)?.native;
 
   if (native) {
     return nativeTypeIcon(native);

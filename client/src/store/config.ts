@@ -214,7 +214,7 @@ export function useConfigStore() {
     const attrByNative: Partial<Record<NativeType, Record<string, string>>> = {};
 
     for (const mapping of context.config.editors.text.mappings) {
-      const shape: ModelAnnotationShape | undefined = findShape(context, mapping.annotation);
+      const shape: ModelAnnotationShape | undefined = findShape(context, mapping.shape);
 
       if (!shape || shapeByNative[mapping.native]) {
         continue;

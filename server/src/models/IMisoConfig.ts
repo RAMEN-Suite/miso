@@ -22,8 +22,8 @@ export interface ConfigElementEntry {
 /** An entry of `editors.text.mappings`: a native editor type and the annotation shape (qualified ref) that implements it */
 export interface ConfigMapping {
   native: string;
-  annotation: string;
-  type: string;
+  shape: string;
+  name: string;
   /** Native attribute -> attribute ref of the shape property that holds it */
   attributes?: Record<string, string>;
 }

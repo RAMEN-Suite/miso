@@ -18,11 +18,11 @@ import type { TextAnnotationAppearance, AppearanceOverride, HighlightTextStyle }
  *
  * @example
  * const appearance = {
- *   highlight: { kind: "properties", fontWeight: "bold" },
+ *   highlight: { kind: "style", fontWeight: "bold" },
  *   variants: [
  *     {
  *       property: "rend",
- *       values: { i: { highlight: { kind: "properties", fontStyle: "italic" } } },
+ *       values: { i: { highlight: { kind: "style", fontStyle: "italic" } } },
  *     },
  *   ],
  * };
@@ -62,7 +62,7 @@ export function getHighlightStyle(
  * @returns {string} The CSS declarations, or an empty string if there is no highlight.
  *
  * @example
- * highlightToDeclarations({ kind: "properties", fontWeight: "bold", fontStyle: "italic" });
+ * highlightToDeclarations({ kind: "style", fontWeight: "bold", fontStyle: "italic" });
  *
  * // Returns
  *

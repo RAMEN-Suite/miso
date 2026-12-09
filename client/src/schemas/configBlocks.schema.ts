@@ -63,8 +63,8 @@ export type IconSpecInput = z.infer<typeof iconSpecInputSchema>;
 
 // ----- Annotation styles -----
 
-const propertiesTextStyleSchema = z.strictObject({
-  kind: z.literal("properties"),
+const cssTextStyleSchema = z.strictObject({
+  kind: z.literal("style"),
   color: z.string().optional(),
   backgroundColor: z.string().optional(),
   fontWeight: z.string().optional(),
@@ -92,7 +92,7 @@ const mathTextStyleSchema = z.strictObject({
 });
 
 const highlightTextStyleSchema = z
-  .discriminatedUnion("kind", [propertiesTextStyleSchema])
+  .discriminatedUnion("kind", [cssTextStyleSchema])
   .describe("How the annotated text looks in the editor (color, font, decoration). Only for annotations with extent range.");
 
 const markerStyleSchema = z
@@ -102,9 +102,9 @@ const markerStyleSchema = z
   );
 
 /** The CSS properties a highlight can set (its keys without `kind`), from the schema */
-export const HIGHLIGHT_STYLE_KEYS = propertiesTextStyleSchema
+export const HIGHLIGHT_STYLE_KEYS = cssTextStyleSchema
   .keyof()
-  .options.filter((key): key is Exclude<keyof z.infer<typeof propertiesTextStyleSchema>, "kind"> => key !== "kind");
+  .options.filter((key): key is Exclude<keyof z.infer<typeof cssTextStyleSchema>, "kind"> => key !== "kind");
 
 /** The kinds of markers, from the schema */
 export const MARKER_KINDS = markerStyleSchema.options.map((option) => option.shape.kind.value);
@@ -113,7 +113,7 @@ export const MARKER_KINDS = markerStyleSchema.options.map((option) => option.sha
 export const MATH_DISPLAYS = mathDisplaySchema.options;
 
 /** Predefined CSS properties. The keys are the camelCase names of the corresponding CSS properties. */
-export type PropertiesTextStyle = z.infer<typeof propertiesTextStyleSchema>;
+export type CssTextStyle = z.infer<typeof cssTextStyleSchema>;
 
 /** An icon rendered at the position of an annotation. */
 export type IconStyle = z.infer<typeof iconStyleSchema>;
@@ -121,7 +121,7 @@ export type IconStyle = z.infer<typeof iconStyleSchema>;
 /**
  * A formula rendered at the position of an annotation with KaTeX, from the LaTeX notation stored in the annotation
  * property `property`. The other keys are predefined CSS properties applied to the marker, keyed by their camelCase
- * names (like {@linkcode PropertiesTextStyle}). In the config, `property` is an attribute ref; the text editor gets the
+ * names (like {@linkcode CssTextStyle}). In the config, `property` is an attribute ref; the text editor gets the
  * property name (see `toEditorAppearance`).
  *
  * @example

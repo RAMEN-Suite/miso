@@ -47,7 +47,7 @@ property updates (PATCH) only change the given property.
 **Decision:** Values are stored by the type of their attribute:
 
 - Integers are stored as Neo4j integers; a value that isn't a whole number is refused.
-- A required Integer without a value is stored as `0`.
+- A missing value is never filled in (no `0` for a required Integer), so the validation reports it; empty list items are dropped.
 - Dates and date-times are stored as strings (`YYYY-MM-DD`, RFC 3339), not as Neo4j temporal values.
 - Values of `Object` attributes are stored as JSON strings and parsed by their attribute type when read.
 - Empty values are `null` (no property), never `""`.

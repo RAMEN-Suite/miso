@@ -41,11 +41,11 @@ const NATIVES_WITH_MODAL: readonly NativeType[] = ["hardBreak"];
  * Checks of the settings that need the imported model, beyond the ref checks of `checkConfig`. All findings are
  * warnings: the affected settings are ignored where they don't apply.
  *
- * - appearance: `marker` on range annotations, `highlight` on zero-point ones (not for shapes mapped to a native type,
- *   which are blocks), variant properties that aren't properties of the shape, variant values that aren't options of
+ * - appearance: `marker` on non-zero-point annotations, `highlight` on non-range ones (not for shapes mapped to a native
+ *   type, which are blocks), variant properties that aren't properties of the shape, variant values that aren't options of
  *   the property
  * - shortcuts used by several text annotation types
- * - text annotation shapes without a configured extent or representation (not mapped to a native type)
+ * - text annotation shapes without a configured extent (not mapped to a native type)
  * - mappings to shapes that Content nodes can't carry, native types mapped twice
  * - required properties that are hidden or not editable and have no initial value, so the type can never be created
  * - shapes mapped to a native type with required properties or references the editor can't fill in
@@ -106,11 +106,11 @@ function checkAppearances(context: ModelContext): ConfigFinding[] {
 
     // Mapped shapes are blocks, their highlights and markers are never drawn
     for (const [path, appearance] of isMapped ? [] : appearances) {
-      if (extent === "range" && appearance.marker) {
+      if (extent !== "zeroPoint" && appearance.marker) {
         warn(`${path}.marker`, "only applies to zeroPoint annotations");
       }
 
-      if (extent === "zeroPoint" && appearance.highlight) {
+      if (extent !== "range" && appearance.highlight) {
         warn(`${path}.highlight`, "only applies to range annotations");
       }
     }
@@ -222,7 +222,7 @@ function checkShortcuts(context: ModelContext): ConfigFinding[] {
   );
 }
 
-/** Text shapes that lack editing settings, and mappings that don't fit the text shapes */
+/** Text shapes without an extent, and mappings that don't fit the text shapes */
 function checkTextShapes(context: ModelContext): ConfigFinding[] {
   const findings: ConfigFinding[] = [];
   const textShapes: ModelAnnotationShape[] = getTextShapes(context);
@@ -231,18 +231,13 @@ function checkTextShapes(context: ModelContext): ConfigFinding[] {
 
   for (const shape of textShapes) {
     const ref: string = shapeRefOf(shape);
-    const editing: AnnotationShapeConfig["editing"] = getShapeConfig(context, shape)?.editing;
-    const missing: string[] = [
-      ...(editing?.extent ? [] : ["extent (defaults to range)"]),
-      ...(editing?.representation ? [] : ["representation (defaults to inline)"]),
-    ];
 
-    // Mapped shapes get both from their native type
-    if (!mappedRefs.has(ref) && missing.length > 0) {
+    // Mapped shapes get it from their native type
+    if (!mappedRefs.has(ref) && !getShapeConfig(context, shape)?.editing?.extent) {
       findings.push({
         severity: "warning",
         path: `elements.annotations["${ref}"] ("${shape.type}").editing`,
-        message: `no ${missing.join(" and no ")} configured`,
+        message: "no extent configured (defaults to range)",
         ref,
       });
     }

@@ -5550,8 +5550,7 @@
         "group": "edition",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "inline"
+          "extent": "range"
         },
         "appearance": {
           "highlight": {
@@ -5567,8 +5566,7 @@
         "group": "edition",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "inline"
+          "extent": "range"
         },
         "appearance": {
           "highlight": {
@@ -5582,8 +5580,7 @@
         "group": "structure",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "blockClassification"
+          "extent": "blocks"
         }
       },
       "WN8BRsTfD2ROCwLy:C92Ykwz60fgsGHym": {
@@ -5591,8 +5588,7 @@
         "group": "structure",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "blockClassification"
+          "extent": "blocks"
         }
       },
       "WN8BRsTfD2ROCwLy:9Gc2aMZm9Hcq1WEk": {
@@ -5600,8 +5596,7 @@
         "group": "sources",
         "controls": {},
         "editing": {
-          "extent": "zeroPoint",
-          "representation": "inline"
+          "extent": "zeroPoint"
         },
         "appearance": {
           "marker": {
@@ -5618,8 +5613,7 @@
         "group": "sources",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "inline"
+          "extent": "range"
         },
         "appearance": {
           "highlight": {
@@ -5635,8 +5629,7 @@
         "group": "sources",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "inline"
+          "extent": "range"
         },
         "appearance": {
           "highlight": {
@@ -5650,8 +5643,7 @@
         "group": "layout",
         "controls": {},
         "editing": {
-          "extent": "zeroPoint",
-          "representation": "inline"
+          "extent": "zeroPoint"
         },
         "appearance": {
           "marker": {
@@ -5668,8 +5660,7 @@
         "group": "layout",
         "controls": {},
         "editing": {
-          "extent": "zeroPoint",
-          "representation": "inline"
+          "extent": "zeroPoint"
         },
         "appearance": {
           "marker": {
@@ -5686,8 +5677,7 @@
         "group": "layout",
         "controls": {},
         "editing": {
-          "extent": "zeroPoint",
-          "representation": "inline"
+          "extent": "zeroPoint"
         },
         "appearance": {
           "marker": {
@@ -5715,8 +5705,7 @@
         "group": "edition",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "inline"
+          "extent": "range"
         },
         "appearance": {
           "highlight": {
@@ -5730,8 +5719,7 @@
         "group": "structure",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "blockClassification"
+          "extent": "blocks"
         }
       },
       "WN8BRsTfD2ROCwLy:XBIGCHuaIsSC1gSs": {
@@ -5739,8 +5727,7 @@
         "group": "project",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "inline"
+          "extent": "range"
         },
         "appearance": {
           "highlight": {
@@ -5754,8 +5741,7 @@
         "group": "edition",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "inline"
+          "extent": "range"
         },
         "appearance": {
           "highlight": {
@@ -5769,8 +5755,7 @@
         "group": "edition",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "inline"
+          "extent": "range"
         },
         "appearance": {
           "highlight": {
@@ -5784,8 +5769,7 @@
         "group": "structure",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "blockClassification"
+          "extent": "blocks"
         }
       },
       "WN8BRsTfD2ROCwLy:2DUtlQckcs6iI1dL": {
@@ -5793,8 +5777,7 @@
         "group": "edition",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "inline"
+          "extent": "range"
         },
         "appearance": {
           "highlight": {
@@ -5809,8 +5792,7 @@
         "group": "structure",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "blockClassification"
+          "extent": "blocks"
         }
       },
       "WN8BRsTfD2ROCwLy:Hfb40yJIDMewnZAd": {
@@ -5818,8 +5800,7 @@
         "group": "structure",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "blockClassification"
+          "extent": "blocks"
         }
       },
       "WN8BRsTfD2ROCwLy:AEZGk444J53Jze3S": {
@@ -5827,8 +5808,7 @@
         "group": "edition",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "inline"
+          "extent": "range"
         },
         "appearance": {
           "highlight": {
@@ -5843,8 +5823,7 @@
         "group": "edition",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "inline"
+          "extent": "range"
         },
         "appearance": {
           "highlight": {
@@ -5859,8 +5838,7 @@
         "group": "layout",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "inline"
+          "extent": "range"
         },
         "appearance": {
           "highlight": {
@@ -5875,8 +5853,7 @@
         "group": "edition",
         "controls": {},
         "editing": {
-          "extent": "zeroPoint",
-          "representation": "inline"
+          "extent": "zeroPoint"
         },
         "appearance": {
           "marker": {
@@ -5898,8 +5875,7 @@
         "group": "edition",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "inline"
+          "extent": "range"
         },
         "appearance": {
           "highlight": {
@@ -5918,8 +5894,7 @@
         "group": "structure",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "blockClassification"
+          "extent": "blocks"
         }
       },
       "WN8BRsTfD2ROCwLy:vpyhuMfsIIuhILzV": {
@@ -5932,8 +5907,7 @@
         "group": "structure",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "blockClassification"
+          "extent": "blocks"
         }
       },
       "WN8BRsTfD2ROCwLy:7TErCsBaI5Cgh28T": {
@@ -5941,8 +5915,7 @@
         "group": "structure",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "blockClassification"
+          "extent": "blocks"
         }
       },
       "WN8BRsTfD2ROCwLy:CX3Ytuw6tDSb5GS7": {
@@ -5955,8 +5928,7 @@
         "group": "edition",
         "controls": {},
         "editing": {
-          "extent": "zeroPoint",
-          "representation": "inline"
+          "extent": "zeroPoint"
         },
         "appearance": {
           "marker": {
@@ -5973,8 +5945,7 @@
         "group": "entities",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "inline"
+          "extent": "range"
         },
         "appearance": {
           "highlight": {
@@ -5990,8 +5961,7 @@
         "group": "project",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "inline"
+          "extent": "range"
         },
         "appearance": {
           "highlight": {
@@ -6005,8 +5975,7 @@
         "group": "structure",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "blockClassification"
+          "extent": "blocks"
         }
       },
       "WN8BRsTfD2ROCwLy:4pf2ck24jfJbMDHB": {
@@ -6014,8 +5983,7 @@
         "group": "structure",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "blockClassification"
+          "extent": "blocks"
         }
       },
       "WN8BRsTfD2ROCwLy:XaLG8grJiKCUNjhs": {
@@ -6023,8 +5991,7 @@
         "group": "edition",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "inline"
+          "extent": "range"
         },
         "appearance": {
           "highlight": {
@@ -6044,8 +6011,7 @@
         "group": "layout",
         "controls": {},
         "editing": {
-          "extent": "zeroPoint",
-          "representation": "inline"
+          "extent": "zeroPoint"
         },
         "appearance": {
           "marker": {
@@ -6064,8 +6030,7 @@
           "shortcut": "Mod-Shift-p"
         },
         "editing": {
-          "extent": "range",
-          "representation": "inline"
+          "extent": "range"
         },
         "appearance": {
           "highlight": {
@@ -6081,8 +6046,7 @@
         "group": "entities",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "inline"
+          "extent": "range"
         },
         "appearance": {
           "highlight": {
@@ -6098,8 +6062,7 @@
         "group": "structure",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "blockClassification"
+          "extent": "blocks"
         }
       },
       "WN8BRsTfD2ROCwLy:bbdMrQQZ1qlWo19G": {
@@ -6107,8 +6070,7 @@
         "group": "sources",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "inline"
+          "extent": "range"
         },
         "appearance": {
           "highlight": {
@@ -6124,8 +6086,7 @@
         "group": "edition",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "inline"
+          "extent": "range"
         },
         "appearance": {
           "highlight": {
@@ -6159,8 +6120,7 @@
         "group": "entities",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "inline"
+          "extent": "range"
         },
         "appearance": {
           "highlight": {
@@ -6176,8 +6136,7 @@
         "group": "sources",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "inline"
+          "extent": "range"
         },
         "appearance": {
           "highlight": {
@@ -6194,8 +6153,7 @@
         "group": "entities",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "inline"
+          "extent": "range"
         },
         "appearance": {
           "highlight": {
@@ -6211,8 +6169,7 @@
         "group": "entities",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "inline"
+          "extent": "range"
         },
         "appearance": {
           "highlight": {
@@ -6228,8 +6185,7 @@
         "group": "entities",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "inline"
+          "extent": "range"
         },
         "appearance": {
           "highlight": {
@@ -6245,8 +6201,7 @@
         "group": "entities",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "inline"
+          "extent": "range"
         },
         "appearance": {
           "highlight": {
@@ -6262,8 +6217,7 @@
         "group": "structure",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "blockClassification"
+          "extent": "blocks"
         }
       },
       "WN8BRsTfD2ROCwLy:XO42HB6unHeToh17": {
@@ -6271,8 +6225,7 @@
         "group": "project",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "inline"
+          "extent": "range"
         },
         "appearance": {
           "highlight": {
@@ -6286,8 +6239,7 @@
         "group": "edition",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "inline"
+          "extent": "range"
         },
         "appearance": {
           "highlight": {
@@ -6301,8 +6253,7 @@
         "group": "structure",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "blockClassification"
+          "extent": "blocks"
         }
       },
       "WN8BRsTfD2ROCwLy:eNCjZDHLnXJt3iEG": {
@@ -6310,8 +6261,7 @@
         "group": "edition",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "inline"
+          "extent": "range"
         },
         "appearance": {
           "highlight": {
@@ -6325,8 +6275,7 @@
         "group": "edition",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "inline"
+          "extent": "range"
         },
         "appearance": {
           "highlight": {
@@ -6346,8 +6295,7 @@
         "group": "edition",
         "controls": {},
         "editing": {
-          "extent": "range",
-          "representation": "inline"
+          "extent": "range"
         },
         "appearance": {
           "highlight": {
@@ -6361,8 +6309,7 @@
         "group": "edition",
         "controls": {},
         "editing": {
-          "extent": "zeroPoint",
-          "representation": "inline"
+          "extent": "zeroPoint"
         },
         "appearance": {
           "icon": "sigma",

@@ -6,6 +6,7 @@ import {
   renderMarker,
   toEditorAppearance,
   type AnnotationAppearance,
+  type AnnotationExtent,
   type ModelAnnotationShape,
 } from "../external";
 
@@ -19,9 +20,8 @@ const props = defineProps<{
   shape: ModelAnnotationShape;
   /** The appearance as configured (attribute refs) */
   appearance: AnnotationAppearance | undefined;
-  extent: "range" | "zeroPoint";
-  /** Structure annotations have no preview */
-  representation: "inline" | "blockClassification";
+  /** Annotations mapped to a native type have no preview */
+  extent: AnnotationExtent;
 }>();
 
 const annotatedText = ref<string>("dolor sit");
@@ -75,7 +75,7 @@ function mountMarker(element: Element | ComponentPublicInstance | null, properti
 
 <template>
   <div class="flex flex-col gap-2">
-    <p v-if="representation === 'blockClassification'" class="text-sm text-slate-500">
+    <p v-if="extent === 'blocks'" class="text-sm text-slate-500">
       Block classifications are shown as tags and lines next to their blocks, not with highlights or markers.
     </p>
     <template v-else>

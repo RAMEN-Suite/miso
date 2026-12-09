@@ -145,14 +145,7 @@ export type MarkerStyle = z.infer<typeof markerStyleSchema>;
 export const ANNOTATION_EXTENT_DESCRIPTIONS = {
   range: "Covers a stretch of text, from a start to an end character.",
   zeroPoint: "Sits between two characters without covering text, e.g. a line break or a gap marker.",
-} as const;
-
-/** What each representation means, for help texts; also the description of the schema */
-export const TEXT_ANNOTATION_REPRESENTATION_DESCRIPTIONS = {
-  inline: "An interpretation of a text range, shown with a highlight or a marker. The default.",
-  structure:
-    "Document scaffolding like paragraphs, headings and tables, shown as blocks. Comes from a mapping to a native type; unmapped shapes can't have it.",
-  blockClassification: "Adds meaning to whole blocks (e.g. opener, closer), shown as tags and lines next to them.",
+  blocks: "Adds meaning to whole blocks (e.g. opener, closer), shown as tags and lines next to them.",
 } as const;
 
 /** "value: description" per value, for the description of an enum */
@@ -163,12 +156,8 @@ function describeValues(descriptions: Record<string, string>): string {
 }
 
 const annotationExtentSchema = z
-  .enum(["zeroPoint", "range"])
+  .enum(["zeroPoint", "range", "blocks"])
   .describe(`How far an annotation extends in the text. ${describeValues(ANNOTATION_EXTENT_DESCRIPTIONS)}`);
-
-const textAnnotationRepresentationSchema = z
-  .enum(["structure", "inline", "blockClassification"])
-  .describe(`How the text editor shows the annotation. ${describeValues(TEXT_ANNOTATION_REPRESENTATION_DESCRIPTIONS)}`);
 
 export const nativeTypeSchema = z
   .enum(["paragraph", "heading", "hardBreak", "table", "tableRow", "tableCell", "bulletList", "listItem"])
@@ -178,9 +167,6 @@ export const nativeTypeSchema = z
 
 /** The extents of annotations, from the schema */
 export const ANNOTATION_EXTENTS = annotationExtentSchema.options;
-
-/** The representations of text annotations, from the schema */
-export const TEXT_ANNOTATION_REPRESENTATIONS = textAnnotationRepresentationSchema.options;
 
 const appearanceOverrideSchema = z.strictObject({
   highlight: highlightTextStyleSchema.optional(),
@@ -269,37 +255,25 @@ const annotationShapeConfigSchema = z.strictObject({
     .optional(),
   appearance: annotationAppearanceSchema.optional(),
   /**
-   * How annotations of this type are placed and represented in the content. Ignored for annotation types mapped to a
-   * native type of the editor, which brings its own.
+   * How annotations of this type are placed in the content. Ignored for annotation types mapped to a native type of the
+   * editor, which brings its own.
    */
   editing: z
     .strictObject({
       extent: annotationExtentSchema.optional(),
-      representation: textAnnotationRepresentationSchema.optional(),
     })
     .optional(),
 });
 
 /**
- * How far an annotation extends in its content, configured in `editing.extent` of its entry. Both are stored as a
+ * How far an annotation extends in its content, configured in `editing.extent` of its entry. All are stored as a
  * `TextPositionSelector` (a zero point has the same start and end).
  * - `range`: covers a range in the text, marked with the selector's `start` and `end` (both inclusive).
- *    Required for annotations with representation `blockClassification`.
  * - `zeroPoint`: an atom between two characters; `start` is an offset, not a range start.
+ * - `blocks`: covers whole blocks and classifies them (TEI-like opener, closer, addrLine ...; the Web Annotation
+ *    motivation `classifying`), without creating or containing them. Stored like `range`, shown as tags and lines.
  */
 export type AnnotationExtent = z.infer<typeof annotationExtentSchema>;
-
-/**
- * How an annotation is represented in the text editor, configured in `editing.representation` of its entry. Only applies to
- * annotations on text content. Options are:
- * - `structure`: document scaffolding (paragraph, heading, table, hardBreak etc.). Used by
- *    the built-in types, can be (partially) overriden by the user with custom type names and additional properties
- * - `blockClassification`: adds meaning to whole structural blocks (classifies them, like the Web Annotation motivation
- *    `classifying`), without creating or containing them. Mirror TEI-like block elements (opener, closer, addrLine etc.)
- *    to a certain extent. Unrelated to the classifiers (node types) of the data model.
- * - `inline`: user interpretation of a text range (font styling, commentaries, entities). Kind of the default annotation.
- */
-export type TextAnnotationRepresentation = z.infer<typeof textAnnotationRepresentationSchema>;
 
 /** The structural node types the editor implements natively (tiptap node types) */
 export type NativeType = z.infer<typeof nativeTypeSchema>;
@@ -402,7 +376,6 @@ export const annotationEntrySchema = annotationShapeConfigSchema.extend({
 /** The schemas whose descriptions explain the terms of the config, e.g. in the configurator's help */
 const CONFIG_TERM_SCHEMAS = {
   extent: annotationExtentSchema,
-  representation: textAnnotationRepresentationSchema,
   native: nativeTypeSchema,
   medium: contentMediumSchema,
   group: groupSchema,

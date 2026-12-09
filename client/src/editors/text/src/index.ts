@@ -47,6 +47,7 @@ export type {
   SpecialCharacterGroup,
   SpecialCharacterGroupConfig,
   StandoffParseIssue,
+  TextAnnotationRepresentation,
   ToCItem,
   TiptapJson,
   TiptapNode,

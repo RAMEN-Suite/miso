@@ -1,12 +1,12 @@
 import { z } from "zod";
 import type { Attribute, Constraint, RamenFile } from "@ramen-suite/core";
-import type { ConfigMapping, IMisoConfig } from "../models/IMisoConfig.js";
+import type { ConfigMapping } from "../models/IMisoConfig.js";
 import type { AttributeOwner, ConfigFinding, ContentMedium, ModelAnnotationShape, ModelContext } from "../models/types.js";
 import { BASE_NODE_REF } from "../utils/ramen.js";
 import { findAttribute, findShape, getNodeConfig, getRefinements, getShapesForNode, shapeRefOf } from "../utils/modelHelper.js";
 
 // Schemas of the settings in the config (`elements`, `editors.text.mappings`) and their checks against the model.
-// Mirrors `client/src/schemas/configBlocks.schema.ts`, `checkElements`/`checkMappings`/`checkRepresentations`/`checkContentMedia` in
+// Mirrors `client/src/schemas/configBlocks.schema.ts`, `checkElements`/`checkMappings`/`checkContentMedia` in
 // `client/src/schemas/misoConfig.schema.ts` and the native attributes in `NATIVE_TYPE_CONFIGS`
 // (`client/src/editors/text/src/config/constants.ts`); keep them in sync. Not mirrored: the types, since the server only
 // reads a few keys.
@@ -138,8 +138,7 @@ const annotationShapeConfigSchema = z.strictObject({
   appearance: annotationAppearanceSchema.optional(),
   editing: z
     .strictObject({
-      extent: z.enum(["zeroPoint", "range"]).optional(),
-      representation: z.enum(["structure", "inline", "blockClassification"]).optional(),
+      extent: z.enum(["zeroPoint", "range", "blocks"]).optional(),
     })
     .optional(),
 });
@@ -464,38 +463,8 @@ export function checkContentMedia(context: ModelContext, mappings: ConfigMapping
 }
 
 /**
- * Checks that only shapes mapped to a native type have the representation `structure`: the editor builds blocks only
- * for its native types. Mirrors `checkRepresentations` in `client/src/schemas/misoConfig.schema.ts`.
- *
- * @param {IMisoConfig["elements"]} elements - The settings of the model elements.
- * @param {ConfigMapping[]} mappings - The native mappings.
- * @returns {ConfigFinding[]} A problem per unmapped shape with `structure`.
- */
-export function checkRepresentations(elements: IMisoConfig["elements"], mappings: ConfigMapping[]): ConfigFinding[] {
-  const mappedRefs = new Set<string>(mappings.map((mapping) => mapping.annotation));
-
-  return Object.entries(elements.annotations).flatMap(([ref, entry]): ConfigFinding[] => {
-    // The shape of `editing` is checked by `checkElements`
-    const editing = entry.editing as { representation?: unknown } | undefined;
-
-    if (editing?.representation !== "structure" || mappedRefs.has(ref)) {
-      return [];
-    }
-
-    return [
-      {
-        severity: "problem",
-        path: `elements.annotations["${ref}"] ("${entry.name}").editing.representation`,
-        message: `"structure" is only allowed for shapes mapped to a native type`,
-        ref,
-      },
-    ];
-  });
-}
-
-/**
- * Runs all checks of the settings against the model: {@linkcode checkElements}, {@linkcode checkMappings},
- * {@linkcode checkRepresentations} and {@linkcode checkContentMedia}.
+ * Runs all checks of the settings against the model: {@linkcode checkElements}, {@linkcode checkMappings} and
+ * {@linkcode checkContentMedia}.
  *
  * @param {ModelContext} context - The config with a model RAMEN core accepted.
  * @returns {ConfigFinding[]} The problems and warnings of all checks.
@@ -506,7 +475,6 @@ export function checkConfigSettings(context: ModelContext): ConfigFinding[] {
   return [
     ...checkElements(config.model, config.elements),
     ...checkMappings(config.model, config.editors.text.mappings),
-    ...checkRepresentations(config.elements, config.editors.text.mappings),
     ...checkContentMedia(context, config.editors.text.mappings),
   ];
 }

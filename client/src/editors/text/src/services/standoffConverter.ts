@@ -1,14 +1,22 @@
 import { Schema } from "@tiptap/pm/model";
 import { isBlockClassificationTarget } from "../config/editor";
 import { PARSE_ISSUE_CODE, getNativeTypeConfig } from "../config/constants";
-import { ApiJson, DocAnnotation, StandoffParseIssue, TextRange, TiptapJson, TiptapNode, TiptapNodeAttrs } from "../models/types";
+import {
+  ApiJson,
+  DocAnnotation,
+  StandoffParseIssue,
+  TextAnnotationRepresentation,
+  TextRange,
+  TiptapJson,
+  TiptapNode,
+  TiptapNodeAttrs,
+} from "../models/types";
 import {
   Annotation,
   AnnotationNode,
   IAnnotation,
   ModelAnnotationShape,
   NativeType,
-  TextAnnotationRepresentation,
   checkSelector,
   checkTextRange,
   cloneDeep,

@@ -7,8 +7,6 @@ import Button from "primevue/button";
 import {
   ANNOTATION_EXTENT_DESCRIPTIONS,
   ANNOTATION_EXTENTS,
-  TEXT_ANNOTATION_REPRESENTATION_DESCRIPTIONS,
-  TEXT_ANNOTATION_REPRESENTATIONS,
   findShape,
   getContentCarrierRefs,
   getContentMedium,
@@ -28,7 +26,8 @@ import { attributeRowsOf, variantPropertiesOf, type AttributeRow, type VariantPr
 import {
   editAnnotationEntry,
   hasStyles,
-  styleKindOf,
+  STYLE_KINDS,
+  styleKindsOf,
   withKey,
   type AnnotationEntry,
   type StyleKind,
@@ -54,21 +53,19 @@ import VariantsEditor from "./VariantsEditor.vue";
 
 type Editing = NonNullable<AnnotationEntry["editing"]>;
 type Extent = NonNullable<Editing["extent"]>;
-type Representation = NonNullable<Editing["representation"]>;
 
 const props = defineProps<{ shapeRef: string }>();
 
 const { draft, requiredContext: ctx, findings, selection, setStylesAside, bringBackStyles } = useConfigDraft();
 
-/** Typed against the schema's values, so a new extent or representation needs a description */
+/** Typed against the schema's values, so a new extent needs a description */
 const EXTENT_DESCRIPTIONS: Record<Extent, string> = ANNOTATION_EXTENT_DESCRIPTIONS;
-const REPRESENTATION_DESCRIPTIONS: Record<Representation, string> = TEXT_ANNOTATION_REPRESENTATION_DESCRIPTIONS;
 
 const shape = computed<ModelAnnotationShape | undefined>(() => findShape(ctx.value, props.shapeRef));
 
 const entry = computed<AnnotationEntry | undefined>(() => draft.value?.elements.annotations[props.shapeRef]);
 
-/** The mapping to a native type of the editor, which brings its own extent, representation, group and icon */
+/** The mapping to a native type of the editor, which brings its own extent, group and icon */
 const mapping = computed<ConfigMapping | undefined>(() =>
   draft.value?.editors.text.mappings.find((candidate) => candidate.annotation === props.shapeRef),
 );
@@ -112,15 +109,6 @@ const contentCarriersByMedium = computed<Map<ContentMedium, Carrier[]>>(() => {
   return byMedium;
 });
 
-/** Why `structure` can't be chosen: the editor builds blocks only for its native types */
-const STRUCTURE_HINT = "Only for shapes mapped to a native type (see Editors > Text)";
-
-/** `structure` is only chosen by a mapping, so it is disabled here (a config that has it still shows it) */
-const REPRESENTATION_OPTIONS: { value: Representation; disabled: boolean }[] = TEXT_ANNOTATION_REPRESENTATIONS.map((value) => ({
-  value,
-  disabled: value === "structure",
-}));
-
 const textCarriers = computed<Carrier[]>(() => contentCarriersByMedium.value.get("text") ?? []);
 const imageCarriers = computed<Carrier[]>(() => contentCarriersByMedium.value.get("image") ?? []);
 
@@ -130,15 +118,13 @@ const extent = computed<Extent>(() => {
   return nativeExtent ?? entry.value?.editing?.extent ?? "range";
 });
 
-const representation = computed<Representation>(() =>
-  mapping.value ? "structure" : (entry.value?.editing?.representation ?? "inline"),
+/** The kinds of styles that don't apply to the current extent */
+const inapplicableStyleKinds = computed<StyleKind[]>(() => inapplicableStyleKindsOf(extent.value));
+
+/** The inapplicable kinds the entry still has, e.g. from a config written by hand */
+const presentInapplicableStyleKinds = computed<StyleKind[]>(() =>
+  inapplicableStyleKinds.value.filter((kind) => hasStyles(entry.value, kind)),
 );
-
-/** The kind of styles that doesn't apply to the current extent */
-const inapplicableStyleKind = computed<StyleKind>(() => styleKindOf(extent.value === "range" ? "zeroPoint" : "range"));
-
-/** Whether the entry still has styles that don't apply to its extent, e.g. from a config written by hand */
-const hasInapplicableStyles = computed<boolean>(() => hasStyles(entry.value, inapplicableStyleKind.value));
 
 /** The groups of all entries, as suggestions */
 const groupOptions = computed<string[]>(() =>
@@ -154,9 +140,9 @@ const shownFields = computed<Set<FindingField>>(() => {
   const fields = new Set<FindingField>(["attributes"]);
 
   if (textCarriers.value.length > 0) {
-    fields.add("shortcut").add("extent").add("representation");
+    fields.add("shortcut").add("extent");
 
-    if (representation.value === "inline") {
+    if (!mapping.value && extent.value !== "blocks") {
       fields.add("styling").add("variants");
     }
   }
@@ -198,15 +184,21 @@ function setShortcut(shortcut: string | undefined): void {
   });
 }
 
-function setEditing<K extends keyof Editing>(key: K, value: Editing[K] | null | undefined): void {
-  edit((target) => {
-    target.editing = withKey(target.editing, key, value ?? undefined);
-  });
+/**
+ * The kinds of styles that don't apply to an extent.
+ *
+ * @param {Extent} value - The extent.
+ * @returns {StyleKind[]} The other kinds; both for blocks.
+ */
+function inapplicableStyleKindsOf(value: Extent): StyleKind[] {
+  const applicable: StyleKind[] = styleKindsOf(value);
+
+  return STYLE_KINDS.filter((kind) => !applicable.includes(kind));
 }
 
 /**
- * Sets the extent. The styles of the other extent are set aside (they would only warn) and the ones set aside for the
- * new extent come back, so switching back and forth loses nothing.
+ * Sets the extent. The styles that don't apply to it are set aside (they would only warn) and the ones set aside for
+ * it come back, so switching back and forth loses nothing.
  *
  * @param {Extent | null | undefined} value - The extent, empty for the default (range).
  */
@@ -215,14 +207,24 @@ function setExtent(value: Extent | null | undefined): void {
 
   edit((target) => {
     target.editing = withKey(target.editing, "extent", value ?? undefined);
-    setStylesAside(props.shapeRef, target, styleKindOf(next === "range" ? "zeroPoint" : "range"));
-    bringBackStyles(props.shapeRef, target, styleKindOf(next));
+
+    for (const kind of inapplicableStyleKindsOf(next)) {
+      setStylesAside(props.shapeRef, target, kind);
+    }
+
+    for (const kind of styleKindsOf(next)) {
+      bringBackStyles(props.shapeRef, target, kind);
+    }
   });
 }
 
 /** Sets the styles that don't apply to the extent aside; switching the extent brings them back */
 function setInapplicableStylesAside(): void {
-  edit((target) => setStylesAside(props.shapeRef, target, inapplicableStyleKind.value));
+  edit((target) => {
+    for (const kind of inapplicableStyleKinds.value) {
+      setStylesAside(props.shapeRef, target, kind);
+    }
+  });
 }
 
 function setAppearance<K extends keyof AnnotationAppearance>(key: K, value: AnnotationAppearance[K] | undefined): void {
@@ -260,7 +262,7 @@ function setAppearance<K extends keyof AnnotationAppearance>(key: K, value: Anno
           Mapped to the native type
           <ElementLink :to="{ kind: 'textEditor', focus: shapeRef }"
             ><code>{{ mapping.native }}</code></ElementLink
-          >: extent, representation, group and icon come from it.
+          >: extent, group and icon come from it.
         </span>
         <TermHint term="native" />
       </div>
@@ -335,56 +337,33 @@ function setAppearance<K extends keyof AnnotationAppearance>(key: K, value: Anno
           <FieldFindings :findings="ownFindings" :highlighted="highlightedFinding" field="extent" />
         </div>
 
-        <label class="text-sm text-slate-600 flex items-center gap-1.5 self-start pt-1.5">
-          Representation <TermHint term="representation" />
-        </label>
-        <div class="flex flex-col gap-1">
-          <SelectButton
-            :model-value="mapping ? representation : entry?.editing?.representation"
-            :options="REPRESENTATION_OPTIONS"
-            option-label="value"
-            option-value="value"
-            option-disabled="disabled"
-            :disabled="!!mapping"
-            size="small"
-            class="self-start"
-            @update:model-value="setEditing('representation', $event)"
-          >
-            <template #option="{ option }">
-              <span :title="option.disabled ? STRUCTURE_HINT : REPRESENTATION_DESCRIPTIONS[option.value as Representation]">
-                {{ option.value }}
-              </span>
-            </template>
-          </SelectButton>
-          <small class="text-slate-500">{{ REPRESENTATION_DESCRIPTIONS[representation] }}</small>
-          <FieldFindings :findings="ownFindings" :highlighted="highlightedFinding" field="representation" />
-        </div>
         <!-- eslint-enable vuejs-accessibility/label-has-for -->
       </div>
 
-      <template v-if="representation === 'inline'">
+      <div
+        v-if="!mapping && presentInapplicableStyleKinds.length > 0"
+        class="flex items-center gap-2 rounded px-2 py-1 border-l-4 border-amber-500 bg-amber-50 text-sm text-amber-900"
+      >
+        <span class="flex-1">
+          The entry also has {{ presentInapplicableStyleKinds.map((kind) => `${kind}s`).join(" and ") }}, which don't
+          apply to {{ extent }}.
+        </span>
+        <Button
+          label="Set aside"
+          size="small"
+          severity="warn"
+          text
+          title="Removes them from the config; switching the extent brings them back (until another config is opened)"
+          @click="setInapplicableStylesAside"
+        />
+      </div>
+
+      <template v-if="!mapping && extent !== 'blocks'">
         <div class="flex flex-col gap-2">
           <h4 class="font-medium flex items-center gap-1.5">
             Styling <TermHint :term="extent === 'range' ? 'highlight' : 'marker'" />
           </h4>
           <FieldFindings :findings="ownFindings" :highlighted="highlightedFinding" field="styling" />
-          <div
-            v-if="hasInapplicableStyles"
-            class="flex items-center gap-2 rounded px-2 py-1 border-l-4 border-amber-500 bg-amber-50 text-sm text-amber-900"
-          >
-            <span class="flex-1">
-              The entry also has {{ inapplicableStyleKind === "marker" ? "markers" : "highlights" }}, which only apply to
-              {{ inapplicableStyleKind === "marker" ? "zeroPoint" : "range" }}.
-            </span>
-            <Button
-              label="Set aside"
-              size="small"
-              severity="warn"
-              text
-              title="Removes them from the config; switching the extent brings them back (until another config is opened)"
-              @click="setInapplicableStylesAside"
-            />
-          </div>
           <HighlightStyleInput
             v-if="extent === 'range'"
             :model-value="entry?.appearance?.highlight"
@@ -410,10 +389,10 @@ function setAppearance<K extends keyof AnnotationAppearance>(key: K, value: Anno
         </div>
       </template>
 
-      <!-- Structure annotations are blocks, there is nothing to preview -->
-      <div v-if="representation !== 'structure'" class="flex flex-col gap-2">
+      <!-- Mapped shapes are document structure, there is nothing to preview -->
+      <div v-if="!mapping" class="flex flex-col gap-2">
         <h4 class="font-medium">Preview</h4>
-        <TextAnnotationPreview :shape="shape" :appearance="entry?.appearance" :extent="extent" :representation="representation" />
+        <TextAnnotationPreview :shape="shape" :appearance="entry?.appearance" :extent="extent" />
       </div>
     </section>
 

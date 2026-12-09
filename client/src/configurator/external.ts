@@ -16,12 +16,10 @@ export {
   ANNOTATION_EXTENT_DESCRIPTIONS,
   ANNOTATION_EXTENTS,
   CONTENT_MEDIA,
-  TEXT_ANNOTATION_REPRESENTATION_DESCRIPTIONS,
   HIGHLIGHT_STYLE_KEYS,
   ICON_KINDS,
   MARKER_KINDS,
   MATH_DISPLAYS,
-  TEXT_ANNOTATION_REPRESENTATIONS,
   describeConfigTerm,
   type ConfigTerm,
 } from "../schemas/configBlocks.schema";
@@ -50,6 +48,7 @@ export { BASE_NODE_ICONS, normalizeIconSpec } from "../config/icons";
 
 export type {
   AnnotationAppearance,
+  AnnotationExtent,
   AppearanceOverride,
   AppearanceVariant,
   AttributeOwner,

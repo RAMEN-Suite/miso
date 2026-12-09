@@ -1,5 +1,6 @@
 import { Selection } from "@tiptap/pm/state";
-import { AnnotationExtent, ModelAnnotationShape, TextAnnotationRepresentation, useConfigStore } from "../../external";
+import { AnnotationExtent, ModelAnnotationShape, useConfigStore } from "../../external";
+import type { TextAnnotationRepresentation } from "../../models/types";
 import AnnotationRangeError from "../errors/annotationRange.error";
 
 /**

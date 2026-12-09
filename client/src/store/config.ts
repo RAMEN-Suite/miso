@@ -8,7 +8,6 @@ import {
   CollectionNode,
   ContentNode,
   EntityNode,
-  TextAnnotationRepresentation,
   ModelAnnotationShape,
   ModelAttribute,
   ModelContext,
@@ -16,7 +15,7 @@ import {
   Node,
   NodeTypeOption,
 } from "../models/types";
-import type { AnnotationMapping, NativeShape } from "../editors/text/src";
+import type { AnnotationMapping, NativeShape, TextAnnotationRepresentation } from "../editors/text/src";
 import { getNativeTypeConfig, NATIVE_TYPES } from "../editors/text/src/config/constants";
 import { initializeNodeIcons } from "../config/icons";
 import { STRUCTURE_ANNOTATION_GROUP } from "../config/annotations";
@@ -119,7 +118,7 @@ function carriedShapesOf(context: ModelContext, node: Node<BaseNodeProperties>):
 
 /**
  * Groups annotation shapes by their configured `group`. Shapes mapped to a native type are always
- * in {@linkcode STRUCTURE_ANNOTATION_GROUP}, like their representation is always `structure`.
+ * in {@linkcode STRUCTURE_ANNOTATION_GROUP}.
  *
  * @param {ModelContext} context - The model context.
  * @param {ModelAnnotationShape[]} shapes - The annotation shapes.
@@ -228,7 +227,7 @@ export function useConfigStore() {
   }
 
   /**
-   * Returns the extent of an annotation shape (`zeroPoint`/`range`). A shape mapped to a native type has the native
+   * Returns the extent of an annotation shape (`zeroPoint`/`range`/`blocks`). A shape mapped to a native type has the native
    * type's extent; otherwise the configured `editing.extent` is used, `range` if there is none.
    *
    * @param {ModelAnnotationShape} shape The annotation shape
@@ -245,22 +244,21 @@ export function useConfigStore() {
   }
 
   /**
-   * Returns how an annotation shape is represented in the text editor (`structure`/`inline`/`blockClassification`). A
-   * shape mapped to a native type is always `structure`; otherwise the configured `editing.representation` is used,
-   * `inline` if there is none.
+   * Returns how an annotation shape is represented in the text editor: `structure` if it is mapped to a native type,
+   * `blockClassification` for the extent `blocks`, otherwise `inline`.
    *
    * NOTE: this is the annotation's *classification*, distinct from {@linkcode getNativeType}, which returns
    * the tiptap node name of a structural shape.
    *
    * @param {ModelAnnotationShape} shape The annotation shape
-   * @returns {TextAnnotationRepresentation} The resolved representation
+   * @returns {TextAnnotationRepresentation} The derived representation
    */
   function getAnnotationRepresentation(shape: ModelAnnotationShape): TextAnnotationRepresentation {
     if (getNativeType(shape)) {
       return "structure";
     }
 
-    return getShapeConfig(getModelContext(), shape)?.editing?.representation ?? "inline";
+    return getAnnotationExtent(shape) === "blocks" ? "blockClassification" : "inline";
   }
 
   /**

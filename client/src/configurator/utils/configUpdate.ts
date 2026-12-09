@@ -2,6 +2,7 @@ import type { RamenFile, RamenModel } from "@ramen-suite/core";
 import {
   findAttribute,
   shapeRefOf,
+  type AnnotationExtent,
   type AppearanceOverride,
   type AppearanceVariant,
   type AttributeOwner,
@@ -132,6 +133,9 @@ export function editAnnotationEntry(
 /** The kinds of styles of an appearance: highlights for range annotations, markers for zero points */
 export type StyleKind = "highlight" | "marker";
 
+/** All kinds of styles of an appearance */
+export const STYLE_KINDS: readonly StyleKind[] = ["highlight", "marker"];
+
 /** The styles of one kind taken out of an entry: the type's own and each variant value's */
 export interface TakenStyles {
   own?: NonNullable<AppearanceOverride[StyleKind]>;
@@ -139,13 +143,19 @@ export interface TakenStyles {
 }
 
 /**
- * The kind of styles that applies to an extent.
+ * The kinds of styles that apply to an extent.
  *
- * @param {"range" | "zeroPoint"} extent - The extent.
- * @returns {StyleKind} `highlight` for range, `marker` for zeroPoint.
+ * @param {AnnotationExtent} extent - The extent.
+ * @returns {StyleKind[]} `highlight` for range, `marker` for zeroPoint, none for blocks (shown as tags and lines).
  */
-export function styleKindOf(extent: "range" | "zeroPoint"): StyleKind {
-  return extent === "range" ? "highlight" : "marker";
+export function styleKindsOf(extent: AnnotationExtent): StyleKind[] {
+  if (extent === "range") {
+    return ["highlight"];
+  } else if (extent === "zeroPoint") {
+    return ["marker"];
+  }
+
+  return [];
 }
 
 /**

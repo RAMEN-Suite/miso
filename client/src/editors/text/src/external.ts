@@ -28,5 +28,4 @@ export type {
   MathTextStyle,
   ModelAnnotationShape,
   NativeType,
-  TextAnnotationRepresentation,
 } from "../../../models/types";

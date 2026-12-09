@@ -52,7 +52,6 @@ export type {
   NodeConfig,
   PropertiesTextStyle,
   SvgIconSpec,
-  TextAnnotationRepresentation,
   UrlIconSpec,
 } from "../schemas/configBlocks.schema";
 

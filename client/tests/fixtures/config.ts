@@ -3,13 +3,13 @@ import type { AnnotationShapeConfig } from "../../src/models/types";
 import { parseMisoConfig, ParsedMisoConfig } from "../../src/schemas/misoConfig.schema";
 import { addNativeShapes } from "./nativeMappings";
 
-/** Annotation types of the text family besides the native structure types: one or two per representation and extent */
+/** Annotation types of the text family besides the native structure types: one or two per extent */
 const TEXT_ANNOTATION_TYPES: { type: string; settings: AnnotationShapeConfig }[] = [
-  { type: "opener", settings: { editing: { extent: "range", representation: "blockClassification" } } },
-  { type: "closer", settings: { editing: { extent: "range", representation: "blockClassification" } } },
-  { type: "add", settings: { editing: { extent: "range", representation: "inline" } } },
-  { type: "del", settings: { editing: { extent: "range", representation: "inline" } } },
-  { type: "metamark", settings: { editing: { extent: "zeroPoint", representation: "inline" } } },
+  { type: "opener", settings: { editing: { extent: "blocks" } } },
+  { type: "closer", settings: { editing: { extent: "blocks" } } },
+  { type: "add", settings: { editing: { extent: "range" } } },
+  { type: "del", settings: { editing: { extent: "range" } } },
+  { type: "metamark", settings: { editing: { extent: "zeroPoint" } } },
 ];
 
 /**

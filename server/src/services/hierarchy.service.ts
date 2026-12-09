@@ -132,7 +132,7 @@ export default class HierarchyService {
    *
    * Everything but the scope is identical across all of them: Collections always sort before
    * Contents (Finder-style); within each group the nodes sort by the requested target (the distinct
-   * property by default), tie-broken by uuid; pagination is keyset (cursor) based.
+   * property by default; nodes without a value last), tie-broken by uuid; pagination is keyset (cursor) based.
    *
    * @param {HierarchyScope} scope - Which set of nodes to list.
    * @param {HierarchyListOptions} options - Filter, sort, limit and cursor parameters.
@@ -170,19 +170,24 @@ export default class HierarchyService {
 
     const countQuery: string = baseQuery + `\nRETURN count(n) AS totalRecords`;
 
-    // Keyset: strictly-later group, or same group and later in (value, uuid)
+    // Keyset: strictly-later group, or same group and later in (value, uuid). Nodes without a value come last in
+    // both orders, since comparing with null is never true
     const keysetCondition: string = cursor
       ? `AND (groupRank > $cursorGroup
              OR (groupRank = $cursorGroup
-                 AND (sortValue ${op} $cursorValue
-                      OR (sortValue = $cursorValue AND n.uuid ${op} $cursorUuid))))`
+                 AND CASE WHEN $cursorValue IS NULL
+                       THEN sortValue IS NULL AND n.uuid ${op} $cursorUuid
+                       ELSE sortValue IS NULL
+                            OR sortValue ${op} $cursorValue
+                            OR (sortValue = $cursorValue AND n.uuid ${op} $cursorUuid)
+                     END))`
       : "";
 
     const dataQuery: string =
       baseQuery +
       keysetCondition +
       `
-      ORDER BY groupRank ASC, sortValue ${order}, n.uuid ${order}
+      ORDER BY groupRank ASC, sortValue IS NULL ASC, sortValue ${order}, n.uuid ${order}
       LIMIT $limit
 
       RETURN collect({
@@ -234,7 +239,7 @@ export default class HierarchyService {
       const cursorObject: HierarchyCursor = {
         v: CURSOR_VERSION,
         g: last.groupRank,
-        k: [valueToNativeType(last.sortValue) as string | number],
+        k: [valueToNativeType(last.sortValue) as HierarchyCursor["k"][number]],
         u: last.node.properties.uuid,
         s: signature,
       };

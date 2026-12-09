@@ -107,8 +107,8 @@ export function getToolUrl(toolName: string): string {
  * @param {ModelContext} context - The model context, for the value types of the properties.
  * @param {Map<string, ModelAttribute>} properties - Filterable properties, from `filterableProperties`.
  * @returns {HierarchyQuery} The parsed hierarchy query.
- * @throws {ValidationError} If the body doesn't match {@linkcode hierarchyQueryBodySchema}, or a comparator or a filter
- *   value doesn't fit the datatype of its property.
+ * @throws {ValidationError} If the body doesn't match {@linkcode hierarchyQueryBodySchema}, a comparator or a filter
+ *   value doesn't fit the datatype of its property, or the sort names a list property (lists have no order).
  * @throws {UnknownFilterFieldError} If a filter or the sort names a property the model does not define.
  */
 export function parseHierarchyQuery(
@@ -120,6 +120,12 @@ export function parseHierarchyQuery(
   const filters: FilterSpec = coerceFilterSpec(context, body.filters, properties);
 
   checkTargetField(body.sort, properties);
+
+  const sortEntry: ModelAttribute | undefined = body.sort.kind === "property" ? properties.get(body.sort.field) : undefined;
+
+  if (sortEntry && isList(sortEntry)) {
+    throw new ValidationError(`"${sortEntry.attribute.name}" is a list and can't be sorted by.`);
+  }
 
   return {
     scope: body.scope,

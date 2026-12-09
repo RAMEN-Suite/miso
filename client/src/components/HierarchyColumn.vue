@@ -35,7 +35,7 @@ import { resolveNodeIcon } from "../config/icons.ts";
 import RAMENNodeIcon from "./RAMENNodeIcon.vue";
 import { FIXED_FOOTER_MODAL_PROPS } from "../config/modals.ts";
 import LoadingSpinner from "./LoadingSpinner.vue";
-import { getClassifierRef, requiresParent } from "../utils/helper/modelHelper";
+import { getClassifierRef, isList, requiresParent } from "../utils/helper/modelHelper";
 
 /**
  * Extends the PrimeVue `MenuItem` interface to allow for more flexible icon specifications.
@@ -397,8 +397,9 @@ async function handleChangeSortOrderClick(): Promise<void> {
 
 const sortTargetOptions = computed<{ label: string; value: string }[]>(() => [
   { label: "Alphabetically", value: "distinct" },
-  // Each name once, only of the types allowed under the parent, see getAllCollectionAttributes
+  // Each name once, only of the types allowed under the parent, see getAllCollectionAttributes. Lists have no order
   ...getAllCollectionAttributes(parentClassifierRef.value)
+    .filter((property) => !isList(property))
     .map((property) => property.attribute.name)
     .toSorted((a: string, b: string) => a.localeCompare(b))
     .map((name: string) => ({ label: name, value: name })),

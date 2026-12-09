@@ -9,4 +9,6 @@ This version does not always reflect the latest changes of the development proce
 
 ## Further instructions
 
-tbd
+- [Installation](docs/installation.md)
+- [Design decisions of data and saving](docs/design-decisions.md)
+- [Design decisions of the text editor](client/src/editors/text/DECISIONS.md)

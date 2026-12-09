@@ -28,7 +28,7 @@ const rows: ComputedRef<PropertyRow[]> = computed(() => {
       .filter((field: ModelAttribute) => isVisible(getModelContext(), field))
       .map((field: ModelAttribute) => ({
         name: camelCaseToTitleCase(field.attribute.name),
-        value: formatPropertyValue(props.properties?.[field.attribute.name], field),
+        value: formatPropertyValue(props.properties?.[field.attribute.name], getModelContext(), field),
       }));
   }
 

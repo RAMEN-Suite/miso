@@ -1,5 +1,7 @@
+import type { AttributeValueType } from "../../config/ramen";
 import { AnnotationNode, ModelAttribute, ModelContext } from "../../models/types";
-import { isList, validateValue } from "./modelHelper";
+import { getValueType, isList, validateValue } from "./modelHelper";
+import { formatTemporal, isTemporal } from "./propertyTypeHelper";
 
 /**
  * Converts a camelCase or PascalCase string into a space-separated title case string
@@ -89,23 +91,48 @@ export function ellipsize(text: string, maxLength: number): string {
 }
 
 /**
- * Formats a raw property value for read-only display. When the attribute is known, its cardinality is used,
- * otherwise the shape is derived from the raw value itself (e.g. for properties not declared in the model).
+ * Formats a raw property value for read-only display: dates in the browser's locale, Booleans as "Yes"/"No". When the
+ * attribute is known, its cardinality and value type are used, otherwise the shape is derived from the raw value
+ * itself (e.g. for properties not declared in the model).
  *
  * @param {unknown} value - The raw property value.
+ * @param {ModelContext} [context] - The model context, needed with `entry`.
  * @param {ModelAttribute} [entry] - The attribute of the property, if known.
  * @returns {string} The formatted, human-readable value.
  */
-export function formatPropertyValue(value: unknown, entry?: ModelAttribute): string {
+export function formatPropertyValue(value: unknown, context?: ModelContext, entry?: ModelAttribute): string {
+  const valueType: AttributeValueType | undefined = context && entry ? getValueType(context, entry) : undefined;
+
+  if ((entry && isList(entry)) || Array.isArray(value)) {
+    return Array.isArray(value) && value.length > 0
+      ? value.map((item: unknown) => formatSingleValue(item, valueType)).join(", ")
+      : "—";
+  }
+
+  return formatSingleValue(value, valueType);
+}
+
+/**
+ * Formats a single value or list item for read-only display (see `formatPropertyValue`).
+ *
+ * @param {unknown} value - The raw value.
+ * @param {AttributeValueType | undefined} valueType - The value type, if the attribute is known.
+ * @returns {string} The formatted, human-readable value.
+ */
+function formatSingleValue(value: unknown, valueType: AttributeValueType | undefined): string {
   if (value === null || value === undefined || value === "") {
     return "—";
   }
 
-  if ((entry && isList(entry)) || Array.isArray(value)) {
-    return Array.isArray(value) && value.length > 0 ? value.map((item: unknown) => formatPropertyValue(item)).join(", ") : "—";
+  if (typeof value === "boolean") {
+    return value ? "Yes" : "No";
   }
 
-  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+  if (typeof value === "string" && isTemporal(valueType)) {
+    return formatTemporal(value, valueType);
+  }
+
+  if (typeof value === "string" || typeof value === "number") {
     return String(value);
   }
 

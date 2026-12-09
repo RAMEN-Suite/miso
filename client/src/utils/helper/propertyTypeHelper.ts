@@ -51,6 +51,29 @@ export function isTemporal(type: AttributeValueType | undefined): boolean {
 }
 
 /**
+ * Formats a stored date or date-time for reading, in the browser's locale. Shown in UTC, since date-times are stored
+ * as entered (see `toStoredTemporal`).
+ *
+ * @param {string} stored - The stored ISO value.
+ * @param {AttributeValueType | undefined} type - The value type, `Date` or `DateTime`.
+ * @returns {string} The formatted value, or the stored one if it isn't a valid ISO date.
+ */
+export function formatTemporal(stored: string, type: AttributeValueType | undefined): string {
+  const date: Date = new Date(stored);
+
+  // `Date` also parses free text like "um 1523", so the ISO date at the start is required
+  if (!/^\d{4}-\d{2}-\d{2}/.test(stored) || Number.isNaN(date.getTime())) {
+    return stored;
+  }
+
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
+    timeStyle: isDateTime(type) ? "short" : undefined,
+    timeZone: "UTC",
+  }).format(date);
+}
+
+/**
  * Returns the `type` of the native input a temporal value is edited with.
  *
  * @param {AttributeValueType | undefined} type - The value type.

@@ -32,7 +32,7 @@ const visibleFields: ComputedRef<ModelAttribute[]> = computed(() => props.fields
  * @returns {string} The formatted, human-readable value.
  */
 function displayValue(field: ModelAttribute): string {
-  return formatPropertyValue(properties.value?.[field.attribute.name], field);
+  return formatPropertyValue(properties.value?.[field.attribute.name], context, field);
 }
 
 /**

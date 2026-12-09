@@ -23,28 +23,28 @@
   "license": "MIT",
   "dependencies": {
     "@ramen-suite/core": "^0.3.0",
-    "cors": "^2.8.5",
+    "cors": "^2.8.6",
     "express": "^5.3.0",
-    "morgan": "^1.10.1",
-    "neo4j-driver": "^6.0.0",
-    "winston": "^3.17.0",
+    "morgan": "^1.12.1",
+    "neo4j-driver": "^6.3.2",
+    "winston": "^3.19.0",
     "winston-daily-rotate-file": "^5.0.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@types/cors": "^2.8.17",
+    "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/morgan": "^1.9.10",
-    "@types/node": "^26.0.0",
-    "concurrently": "^10.0.0",
-    "eslint": "^10.2.1",
-    "eslint-config-prettier": "^10.1.8",
-    "globals": "^17.6.0",
-    "knip": "^6.37.0",
-    "nodemon": "^3.1.0",
-    "prettier": "^3.2.5",
+    "@types/node": "^26.6.11",
+    "concurrently": "^10.1.0",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.1.9",
+    "globals": "^17.15.0",
+    "knip": "^6.52.0",
+    "nodemon": "^3.1.14",
+    "prettier": "^3.10.2",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.59.3"
+    "typescript-eslint": "^8.74.0"
   }
 }

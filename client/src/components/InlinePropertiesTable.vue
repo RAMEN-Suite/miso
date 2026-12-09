@@ -2,7 +2,7 @@
 import { ModelAttribute } from "../models/types";
 import { camelCaseToTitleCase } from "../utils/helper/helper";
 import { isList } from "../utils/helper/modelHelper";
-import { FieldSaveState, getFieldStatusIcon } from "../composables/useInlinePropertySave";
+import { CommitOptions, FieldSaveState, getFieldStatusIcon } from "../composables/useInlinePropertySave";
 import DataInputComponent from "./DataInputComponent.vue";
 import DataInputGroup from "./DataInputGroup.vue";
 
@@ -21,8 +21,8 @@ defineProps<{
 const emit = defineEmits<{
   /** An input changed its value */
   (e: "input", field: ModelAttribute, value: unknown): void;
-  /** The property was left and should be saved; `row` holds its inputs for the native constraints */
-  (e: "commit", field: ModelAttribute, row: HTMLElement): void;
+  /** The property changed and should be saved; `row` holds its inputs for the native constraints, if known */
+  (e: "commit", field: ModelAttribute, row: HTMLElement | null, options: CommitOptions): void;
   /** The saved value of the property should be restored */
   (e: "revert", field: ModelAttribute): void;
 }>();
@@ -52,7 +52,8 @@ function handleFieldEscape(field: ModelAttribute, event: KeyboardEvent): void {
 }
 
 /**
- * Saves the property once the focus leaves its row (not when moving between the inputs of a multi-value property).
+ * Saves the property when the focus leaves one of its inputs. Within the row (e.g. Tab to the next list item) only a
+ * valid value is saved: an incomplete list is marked once the row is left.
  *
  * @param {ModelAttribute} field - The attribute.
  * @param {FocusEvent} event - The focusout event of the row.
@@ -60,12 +61,9 @@ function handleFieldEscape(field: ModelAttribute, event: KeyboardEvent): void {
  */
 function handleFieldFocusOut(field: ModelAttribute, event: FocusEvent): void {
   const row: HTMLElement = event.currentTarget as HTMLElement;
+  const staysInRow: boolean = event.relatedTarget instanceof Node && row.contains(event.relatedTarget);
 
-  if (event.relatedTarget instanceof Node && row.contains(event.relatedTarget)) {
-    return;
-  }
-
-  emit("commit", field, row);
+  emit("commit", field, row, { quiet: staysInRow });
 }
 </script>
 
@@ -97,6 +95,7 @@ function handleFieldFocusOut(field: ModelAttribute, event: FocusEvent): void {
           :attribute="field"
           mode="edit"
           @update:model-value="(value) => emit('input', field, value)"
+          @item-deleted="emit('commit', field, null, { quiet: true })"
         />
         <DataInputComponent
           v-else

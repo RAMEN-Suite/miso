@@ -29,6 +29,8 @@ const props = defineProps<{
   attribute: ModelAttribute;
   /** The value is one item of a list attribute (edited in a `DataInputGroup`), not the whole value */
   item?: boolean;
+  /** Items only: the group found the item invalid */
+  invalid?: boolean;
   mode?: "edit" | "view";
   /** Locks the input temporarily, e.g. while a request is pending */
   disabled?: boolean;
@@ -77,8 +79,8 @@ function optionTitle(option: SelectOption): string {
   }
 }
 
-const isInvalid: ComputedRef<boolean> = computed(
-  () => !props.item && validateValue(context, props.attribute, modelValue.value).length > 0,
+const isInvalid: ComputedRef<boolean> = computed(() =>
+  props.item ? props.invalid : validateValue(context, props.attribute, modelValue.value).length > 0,
 );
 
 /** The `type` attribute the native html `input` element expects */
@@ -95,11 +97,11 @@ const temporalValue = computed<string>({
   },
 });
 
-/** The value of a string input. A cleared single value is stored as no value, not as `""`. */
+/** The value of a string input. A cleared value (or item) is stored as no value, not as `""`. */
 const textValue = computed<string | null | undefined>({
   get: () => modelValue.value,
   set: (value: string | null | undefined) => {
-    modelValue.value = value === "" && !props.item ? null : value;
+    modelValue.value = value === "" ? null : value;
   },
 });
 </script>

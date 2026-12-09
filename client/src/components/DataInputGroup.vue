@@ -2,11 +2,15 @@
 import { computed } from "vue";
 import DataInputComponent from "./DataInputComponent.vue";
 import { useConfigStore } from "../store/config";
-import { getValueType, isRequired } from "../utils/helper/modelHelper";
+import { getInvalidItemIndexes, getValueType, isRequired } from "../utils/helper/modelHelper";
 import type { ModelAttribute, ModelContext } from "../models/types";
 import Button from "primevue/button";
 
 const modelValue = defineModel<unknown[] | null>();
+const emit = defineEmits<{
+  /** An item was deleted, after the value changed */
+  itemDeleted: [];
+}>();
 const props = defineProps<{
   /** The model attribute (a list attribute) the values belong to */
   attribute: ModelAttribute;
@@ -27,16 +31,21 @@ const maxItems: number | undefined =
 
 const itemCount = computed<number>(() => modelValue.value?.length ?? 0);
 
+const invalidItemIndexes = computed<Set<number>>(() => getInvalidItemIndexes(context, props.attribute, modelValue.value ?? []));
+
+/** A new item is empty, a Boolean one unchecked: a checkbox can't show "no value" */
+const newItem: false | null = getValueType(context, props.attribute) === "Boolean" ? false : null;
+
 /**
- * Adds an empty item (`null`), creating the list if it doesn't exist yet.
+ * Adds a new item (see `newItem`), creating the list if it doesn't exist yet.
  *
  * @returns {void} This function does not return any value.
  */
 function handleAddItem(): void {
   if (!modelValue.value) {
-    modelValue.value = [null];
+    modelValue.value = [newItem];
   } else {
-    modelValue.value.push(null);
+    modelValue.value.push(newItem);
   }
 }
 
@@ -64,29 +73,35 @@ function handleDeleteItem(itemIndex: number): void {
   } else {
     modelValue.value = modelValue.value.filter((_, i) => i !== itemIndex);
   }
+
+  emit("itemDeleted");
 }
 </script>
 
 <template>
   <div class="w-full">
     <template v-if="modelValue">
-      <div v-for="(_, index) in modelValue" :key="index" class="flex gap-1 items-center">
+      <div v-for="(_, index) in modelValue" :key="index" class="item-line flex gap-1 items-center">
         <DataInputComponent
           v-model="modelValue[index]"
           :attribute="props.attribute"
           item
+          :invalid="invalidItemIndexes.has(index)"
           :mode="props.mode"
           :disabled="props.disabled"
         />
+        <!-- The item buttons keep the focus in the input (`mousedown.prevent`), so leaving it doesn't save before the click changed the list -->
         <Button
           v-if="isEditable"
           title="Delete item"
+          class="delete-item"
           :style="{ width: '1rem', height: '1rem', padding: '10px' }"
           severity="danger"
           outlined
           icon="icon-x"
           size="small"
           :disabled="props.disabled || itemCount <= minItems"
+          @mousedown.prevent
           @click="handleDeleteItem(index)"
         />
       </div>
@@ -100,9 +115,21 @@ function handleDeleteItem(itemIndex: number): void {
       label="Add item"
       :disabled="props.disabled || (maxItems !== undefined && itemCount >= maxItems)"
       :title="`Add new ${getValueType(context, props.attribute)} item`"
+      @mousedown.prevent
       @click="handleAddItem"
     />
   </div>
 </template>
 
-<style scoped></style>
+<style scoped>
+/* The delete button only shows on the item's line: on hover, or while one of its controls has the focus (keyboard) */
+.delete-item {
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.item-line:hover .delete-item,
+.item-line:focus-within .delete-item {
+  opacity: 1;
+}
+</style>

@@ -17,6 +17,11 @@ import {
   validateValue,
 } from "../utils/helper/modelHelper";
 
+/** `quiet`: an invalid value is neither saved nor marked, e.g. while the focus moves between the inputs of a list */
+export interface CommitOptions {
+  quiet?: boolean;
+}
+
 /** Save state of a single property, shown as an indicator at its field. */
 export interface FieldSaveState {
   state: "saving" | "error";
@@ -109,14 +114,15 @@ export function useInlinePropertySave<T extends PatchableNode>(draft: () => T, s
    *
    * @param {ModelAttribute} field - The attribute.
    * @param {HTMLElement | null} row - The table row of the property, for the native input constraints.
+   * @param {CommitOptions} [options] - See {@linkcode CommitOptions}.
    * @returns {void} This function does not return any value.
    */
-  function commitField(field: ModelAttribute, row: HTMLElement | null): void {
+  function commitField(field: ModelAttribute, row: HTMLElement | null, options: CommitOptions = {}): void {
     if (!isEditable(getModelContext(), field)) {
       return;
     }
 
-    void commitProperty(field.attribute.name, (value) => validateField(field, value, row));
+    void commitProperty(field.attribute.name, (value) => validateField(field, value, row), options);
   }
 
   /**
@@ -126,9 +132,14 @@ export function useInlinePropertySave<T extends PatchableNode>(draft: () => T, s
    *
    * @param {string} name - The property name.
    * @param {(value: unknown) => string | null} validate - Returns a message if the value is invalid.
+   * @param {CommitOptions} [options] - See {@linkcode CommitOptions}.
    * @returns {Promise<void>} Resolves when the save is done.
    */
-  async function commitProperty(name: string, validate: (value: unknown) => string | null): Promise<void> {
+  async function commitProperty(
+    name: string,
+    validate: (value: unknown) => string | null,
+    options: CommitOptions = {},
+  ): Promise<void> {
     const savedNode: T = saved();
     const value: unknown = cloneDeep(draft().properties[name]);
     const previous: unknown = savedNode.properties[name];
@@ -140,6 +151,10 @@ export function useInlinePropertySave<T extends PatchableNode>(draft: () => T, s
     }
 
     const invalidMessage: string | null = validate(value);
+
+    if (invalidMessage && options.quiet) {
+      return;
+    }
 
     if (invalidMessage) {
       setFieldState(savedNode, name, { state: "error", message: invalidMessage });
@@ -229,15 +244,16 @@ export function useInlinePropertySave<T extends PatchableNode>(draft: () => T, s
   }
 
   /**
-   * Whether a property saves on change instead of on leaving the field, since its value is picked, not typed.
+   * Whether a property saves on change instead of on leaving the field, since its value is picked, not typed. Lists
+   * save on leaving, since adding an item is a change too.
    *
    * @param {ModelAttribute} field - The attribute.
    * @returns {boolean} Whether the property saves on change.
    */
   function savesOnChange(field: ModelAttribute): boolean {
     return (
-      getValueType(getModelContext(), field) === "Boolean" ||
-      (getOptions(getModelContext(), field) !== undefined && !isList(field))
+      !isList(field) &&
+      (getValueType(getModelContext(), field) === "Boolean" || getOptions(getModelContext(), field) !== undefined)
     );
   }
 

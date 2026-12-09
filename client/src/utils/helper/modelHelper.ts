@@ -1,4 +1,14 @@
-import { Attribute, BuiltinType, Constraint, DataType, ModelRef, Node, RamenModel, Relation } from "@ramen-suite/core";
+import {
+  Attribute,
+  BuiltinType,
+  Constraint,
+  DataType,
+  Diagnostic,
+  ModelRef,
+  Node,
+  RamenModel,
+  Relation,
+} from "@ramen-suite/core";
 import {
   BASE_NODE_LABEL_BY_REF,
   BASE_NODE_REF,
@@ -351,6 +361,31 @@ export function getDataType(context: ModelContext, entry: ModelAttribute): DataT
   const typeRef: string = getTypeRef(entry);
 
   return BUILTIN_TYPES.includes(typeRef) ? undefined : context.model.getDataType(typeRef);
+}
+
+/**
+ * The items of a list value that RAMEN core rejects, e.g. empty items or items of the wrong type. The list as a whole
+ * (e.g. its number of items) is checked by {@linkcode validateValue}.
+ *
+ * @param {ModelContext} context - The model context.
+ * @param {ModelAttribute} entry - The list attribute.
+ * @param {unknown[]} items - The items.
+ * @returns {Set<number>} The indexes of the invalid items.
+ */
+export function getInvalidItemIndexes(context: ModelContext, entry: ModelAttribute, items: unknown[]): Set<number> {
+  try {
+    // Core points to an item with the path `/value/<index>`
+    return new Set(
+      valueErrorsOf(context, entry, items).flatMap((diagnostic) => {
+        const match: RegExpMatchArray | null = diagnostic.path?.match(/^\/value\/(\d+)$/) ?? null;
+
+        return match ? [Number(match[1])] : [];
+      }),
+    );
+  } catch {
+    // A broken config is reported by `validateValue`
+    return new Set();
+  }
 }
 
 /**
@@ -1009,23 +1044,29 @@ export function shapeRefOf(shape: ModelAnnotationShape): string {
  * @returns {string[]} The error messages, empty if the value is valid.
  */
 export function validateValue(context: ModelContext, entry: ModelAttribute, value: unknown): string[] {
-  const normalized: unknown = isEmptyValue(value) ? undefined : value;
-  const shape: ModelAnnotationShape | undefined = findShape(context, entry.ownerRef);
-
   try {
-    const result = shape
-      ? context.model.validateAnnotationValue(
-          familyRefOf(shape),
-          shape.type,
-          entry.attribute.name,
-          normalized,
-          DATA_VALIDATION_OPTIONS,
-        )
-      : context.model.validateAttributeValue(entry.ownerRef, entry.attribute.name, normalized, DATA_VALIDATION_OPTIONS);
-
-    return result.diagnostics.filter((diagnostic) => diagnostic.severity === "error").map((diagnostic) => diagnostic.message);
+    return valueErrorsOf(context, entry, isEmptyValue(value) ? undefined : value).map((diagnostic) => diagnostic.message);
   } catch (error: unknown) {
     // RAMEN core throws if the attribute is not on the node or shape, which would be a broken config
     return [error instanceof Error ? error.message : String(error)];
   }
+}
+
+/**
+ * Validates a value of an attribute with RAMEN core, as given (not normalized like in {@linkcode validateValue}).
+ * Annotation shape properties are validated against their shape, node attributes against their node.
+ *
+ * @param {ModelContext} context - The model context.
+ * @param {ModelAttribute} entry - The attribute (of a node, or of an annotation shape).
+ * @param {unknown} value - The value to check.
+ * @returns {Diagnostic[]} The errors (no warnings). An error about a list item has the path `/value/<index>`.
+ * @throws {Error} If RAMEN core doesn't know the attribute on the node or shape (a broken config).
+ */
+function valueErrorsOf(context: ModelContext, entry: ModelAttribute, value: unknown): Diagnostic[] {
+  const shape: ModelAnnotationShape | undefined = findShape(context, entry.ownerRef);
+  const result = shape
+    ? context.model.validateAnnotationValue(familyRefOf(shape), shape.type, entry.attribute.name, value, DATA_VALIDATION_OPTIONS)
+    : context.model.validateAttributeValue(entry.ownerRef, entry.attribute.name, value, DATA_VALIDATION_OPTIONS);
+
+  return result.diagnostics.filter((diagnostic) => diagnostic.severity === "error");
 }

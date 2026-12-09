@@ -9,6 +9,7 @@ import {
   familyRefOf,
   findShape,
   getContentMedium,
+  getInvalidItemIndexes,
   getMissingReferences,
   getNodeAttributes,
   getNodeConfig,
@@ -334,6 +335,33 @@ describe("requiresParent", () => {
   test("RAMEN's base PART_OF requires no parent", () => {
     expect(requiresParent(parentContext, ref(volume))).toBe(false);
     expect(requiresParent(parentContext, ref(text))).toBe(false);
+  });
+});
+
+describe("getInvalidItemIndexes", () => {
+  const edition = RamenModel.create("List test");
+  const letter = edition.createNode({ name: "Letter", refines: RAMEN_ELEMENT.COLLECTION }).element;
+  const text = edition.createNode({ name: "Text", refines: RAMEN_ELEMENT.CONTENT }).element;
+  edition.createAttribute(letter, { name: "pages", typeId: DataTypes.Integer, bounds: { lowerBound: 2, upperBound: -1 } });
+  const { mappings, classifiers } = addNativeShapes(edition, text);
+  const { config, model } = parseMisoConfig({
+    $schema: "https://ramen-schema.org/miso/1.0.0/config.schema.json",
+    id: "listTest",
+    model: edition.export(),
+    general: { templates: [] },
+    elements: { classifiers, annotations: {} },
+    editors: { text: { mappings } },
+  });
+  const listContext: ModelContext = createModelContext(config, model);
+  // Without the base node's attributes, `pages` is the only one
+  const [pages] = getNodeAttributes(listContext, `${edition.getModel().id}:${letter.id}`, true);
+
+  test("empty items and items of the wrong type are invalid", () => {
+    expect(getInvalidItemIndexes(listContext, pages, [1, null, "x", 2.5, 3])).toEqual(new Set([1, 2, 3]));
+  });
+
+  test("the number of items is no item error", () => {
+    expect(getInvalidItemIndexes(listContext, pages, [1])).toEqual(new Set());
   });
 });
 

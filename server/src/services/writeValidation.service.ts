@@ -38,7 +38,7 @@ const MAX_CARRIER_CHAIN = 5;
  * Writes changes and validates them with the model in one transaction, rolled back on errors. The write runs first,
  * then only the area around the touched nodes is read back (with the uncommitted changes) and validated
  * ({@link validateElements}).
- * Only findings of the touched nodes and their relations count: the other loaded nodes are context and lack their own relations.
+ * Findings of the other loaded nodes don't count: they are context and lack their own relations.
  */
 export default class WriteValidationService {
   /**

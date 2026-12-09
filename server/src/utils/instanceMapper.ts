@@ -414,8 +414,8 @@ function toInstanceProperties(context: ModelContext, node: ElementNode): Record<
  * annotation's carrier.
  *
  * Such context nodes usually lack their own relations (e.g. a neighbouring annotation without its target), which
- * produces findings about them that are not real problems. With `touched`, only the findings of the touched nodes and
- * their relations are returned.
+ * produces findings about them that are not real problems. With `touched`, the findings of the other nodes and their
+ * relations are dropped.
  *
  * @param {ModelContext} context - The model context.
  * @param {ElementGraph} elements - The elements.
@@ -440,6 +440,7 @@ export function validateElements(context: ModelContext, elements: ElementGraph, 
 
   return diagnostics.filter(
     (diagnostic) =>
+      (diagnostic.uuid === undefined && diagnostic.relation === undefined) ||
       (diagnostic.uuid !== undefined && touched.has(diagnostic.uuid)) ||
       (diagnostic.relation !== undefined && (touched.has(diagnostic.relation.from) || touched.has(diagnostic.relation.to))),
   );

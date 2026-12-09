@@ -905,9 +905,9 @@ function relationSuperRefsOf(context: ModelContext, ref: string, seen = new Set<
 }
 
 /**
- * Resolves a stored relationship to its relation definition: among the definitions between the classifiers of its ends
- * with the relationship's type as name, the most specific one (e.g. `HAS_ANNOTATION` Text → Annotation rather than RAMEN's
- * Content → Annotation, which it refines).
+ * The relation definition declared between two classifiers for a relationship type: among the definitions between
+ * exactly these classifiers with the type as name, the most specific one (e.g. `HAS_ANNOTATION` Text → Annotation rather
+ * than RAMEN's Content → Annotation, which it refines).
  *
  * @param {ModelContext} context - The model context.
  * @param {string} fromRef - Classifier ref of the start node.
@@ -916,7 +916,7 @@ function relationSuperRefsOf(context: ModelContext, ref: string, seen = new Set<
  * @returns {RefResolution} The qualified ref of the relation definition, or `null` if none or several unrelated ones
  *   match.
  */
-export function resolveRelationRef(context: ModelContext, fromRef: string, type: string, toRef: string): RefResolution {
+export function resolveDeclaredRelationRef(context: ModelContext, fromRef: string, type: string, toRef: string): RefResolution {
   const modelId: string = projectModelIdOf(context);
   const candidateRefs: string[] = [
     ...new Set(
@@ -941,6 +941,32 @@ export function resolveRelationRef(context: ModelContext, fromRef: string, type:
   } else {
     return { ref: null, problem: `Several relations ${description} are allowed: ${candidateRefs.join(", ")}` };
   }
+}
+
+/**
+ * Resolves a relationship to its relation definition: the one declared between the classifiers of its ends (see
+ * {@linkcode resolveDeclaredRelationRef}), else the one between their RAMEN base nodes. Refinements inherit the base
+ * relations, so e.g. a refined Content type is `PART_OF` a refined Collection type through RAMEN's Content → Collection.
+ *
+ * @param {ModelContext} context - The model context.
+ * @param {string} fromRef - Classifier ref of the start node.
+ * @param {string} type - The relationship type in the database (`HAS_ANNOTATION`, `REFERS_TO`, `PART_OF`).
+ * @param {string} toRef - Classifier ref of the end node.
+ * @returns {RefResolution} The qualified ref of the relation definition, or `null` with the problem of the declared
+ *   lookup if neither matches.
+ */
+export function resolveRelationRef(context: ModelContext, fromRef: string, type: string, toRef: string): RefResolution {
+  const resolution: RefResolution = resolveDeclaredRelationRef(context, fromRef, type, toRef);
+  const baseFromRef: string | undefined = getBaseNodeRef(context, fromRef);
+  const baseToRef: string | undefined = getBaseNodeRef(context, toRef);
+
+  if (resolution.ref || !baseFromRef || !baseToRef || (baseFromRef === fromRef && baseToRef === toRef)) {
+    return resolution;
+  }
+
+  const baseResolution: RefResolution = resolveDeclaredRelationRef(context, baseFromRef, type, baseToRef);
+
+  return baseResolution.ref ? baseResolution : resolution;
 }
 
 // ----- Native mappings -----

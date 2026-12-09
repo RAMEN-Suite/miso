@@ -1,5 +1,4 @@
 import { ManagedTransaction, QueryResult } from "neo4j-driver";
-import { describeErrorChain } from "../utils/error.js";
 import Neo4jDriver from "../database/neo4j.js";
 import ConflictError from "../errors/conflict.error.js";
 import NotFoundError from "../errors/notFound.error.js";
@@ -36,28 +35,22 @@ import {
 const MAX_CARRIER_CHAIN = 5;
 
 /**
- * How writes that don't match the model are handled: `report` logs and returns the findings and saves anyway,
- * `enforce` rejects them with 400 and rolls back.
- */
-const VALIDATION_MODE: "report" | "enforce" = "report";
-
-/**
- * Writes changes and validates them with the model in one transaction. The write runs first, then only the area around
- * the touched nodes is read back (with the uncommitted changes) and validated ({@link validateElements}).
+ * Writes changes and validates them with the model in one transaction, rolled back on errors. The write runs first,
+ * then only the area around the touched nodes is read back (with the uncommitted changes) and validated
+ * ({@link validateElements}).
  * Only findings of the touched nodes and their relations count: the other loaded nodes are context and lack their own relations.
  */
 export default class WriteValidationService {
   /**
-   * Writes the changes of a graph and validates the result. `report` mode (`VALIDATION_MODE`) logs and returns
-   * the findings and commits anyway, `enforce` rolls back writes with errors.
+   * Writes the changes of a graph and validates the result. Writes with errors are rolled back, warnings are returned.
    *
    * @param {ModelContext} context - The model context.
    * @param {NodeUpdateObject} changes - The changes of the write, as `toNodeChanges` returns them.
-   * @returns {Promise<WriteResponse>} The findings, the deleted orphans and the new fingerprints of the touched nodes.
+   * @returns {Promise<WriteResponse>} The warnings, the deleted orphans and the new fingerprints of the touched nodes.
    * @throws {NotFoundError} If a modified node or the end of an added relation doesn't exist (rolled back).
    * @throws {ConflictError} If a modified or deleted node changed since it was read, or would get another classifier or
    *   shape, or an added `PART_OF` would put a node below itself (rolled back).
-   * @throws {ValidationError} In `enforce` mode, if there are errors (rolled back).
+   * @throws {ValidationError} If the touched nodes have errors (rolled back).
    */
   public async write(context: ModelContext, changes: NodeUpdateObject): Promise<WriteResponse> {
     // Returning from the callback commits the transaction, throwing rolls it back
@@ -156,43 +149,21 @@ export default class WriteValidationService {
    * Validates the touched nodes as the transaction sees them, in the context of their neighbourhood (see
    * {@linkcode loadNeighbourhood}). Findings about the neighbours themselves are dropped.
    *
-   * If the validation itself throws, `report` mode logs it and saves the write unvalidated. A failing neighbourhood
-   * query fails the write in every mode.
-   *
    * @param {ManagedTransaction} tx - The transaction of the write.
    * @param {ModelContext} context - The model context.
    * @param {Set<string>} touched - uuids of the touched nodes.
-   * @returns {Promise<ElementDiagnostic[]>} The findings of the touched nodes.
-   * @throws {ValidationError} In `enforce` mode, if there are errors.
+   * @returns {Promise<ElementDiagnostic[]>} The findings of the touched nodes, only warnings.
+   * @throws {ValidationError} If there are errors.
    */
   private async validate(tx: ManagedTransaction, context: ModelContext, touched: Set<string>): Promise<ElementDiagnostic[]> {
-    const mode: "report" | "enforce" = VALIDATION_MODE;
     const neighbourhood: StoredGraph = await this.loadNeighbourhood(tx, [...touched]);
-    let diagnostics: ElementDiagnostic[];
-
-    try {
-      diagnostics = this.validateGraph(context, neighbourhood, touched);
-    } catch (error: unknown) {
-      if (mode === "enforce") {
-        throw error;
-      }
-
-      logger.error(
-        `Write validation failed for ${touched.size} touched node(s), the write is saved without validation\n${describeErrorChain(error)}`,
-        { touched: [...touched] },
-      );
-
-      return [];
-    }
+    const diagnostics: ElementDiagnostic[] = this.validateGraph(context, neighbourhood, touched);
 
     if (diagnostics.length > 0) {
-      logger.warn(`Write validation: ${diagnostics.length} finding(s) on ${touched.size} touched node(s)`, {
-        mode,
-        diagnostics,
-      });
+      logger.warn(`Write validation: ${diagnostics.length} finding(s) on ${touched.size} touched node(s)`, { diagnostics });
     }
 
-    if (mode === "enforce" && diagnostics.some((diagnostic) => diagnostic.severity === "error")) {
+    if (diagnostics.some((diagnostic) => diagnostic.severity === "error")) {
       throw new ValidationError("The data doesn't match the model.", { diagnostics });
     }
 

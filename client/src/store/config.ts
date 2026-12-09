@@ -42,7 +42,7 @@ import {
   type MissingReference,
   refersToEntities,
   requiresReferences,
-  resolveRelationRef,
+  resolveDeclaredRelationRef,
   shapeRefOf,
 } from "../utils/helper/modelHelper";
 import { toEditorAppearance } from "../utils/helper/appearance";
@@ -283,7 +283,8 @@ export function useConfigStore() {
 
   /**
    * Retrieves the node types new nodes of a base node can be created with: its refinements, sorted by name. With a
-   * parent, only the types the model allows as `PART_OF` that parent.
+   * parent, only the types with a `PART_OF` declared to that parent's type, not those allowed through RAMEN's base
+   * relation only.
    *
    * @param {string} baseNodeRef - One of `BASE_NODE_REF`.
    * @param {string | null} [partOfRef] - Classifier ref of the parent Collection. All refinements if omitted or `null`
@@ -294,7 +295,7 @@ export function useConfigStore() {
     const context: ModelContext = getModelContext();
 
     return getRefinements(context, baseNodeRef)
-      .filter(({ ref }) => !partOfRef || resolveRelationRef(context, ref, PART_OF, partOfRef).ref !== null)
+      .filter(({ ref }) => !partOfRef || resolveDeclaredRelationRef(context, ref, PART_OF, partOfRef).ref !== null)
       .map(({ ref }) => getNodeTypeOption(context, ref))
       .toSorted((a, b) => a.name.localeCompare(b.name));
   }

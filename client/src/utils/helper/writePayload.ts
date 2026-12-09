@@ -12,7 +12,7 @@ import type {
   RefResolution,
 } from "../../models/types";
 import { BASE_NODE_REF, type RelationType } from "../../config/ramen";
-import { familyRefOf, findShape, getBaseNodeLabel, getBaseNodeRef, getClassifierRef, resolveRelationRef } from "./modelHelper";
+import { familyRefOf, findShape, getBaseNodeLabel, getClassifierRef, resolveRelationRef } from "./modelHelper";
 import { findNode } from "./editGraph";
 import { type WritePayload, writePayloadSchema } from "../../schemas/requestFormats.schema";
 
@@ -46,9 +46,8 @@ function annotationRefsOf(
 }
 
 /**
- * The relation definition of a relationship: the most specific one between the two classifiers, otherwise RAMEN's base
- * relation between their base nodes. The server writes the relationship by the definition's name and reports it if the
- * model doesn't allow it between these classifiers.
+ * The relation definition of a relationship (see {@linkcode resolveRelationRef}). The server writes the relationship by
+ * the definition's name and rejects it if the model doesn't allow it between these classifiers.
  *
  * @param {ModelContext} context - The model context.
  * @param {string} fromRef - Classifier ref of the start node.
@@ -62,15 +61,6 @@ export function relationRefOf(context: ModelContext, fromRef: string, type: Rela
 
   if (resolution.ref) {
     return resolution.ref;
-  }
-
-  const baseFromRef: string | undefined = getBaseNodeRef(context, fromRef);
-  const baseToRef: string | undefined = getBaseNodeRef(context, toRef);
-  const baseResolution: RefResolution | null =
-    baseFromRef && baseToRef ? resolveRelationRef(context, baseFromRef, type, baseToRef) : null;
-
-  if (baseResolution?.ref) {
-    return baseResolution.ref;
   } else {
     throw new Error(resolution.problem);
   }

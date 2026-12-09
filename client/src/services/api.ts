@@ -300,10 +300,10 @@ export default class ApiService {
   }
 
   /**
-   * Shows the findings of the server's validation of a write. Not blocking: while the server is in report mode, the
-   * write is saved anyway. All findings are logged to the console, the first few are shown in a toast.
+   * Shows the warnings of the server's validation of a saved write (writes with errors are rejected). All are logged to
+   * the console, the first few are shown in a toast.
    *
-   * @param {ElementDiagnostic[] | undefined} diagnostics - The findings from the response.
+   * @param {ElementDiagnostic[] | undefined} diagnostics - The warnings from the response.
    * @returns {void} This function does not return any value.
    */
   private reportWriteDiagnostics(diagnostics: ElementDiagnostic[] | undefined): void {
@@ -311,11 +311,11 @@ export default class ApiService {
       return;
     }
 
-    console.warn("The saved data has problems:", diagnostics);
+    console.warn("Saved with warnings:", diagnostics);
 
     useAppStore().addToastMessage({
       severity: "warn",
-      summary: "Saved, but some data has problems",
+      summary: "Saved with warnings",
       detail: summarizeDiagnostics(diagnostics),
       life: 8000,
     });

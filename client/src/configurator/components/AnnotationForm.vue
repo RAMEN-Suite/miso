@@ -110,9 +110,7 @@ const textCarriers = computed<Carrier[]>(() => contentCarriersByMedium.value.get
 const imageCarriers = computed<Carrier[]>(() => contentCarriersByMedium.value.get("image") ?? []);
 
 const extent = computed<AnnotationExtent>(() => {
-  const nativeExtent: AnnotationExtent | undefined = mapping.value
-    ? getNativeTypeConfig(mapping.value.native).extent
-    : undefined;
+  const nativeExtent: AnnotationExtent | undefined = mapping.value ? getNativeTypeConfig(mapping.value.native).extent : undefined;
 
   return nativeExtent ?? entry.value?.editors?.text?.extent ?? "range";
 });

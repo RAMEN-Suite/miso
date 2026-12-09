@@ -1,9 +1,4 @@
-import type {
-  MarkerStyle,
-  ModelAnnotationShape,
-  TextAnnotationAppearance,
-  TextEditorSettings,
-} from "../../models/types";
+import type { MarkerStyle, ModelAnnotationShape, TextAnnotationAppearance, TextEditorSettings } from "../../models/types";
 import { findAttribute } from "./modelHelper";
 
 /**

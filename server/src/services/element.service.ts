@@ -132,10 +132,6 @@ export default class ElementService {
       if (errors.length > 0) {
         throw new ValidationError(`"${name}": ${errors.join(" ")}`);
       }
-
-      if (name === "label" && typeof value === "string" && value.trim() === "") {
-        throw new ValidationError('The "label" property must not consist of only whitespace characters.');
-      }
     });
   }
 }

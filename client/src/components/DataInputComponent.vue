@@ -29,6 +29,8 @@ const props = defineProps<{
   attribute: ModelAttribute;
   /** The value is one item of a list attribute (edited in a `DataInputGroup`), not the whole value */
   item?: boolean;
+  /** Items only: the group found the item invalid */
+  invalid?: boolean;
   mode?: "edit" | "view";
   /** Locks the input temporarily, e.g. while a request is pending */
   disabled?: boolean;
@@ -77,8 +79,8 @@ function optionTitle(option: SelectOption): string {
   }
 }
 
-const isInvalid: ComputedRef<boolean> = computed(
-  () => !props.item && validateValue(context, props.attribute, modelValue.value).length > 0,
+const isInvalid: ComputedRef<boolean> = computed(() =>
+  props.item ? props.invalid : validateValue(context, props.attribute, modelValue.value).length > 0,
 );
 
 /** The `type` attribute the native html `input` element expects */
@@ -95,11 +97,14 @@ const temporalValue = computed<string>({
   },
 });
 
-/** The value of a string input. A cleared single value is stored as no value, not as `""`. */
+/** The value is missing, e.g. a Boolean nobody has set yet */
+const hasNoValue = computed<boolean>(() => modelValue.value === null || modelValue.value === undefined);
+
+/** The value of a string input. A cleared value (or item) is stored as no value, not as `""`. */
 const textValue = computed<string | null | undefined>({
   get: () => modelValue.value,
   set: (value: string | null | undefined) => {
-    modelValue.value = value === "" && !props.item ? null : value;
+    modelValue.value = value === "" ? null : value;
   },
 });
 </script>
@@ -137,6 +142,8 @@ const textValue = computed<string | null | undefined>({
     :disabled="isDisabled"
     :required="required"
     :invalid="isInvalid"
+    :max-fraction-digits="0"
+    :use-grouping="false"
     size="small"
     show-buttons
     fluid
@@ -164,7 +171,12 @@ const textValue = computed<string | null | undefined>({
     size="small"
     class="w-full"
   />
-  <div v-else-if="isBoolean(valueType)" class="checkbox-field">
+  <div
+    v-else-if="isBoolean(valueType)"
+    class="checkbox-field"
+    :class="{ 'opacity-50': hasNoValue }"
+    :title="hasNoValue ? 'No value' : undefined"
+  >
     <Checkbox v-model="modelValue" :name="name" :disabled="isDisabled" binary />
   </div>
   <JsonInput

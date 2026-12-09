@@ -35,7 +35,7 @@ import { resolveNodeIcon } from "../config/icons.ts";
 import RAMENNodeIcon from "./RAMENNodeIcon.vue";
 import { FIXED_FOOTER_MODAL_PROPS } from "../config/modals.ts";
 import LoadingSpinner from "./LoadingSpinner.vue";
-import { getClassifierRef } from "../utils/helper/modelHelper";
+import { getClassifierRef, isList, requiresParent } from "../utils/helper/modelHelper";
 
 /**
  * Extends the PrimeVue `MenuItem` interface to allow for more flexible icon specifications.
@@ -110,8 +110,8 @@ const parentClassifierRef = computed<string | null>(() =>
 );
 
 /**
- * The "+" menu: the Collection and Content types the model allows in the parent Collection, all types at the top
- * level. Groups without allowed types are left out.
+ * The "+" menu: the Collection and Content types the model allows in the parent Collection, at the top level the types
+ * that don't require a parent. Groups without allowed types are left out.
  */
 const addMenuItems = computed<NodeMenuItem[]>(() => {
   const partOfRef: string | null = parentClassifierRef.value;
@@ -124,11 +124,13 @@ const addMenuItems = computed<NodeMenuItem[]>(() => {
     .map(({ kind, baseNodeRef }) => ({
       label: kind,
       icon: resolveNodeIcon({ classifierRef: baseNodeRef, nodeLabels: [] }),
-      items: getNodeTypeOptions(baseNodeRef, partOfRef).map((nodeType) => ({
-        label: nodeType.name,
-        icon: resolveNodeIcon(nodeType),
-        command: () => openCreateModal(kind, nodeType),
-      })),
+      items: getNodeTypeOptions(baseNodeRef, partOfRef)
+        .filter((nodeType) => parentCollection.value !== null || !requiresParent(getModelContext(), nodeType.classifierRef))
+        .map((nodeType) => ({
+          label: nodeType.name,
+          icon: resolveNodeIcon(nodeType),
+          command: () => openCreateModal(kind, nodeType),
+        })),
     }))
     .filter((group) => group.items.length > 0);
 });
@@ -395,8 +397,9 @@ async function handleChangeSortOrderClick(): Promise<void> {
 
 const sortTargetOptions = computed<{ label: string; value: string }[]>(() => [
   { label: "Alphabetically", value: "distinct" },
-  // Each name once, only of the types allowed under the parent, see getAllCollectionAttributes
+  // Each name once, only of the types allowed under the parent, see getAllCollectionAttributes. Lists have no order
   ...getAllCollectionAttributes(parentClassifierRef.value)
+    .filter((property) => !isList(property))
     .map((property) => property.attribute.name)
     .toSorted((a: string, b: string) => a.localeCompare(b))
     .map((name: string) => ({ label: name, value: name })),

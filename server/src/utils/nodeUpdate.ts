@@ -248,7 +248,8 @@ export function buildSubgraphUpdateQuery(): string {
       MATCH ${baseNodePattern("n", "uuid: nodeToUpdate.properties.uuid")}
       WHERE 
         NOT apoc.coll.isEqualCollection(labels(n), nodeToUpdate.nodeLabels)
-        OR (n:Annotation AND n.type <> nodeToUpdate.properties.type)
+        // coalesce: comparing with a missing type gives null, which would let the change through
+        OR (n:Annotation AND coalesce(n.type, '') <> coalesce(nodeToUpdate.properties.type, ''))
 
       RETURN collect(n.uuid) AS reclassified
   }

@@ -2,7 +2,7 @@ import express, { Request, Response, Router } from "express";
 import { z } from "zod";
 import HierarchyService from "../services/hierarchy.service.js";
 import ConfigService from "../services/config.service.js";
-import { ElementResponse, PaginationResult, ModelAttribute, ModelContext } from "../models/types.js";
+import { DeleteResponse, ElementResponse, PaginationResult, ModelAttribute, ModelContext } from "../models/types.js";
 import { parseHierarchyQuery } from "../utils/helper.js";
 import { filterableProperties } from "../utils/filter.js";
 import { decodeCursor, HierarchyCursor, querySignature as createQuerySignature } from "../utils/cursor.js";
@@ -55,13 +55,15 @@ router.get("/ancestry/:uuid", async (req: Request, res: Response) => {
 });
 
 /**
- * Deletes one or several nodes, all or nothing. A POST, since a DELETE body is not reliably supported.
+ * Deletes one or several nodes, all or nothing, see `HierarchyService.deleteNodes`. A POST, since a DELETE body is not
+ * reliably supported.
  */
 router.post("/nodes/delete", async (req: Request, res: Response) => {
+  const context: ModelContext = await ConfigService.getModelContext();
   const { uuids } = parseRequest(deleteNodesBodySchema, req.body ?? {});
-  const deleted: string[] = await hierarchyService.deleteNodes(uuids);
+  const result: DeleteResponse = await hierarchyService.deleteNodes(context, uuids);
 
-  res.status(200).json({ deleted });
+  res.status(200).json(result);
 });
 
 export default router;

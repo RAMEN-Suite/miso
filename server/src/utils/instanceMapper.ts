@@ -26,8 +26,6 @@ import { MEDIUM_ATTRIBUTES } from "../constants.js";
  * - Relations have no id of their own. RAMEN core needs one, so it is derived (`<from>_<relationId>_<to>`) and never
  *   stored.
  *
- * Mirrored on the client (`client/src/utils/helper/instanceMapper.ts`), keep both in sync.
- *
  * @packageDocumentation
  */
 
@@ -36,7 +34,8 @@ type EditorFieldType = "String" | "Boolean";
 
 /**
  * The fields the text editor stores flat on annotations carried by a text Content, with their value types and whether
- * they are mandatory there. `isZeroPoint` is only set on zero-point annotations.
+ * they are mandatory there. `isZeroPoint` is only set on zero-point annotations. Mirrored in
+ * `client/src/config/medium.ts`, keep both in sync.
  */
 export const TEXT_ANNOTATION_EDITOR_FIELDS: Readonly<Record<string, { type: EditorFieldType; required: boolean }>> = {
   text: { type: "String", required: true },
@@ -415,8 +414,8 @@ function toInstanceProperties(context: ModelContext, node: ElementNode): Record<
  * annotation's carrier.
  *
  * Such context nodes usually lack their own relations (e.g. a neighbouring annotation without its target), which
- * produces findings about them that are not real problems. With `touched`, only the findings of the touched nodes and
- * their relations are returned.
+ * produces findings about them that are not real problems. With `touched`, the findings of the other nodes and their
+ * relations are dropped.
  *
  * @param {ModelContext} context - The model context.
  * @param {ElementGraph} elements - The elements.
@@ -441,6 +440,7 @@ export function validateElements(context: ModelContext, elements: ElementGraph, 
 
   return diagnostics.filter(
     (diagnostic) =>
+      (diagnostic.uuid === undefined && diagnostic.relation === undefined) ||
       (diagnostic.uuid !== undefined && touched.has(diagnostic.uuid)) ||
       (diagnostic.relation !== undefined && (touched.has(diagnostic.relation.from) || touched.has(diagnostic.relation.to))),
   );

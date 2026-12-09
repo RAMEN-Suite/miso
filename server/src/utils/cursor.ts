@@ -24,8 +24,8 @@ const cursorSchema = z.object({
   v: z.number(),
   /** Group rank of the last returned item (0 = Collection, 1 = Content). Leading sort component. */
   g: z.number().int(),
-  /** Sort key values of the last returned item, in the order of the active sort spec. */
-  k: z.array(z.union([z.string(), z.number()])),
+  /** Sort key values of the last returned item, in the order of the active sort spec. `null` if it has no value. */
+  k: z.array(z.union([z.string(), z.number(), z.boolean(), z.null()])),
   /** UUID of the last returned item — the uniqueness tiebreaker if everything else is the same */
   u: z.string(),
   /** Signature of the sort + filter spec the cursor was produced under. */

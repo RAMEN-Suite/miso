@@ -77,7 +77,7 @@ export default class ApiService {
   }
 
   /**
-   * Deletes one or several hierarchy nodes in one transaction (all or nothing).
+   * Deletes one or several hierarchy nodes in one transaction (all or nothing) and shows the warnings of the validation.
    *
    * @param {string[]} uuids - The UUIDs of the nodes to delete.
    * @returns {Promise<string[]>} The UUIDs actually deleted, including Contents removed together with their Collection.
@@ -87,7 +87,9 @@ export default class ApiService {
 
     const response: Response = await this.request(url, this.jsonBodyRequest({ uuids }));
 
-    const result: { deleted: string[] } = await response.json();
+    const result: { deleted: string[]; diagnostics: ElementDiagnostic[] } = await response.json();
+
+    this.reportWriteDiagnostics(result.diagnostics, "Deleted with warnings");
 
     return result.deleted;
   }
@@ -304,18 +306,19 @@ export default class ApiService {
    * the console, the first few are shown in a toast.
    *
    * @param {ElementDiagnostic[] | undefined} diagnostics - The warnings from the response.
+   * @param {string} [summary] - The toast title.
    * @returns {void} This function does not return any value.
    */
-  private reportWriteDiagnostics(diagnostics: ElementDiagnostic[] | undefined): void {
+  private reportWriteDiagnostics(diagnostics: ElementDiagnostic[] | undefined, summary: string = "Saved with warnings"): void {
     if (!diagnostics || diagnostics.length === 0) {
       return;
     }
 
-    console.warn("Saved with warnings:", diagnostics);
+    console.warn(`${summary}:`, diagnostics);
 
     useAppStore().addToastMessage({
       severity: "warn",
-      summary: "Saved with warnings",
+      summary,
       detail: summarizeDiagnostics(diagnostics),
       life: 8000,
     });

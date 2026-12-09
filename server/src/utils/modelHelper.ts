@@ -40,29 +40,40 @@ import type {
  */
 
 /**
- * Qualifies a local ref (without model prefix) with the model of the element that holds it.
+ * The attribute ref of an attribute (`<modelId>:<attributeId>`), as the config refers to it. The counterpart of
+ * {@linkcode findAttribute}.
  *
- * @param {string} ref - A local or qualified ref.
- * @param {string} contextModelId - The model of the element that holds the ref.
- * @returns {string} The qualified ref (`<modelId>:<id>`).
+ * @param {ModelAttribute} entry - The attribute.
+ * @returns {string} The attribute ref, in the model of its declaring element.
  */
-export function qualify(ref: string, contextModelId: string): string {
-  if (ModelRef.isQualified(ref)) {
-    return ref;
-  } else {
-    return ModelRef.qualify(contextModelId, ref);
-  }
+export function attributeRefOf(entry: ModelAttribute): string {
+  return ModelRef.qualify(modelIdOf(entry.ownerRef), entry.attribute.id);
 }
 
 /**
- * The model ID of a qualified ref, i.e. the part before the colon.
+ * Checks the config for problems that aren't fatal: the affected entries are left out.
  *
- * @param {string} qualifiedRef - A qualified ref (`<modelId>:<id>`).
- * @returns {string} The model ID.
- * @throws {Error} If the ref isn't qualified.
+ * @param {ModelContext} context - The model context.
+ * @returns {string[]} The problems found.
  */
-function modelIdOf(qualifiedRef: string): string {
-  return ModelRef.splitQualified(qualifiedRef).modelId;
+export function collectConfigWarnings(context: ModelContext): string[] {
+  const warnings: string[] = [];
+  const textShapeRefs = new Set<string>(getTextShapes(context).map(shapeRefOf));
+
+  // Mappings that don't point to a text annotation shape, or map a native type twice
+  const mappedNativeTypes = new Set<string>();
+
+  for (const mapping of context.config.editors.text.mappings) {
+    if (!textShapeRefs.has(mapping.annotation)) {
+      warnings.push(`editors.text.mappings: "${mapping.annotation}" (${mapping.native}) is no annotation shape on Content nodes`);
+    } else if (mappedNativeTypes.has(mapping.native)) {
+      warnings.push(`editors.text.mappings: native type "${mapping.native}" is mapped twice`);
+    } else {
+      mappedNativeTypes.add(mapping.native);
+    }
+  }
+
+  return warnings;
 }
 
 /**
@@ -77,16 +88,38 @@ export function createModelContext(config: IMisoConfig, model: RamenModel): Mode
 }
 
 /**
- * Looks up an annotation shape in the `annotations` list of the config's model, by comparing `<modelId>:<id>` of each
- * entry with the given ref. Also tells shapes and nodes apart: node refs never match, since nodes are classifiers.
+ * The values of the first `json-schema` constraint with an `enum` of only strings or only numbers.
  *
- * @param {ModelContext} context - The model context.
- * @param {string} ref - Qualified ref (`<modelId>:<id>`) of the shape. Local refs don't match, see {@linkcode qualify}.
- * @returns {ModelAnnotationShape | undefined} The shape as it is in the config's model, `undefined` if there is none
- *   with that ref.
+ * @param {Constraint[]} constraints - The constraints to search.
+ * @returns {string[] | number[] | undefined} The values, `undefined` if there is no such constraint.
  */
-export function findShape(context: ModelContext, ref: string): ModelAnnotationShape | undefined {
-  return context.config.model.annotations.find((shape) => `${shape.modelId}:${shape.id}` === ref);
+function enumConstraintValues(constraints: Constraint[]): string[] | number[] | undefined {
+  for (const constraint of constraints) {
+    const values: unknown =
+      constraint.language === "json-schema" && typeof constraint.expression === "object" ? constraint.expression.enum : undefined;
+
+    if (Array.isArray(values) && values.length > 0) {
+      if (values.every((value) => typeof value === "string")) {
+        return values;
+      } else if (values.every((value) => typeof value === "number")) {
+        return values;
+      }
+    }
+  }
+
+  return undefined;
+}
+
+/**
+ * The qualified ref of the Annotation node (family) an annotation shape is declared on: RAMEN's Annotation node or a
+ * refinement of it.
+ * Annotations of the shape are stored as nodes of that family, with the shape's name in their `type` property.
+ *
+ * @param {ModelAnnotationShape} shape - The annotation shape.
+ * @returns {string} The qualified ref of the family node.
+ */
+export function familyRefOf(shape: ModelAnnotationShape): string {
+  return qualify(shape.annotationId, shape.modelId);
 }
 
 /**
@@ -105,17 +138,54 @@ export function findAttribute(owner: AttributeOwner, attributeRef: string): Attr
 }
 
 /**
- * The attribute ref of an attribute (`<modelId>:<attributeId>`), as the config refers to it. The counterpart of
- * {@linkcode findAttribute}.
+ * Looks up an annotation shape in the `annotations` list of the config's model, by comparing `<modelId>:<id>` of each
+ * entry with the given ref. Also tells shapes and nodes apart: node refs never match, since nodes are classifiers.
  *
- * @param {ModelAttribute} entry - The attribute.
- * @returns {string} The attribute ref, in the model of its declaring element.
+ * @param {ModelContext} context - The model context.
+ * @param {string} ref - Qualified ref (`<modelId>:<id>`) of the shape. Local refs don't match, see {@linkcode qualify}.
+ * @returns {ModelAnnotationShape | undefined} The shape as it is in the config's model, `undefined` if there is none
+ *   with that ref.
  */
-export function attributeRefOf(entry: ModelAttribute): string {
-  return ModelRef.qualify(modelIdOf(entry.ownerRef), entry.attribute.id);
+export function findShape(context: ModelContext, ref: string): ModelAnnotationShape | undefined {
+  return context.config.model.annotations.find((shape) => `${shape.modelId}:${shape.id}` === ref);
 }
 
-// ----- Nodes -----
+/**
+ * The value type of a data type by its `format` constraint.
+ *
+ * @param {DataType} dataType - The data type.
+ * @returns {FormatValueType | undefined} The value type, `undefined` if it has no format of {@linkcode VALUE_TYPE_BY_FORMAT}.
+ */
+function formatValueType(dataType: DataType): FormatValueType | undefined {
+  const byFormat: Readonly<Record<string, FormatValueType | undefined>> = VALUE_TYPE_BY_FORMAT;
+
+  for (const constraint of dataType.constraints ?? []) {
+    if (constraint.language === "format" && typeof constraint.expression === "string") {
+      const valueType: FormatValueType | undefined = byFormat[constraint.expression];
+
+      if (valueType) {
+        return valueType;
+      }
+    }
+  }
+
+  return undefined;
+}
+
+/**
+ * The config of an attribute: its entry in the `attributes` of its declaring element's entry (in
+ * `elements.classifiers` or `elements.annotations`), so it applies to all subtypes.
+ *
+ * @param {ModelContext} context - The model context.
+ * @param {ModelAttribute} entry - The attribute.
+ * @returns {ConfigBlock} The entry, `undefined` if the attribute has none.
+ */
+export function getAttributeConfig(context: ModelContext, entry: ModelAttribute): ConfigBlock {
+  const { classifiers, annotations } = context.config.elements;
+  const ownerEntry = classifiers[entry.ownerRef] ?? annotations[entry.ownerRef];
+
+  return ownerEntry?.attributes?.[attributeRefOf(entry)];
+}
 
 /**
  * The qualified ref of the RAMEN base node a node refines, from its base-first lineage.
@@ -130,30 +200,9 @@ export function getBaseNodeRef(context: ModelContext, nodeRef: string): string |
   return root ? `${root.modelId}:${root.nodeId}` : undefined;
 }
 
-/**
- * The refinements of a RAMEN base node (base nodes themselves excluded), in model order.
- *
- * @param {ModelContext} context - The model context.
- * @param {string} baseNodeRef - One of {@linkcode BASE_NODE_REF}.
- * @returns {{ ref: string; node: Node }[]} The refinements with their qualified refs.
- */
-export function getRefinements(context: ModelContext, baseNodeRef: string): { ref: string; node: Node }[] {
-  return context.config.model.classifiers
-    .filter((classifier): classifier is Node & { modelId: string } => classifier.kind === "Node")
-    .map((node) => ({ ref: `${node.modelId}:${node.id}`, node }))
-    .filter(({ ref }) => !BASE_NODE_REFS.includes(ref) && getBaseNodeRef(context, ref) === baseNodeRef);
-}
-
-/**
- * The config of a node: its entry in `elements.classifiers` (RAMEN base nodes included). No lineage fallback, see
- * e.g. {@linkcode getContentMedium} for that.
- *
- * @param {ModelContext} context - The model context.
- * @param {string} nodeRef - Qualified ref of the node.
- * @returns {ConfigBlock} The entry, `undefined` if the node has none.
- */
-export function getNodeConfig(context: ModelContext, nodeRef: string): ConfigBlock {
-  return context.config.elements.classifiers[nodeRef];
+/** Qualified refs of the RAMEN Content node and its refinements */
+function getContentCarrierRefs(context: ModelContext): string[] {
+  return [BASE_NODE_REF.Content, ...getRefinements(context, BASE_NODE_REF.Content).map(({ ref }) => ref)];
 }
 
 /**
@@ -178,7 +227,18 @@ export function getContentMedium(context: ModelContext, contentRef: string): Con
   return undefined;
 }
 
-// ----- Attributes -----
+/**
+ * The declared DataType of an attribute, `undefined` for built-in types.
+ *
+ * @param {ModelContext} context - The model context.
+ * @param {ModelAttribute} entry - The attribute.
+ * @returns {DataType | undefined} The data type.
+ */
+export function getDataType(context: ModelContext, entry: ModelAttribute): DataType | undefined {
+  const typeRef: string = getTypeRef(entry);
+
+  return BUILTIN_TYPES.includes(typeRef) ? undefined : context.model.getDataType(typeRef);
+}
 
 /**
  * The attributes visible on a node (own and inherited), without identity attributes like `uuid`.
@@ -201,6 +261,106 @@ export function getNodeAttributes(context: ModelContext, nodeRef: string, withou
     })
     .filter((entry): entry is ModelAttribute => entry !== undefined && entry.attribute.isKey !== true)
     .filter((entry) => !withoutBaseNode || !BASE_NODE_REFS.includes(entry.ownerRef));
+}
+
+/**
+ * The config of a node: its entry in `elements.classifiers` (RAMEN base nodes included). No lineage fallback, see
+ * e.g. {@linkcode getContentMedium} for that.
+ *
+ * @param {ModelContext} context - The model context.
+ * @param {string} nodeRef - Qualified ref of the node.
+ * @returns {ConfigBlock} The entry, `undefined` if the node has none.
+ */
+export function getNodeConfig(context: ModelContext, nodeRef: string): ConfigBlock {
+  return context.config.elements.classifiers[nodeRef];
+}
+
+/**
+ * The allowed values of an attribute: the literals of its data type, otherwise the `enum` of a `json-schema` constraint
+ * on the attribute or its data type.
+ *
+ * @param {ModelContext} context - The model context.
+ * @param {ModelAttribute} entry - The attribute.
+ * @returns {string[] | number[] | undefined} The values, `undefined` if the attribute is not an enum.
+ */
+export function getOptions(context: ModelContext, entry: ModelAttribute): string[] | number[] | undefined {
+  const dataType: DataType | undefined = getDataType(context, entry);
+  const literals = dataType?.literals ?? [];
+
+  if (literals.length === 0) {
+    return enumConstraintValues([...(entry.attribute.constraints ?? []), ...(dataType?.constraints ?? [])]);
+  } else if (dataType?.baseType === "Integer" || dataType?.baseType === "Float") {
+    return literals.map((literal) => literal.value ?? Number(literal.literal ?? literal.name));
+  } else {
+    return literals.map((literal) => literal.literal ?? literal.name);
+  }
+}
+
+/**
+ * The refinements of a RAMEN base node (base nodes themselves excluded), in model order.
+ *
+ * @param {ModelContext} context - The model context.
+ * @param {string} baseNodeRef - One of {@linkcode BASE_NODE_REF}.
+ * @returns {{ ref: string; node: Node }[]} The refinements with their qualified refs.
+ */
+export function getRefinements(context: ModelContext, baseNodeRef: string): { ref: string; node: Node }[] {
+  return context.config.model.classifiers
+    .filter((classifier): classifier is Node & { modelId: string } => classifier.kind === "Node")
+    .map((node) => ({ ref: `${node.modelId}:${node.id}`, node }))
+    .filter(({ ref }) => !BASE_NODE_REFS.includes(ref) && getBaseNodeRef(context, ref) === baseNodeRef);
+}
+
+/**
+ * The config of an annotation shape (group, controls, appearance, editing): its entry in `elements.annotations`.
+ * Passed through, not read by the server.
+ *
+ * @param {ModelContext} context - The model context.
+ * @param {ModelAnnotationShape} shape - The annotation shape.
+ * @returns {ConfigBlock} The entry, `undefined` if the shape has none.
+ */
+export function getShapeConfig(context: ModelContext, shape: ModelAnnotationShape): ConfigBlock {
+  return context.config.elements.annotations[shapeRefOf(shape)];
+}
+
+/**
+ * The properties of an annotation shape, without the shared attributes of its family node (`uuid`, `selector` ...).
+ *
+ * @param {ModelAnnotationShape} shape - The annotation shape.
+ * @returns {ModelAttribute[]} The properties, each owned by the shape.
+ */
+export function getShapeProperties(shape: ModelAnnotationShape): ModelAttribute[] {
+  return shape.properties.map((attribute) => ({ attribute, ownerRef: shapeRefOf(shape) }));
+}
+
+/**
+ * The annotation shapes a node may carry, from the model's relations.
+ *
+ * @param {ModelContext} context - The model context.
+ * @param {string} nodeRef - Qualified ref of the carrier.
+ * @returns {ModelAnnotationShape[]} The shapes, in the order of the advisor.
+ */
+export function getShapesForNode(context: ModelContext, nodeRef: string): ModelAnnotationShape[] {
+  return context.model
+    .suggestAnnotationShapesForNode(nodeRef)
+    .map((suggestion) => findShape(context, `${suggestion.modelId}:${suggestion.annotationId}`))
+    .filter((shape): shape is ModelAnnotationShape => shape !== undefined);
+}
+
+/**
+ * The annotation shapes text Content types may carry, each once. Shapes only carried by image Content are left out.
+ *
+ * @param {ModelContext} context - The model context.
+ * @returns {ModelAnnotationShape[]} The shapes, in the order of the text Content types.
+ */
+export function getTextShapes(context: ModelContext): ModelAnnotationShape[] {
+  const byRef = new Map<string, ModelAnnotationShape>();
+  const textRefs: string[] = getContentCarrierRefs(context).filter((ref) => getContentMedium(context, ref) === "text");
+
+  for (const shape of textRefs.flatMap((ref) => getShapesForNode(context, ref))) {
+    byRef.set(shapeRefOf(shape), shape);
+  }
+
+  return [...byRef.values()];
 }
 
 /**
@@ -249,82 +409,30 @@ export function getValueType(context: ModelContext, entry: ModelAttribute): Attr
 }
 
 /**
- * The value type of a data type by its `format` constraint.
- *
- * @param {DataType} dataType - The data type.
- * @returns {FormatValueType | undefined} The value type, `undefined` if it has no format of {@linkcode VALUE_TYPE_BY_FORMAT}.
- */
-function formatValueType(dataType: DataType): FormatValueType | undefined {
-  const byFormat: Readonly<Record<string, FormatValueType | undefined>> = VALUE_TYPE_BY_FORMAT;
-
-  for (const constraint of dataType.constraints ?? []) {
-    if (constraint.language === "format" && typeof constraint.expression === "string") {
-      const valueType: FormatValueType | undefined = byFormat[constraint.expression];
-
-      if (valueType) {
-        return valueType;
-      }
-    }
-  }
-
-  return undefined;
-}
-
-/**
- * The declared DataType of an attribute, `undefined` for built-in types.
+ * Whether the user can edit an attribute.
  *
  * @param {ModelContext} context - The model context.
  * @param {ModelAttribute} entry - The attribute.
- * @returns {DataType | undefined} The data type.
+ * @returns {boolean} `false` if it is read-only in the model or configured with `editable: false`, otherwise `true`.
  */
-export function getDataType(context: ModelContext, entry: ModelAttribute): DataType | undefined {
-  const typeRef: string = getTypeRef(entry);
-
-  return BUILTIN_TYPES.includes(typeRef) ? undefined : context.model.getDataType(typeRef);
+export function isEditable(context: ModelContext, entry: ModelAttribute): boolean {
+  return entry.attribute.isReadOnly !== true && getAttributeConfig(context, entry)?.editable !== false;
 }
 
 /**
- * The allowed values of an attribute: the literals of its data type, otherwise the `enum` of a `json-schema` constraint
- * on the attribute or its data type.
+ * Whether a value counts as missing: nothing, a blank text or an empty list. RAMEN core only treats `undefined` as
+ * missing, so values are normalized with this before they are validated.
  *
- * @param {ModelContext} context - The model context.
- * @param {ModelAttribute} entry - The attribute.
- * @returns {string[] | number[] | undefined} The values, `undefined` if the attribute is not an enum.
+ * @param {unknown} value - The value.
+ * @returns {boolean} `true` if the value is missing.
  */
-export function getOptions(context: ModelContext, entry: ModelAttribute): string[] | number[] | undefined {
-  const dataType: DataType | undefined = getDataType(context, entry);
-  const literals = dataType?.literals ?? [];
-
-  if (literals.length === 0) {
-    return enumConstraintValues([...(entry.attribute.constraints ?? []), ...(dataType?.constraints ?? [])]);
-  } else if (dataType?.baseType === "Integer" || dataType?.baseType === "Float") {
-    return literals.map((literal) => literal.value ?? Number(literal.literal ?? literal.name));
-  } else {
-    return literals.map((literal) => literal.literal ?? literal.name);
-  }
-}
-
-/**
- * The values of the first `json-schema` constraint with an `enum` of only strings or only numbers.
- *
- * @param {Constraint[]} constraints - The constraints to search.
- * @returns {string[] | number[] | undefined} The values, `undefined` if there is no such constraint.
- */
-function enumConstraintValues(constraints: Constraint[]): string[] | number[] | undefined {
-  for (const constraint of constraints) {
-    const values: unknown =
-      constraint.language === "json-schema" && typeof constraint.expression === "object" ? constraint.expression.enum : undefined;
-
-    if (Array.isArray(values) && values.length > 0) {
-      if (values.every((value) => typeof value === "string")) {
-        return values;
-      } else if (values.every((value) => typeof value === "number")) {
-        return values;
-      }
-    }
-  }
-
-  return undefined;
+export function isEmptyValue(value: unknown): boolean {
+  return (
+    value === null ||
+    value === undefined ||
+    (typeof value === "string" && value.trim().length === 0) ||
+    (Array.isArray(value) && value.length === 0)
+  );
 }
 
 /**
@@ -350,32 +458,6 @@ export function isRequired(entry: ModelAttribute): boolean {
 }
 
 /**
- * The config of an attribute: its entry in the `attributes` of its declaring element's entry (in
- * `elements.classifiers` or `elements.annotations`), so it applies to all subtypes.
- *
- * @param {ModelContext} context - The model context.
- * @param {ModelAttribute} entry - The attribute.
- * @returns {ConfigBlock} The entry, `undefined` if the attribute has none.
- */
-export function getAttributeConfig(context: ModelContext, entry: ModelAttribute): ConfigBlock {
-  const { classifiers, annotations } = context.config.elements;
-  const ownerEntry = classifiers[entry.ownerRef] ?? annotations[entry.ownerRef];
-
-  return ownerEntry?.attributes?.[attributeRefOf(entry)];
-}
-
-/**
- * Whether the user can edit an attribute.
- *
- * @param {ModelContext} context - The model context.
- * @param {ModelAttribute} entry - The attribute.
- * @returns {boolean} `false` if it is read-only in the model or configured with `editable: false`, otherwise `true`.
- */
-export function isEditable(context: ModelContext, entry: ModelAttribute): boolean {
-  return entry.attribute.isReadOnly !== true && getAttributeConfig(context, entry)?.editable !== false;
-}
-
-/**
  * Whether an attribute is shown to the user.
  *
  * @param {ModelContext} context - The model context.
@@ -386,119 +468,58 @@ export function isVisible(context: ModelContext, entry: ModelAttribute): boolean
   return getAttributeConfig(context, entry)?.visible !== false;
 }
 
-// ----- Values -----
-
 /**
- * Whether a value counts as missing: nothing, a blank text or an empty list. RAMEN core only treats `undefined` as
- * missing, so values are normalized with this before they are validated.
- *
- * @param {unknown} value - The value.
- * @returns {boolean} `true` if the value is missing.
- */
-export function isEmptyValue(value: unknown): boolean {
-  return (
-    value === null ||
-    value === undefined ||
-    (typeof value === "string" && value.trim().length === 0) ||
-    (Array.isArray(value) && value.length === 0)
-  );
-}
-
-/**
- * Validates a value of an attribute with RAMEN core: cardinality, data type, literals and the model's constraints.
- * Missing values (see {@linkcode isEmptyValue}) are only an error for required attributes.
+ * The lineage of a node type as qualified refs, from the node type itself up to its RAMEN base node (the reverse of
+ * `getNodeLineage`). Used to try the most specific declarations first, e.g. in {@linkcode resolveRelationRef}.
  *
  * @param {ModelContext} context - The model context.
- * @param {ModelAttribute} entry - The attribute (of a node, or of an annotation shape).
- * @param {unknown} value - The value to check.
- * @returns {string[]} The error messages, empty if the value is valid.
- * @throws {ConfigInvalidError} If RAMEN core doesn't know the attribute on the node or shape (a broken config).
+ * @param {string} nodeRef - Qualified ref of the node type.
+ * @returns {string[]} The qualified refs, most specific first, the RAMEN base node last.
  */
-export function validateValue(context: ModelContext, entry: ModelAttribute, value: unknown): string[] {
-  const normalized: unknown = isEmptyValue(value) ? undefined : value;
-  const shape: ModelAnnotationShape | undefined = findShape(context, entry.ownerRef);
-
-  try {
-    const result = shape
-      ? context.model.validateAnnotationValue(
-          familyRefOf(shape),
-          shape.type,
-          entry.attribute.name,
-          normalized,
-          DATA_VALIDATION_OPTIONS,
-        )
-      : context.model.validateAttributeValue(entry.ownerRef, entry.attribute.name, normalized, DATA_VALIDATION_OPTIONS);
-
-    return result.diagnostics.filter((diagnostic) => diagnostic.severity === "error").map((diagnostic) => diagnostic.message);
-  } catch (error: unknown) {
-    const message: string = error instanceof Error ? error.message : String(error);
-
-    throw new ConfigInvalidError(
-      `The attribute "${entry.attribute.name}" can not be validated.`,
-      [{ severity: "problem", path: "", message, ref: entry.ownerRef }],
-      { cause: error },
-    );
-  }
-}
-
-// ----- Annotation shapes -----
-
-/**
- * The annotation shapes a node may carry, from the model's relations.
- *
- * @param {ModelContext} context - The model context.
- * @param {string} nodeRef - Qualified ref of the carrier.
- * @returns {ModelAnnotationShape[]} The shapes, in the order of the advisor.
- */
-export function getShapesForNode(context: ModelContext, nodeRef: string): ModelAnnotationShape[] {
+function lineageRefsOf(context: ModelContext, nodeRef: string): string[] {
   return context.model
-    .suggestAnnotationShapesForNode(nodeRef)
-    .map((suggestion) => findShape(context, `${suggestion.modelId}:${suggestion.annotationId}`))
-    .filter((shape): shape is ModelAnnotationShape => shape !== undefined);
+    .getNodeLineage(nodeRef)
+    .map((item) => `${item.modelId}:${item.nodeId}`)
+    .reverse();
 }
 
 /**
- * The qualified ref of an annotation shape. The counterpart of {@linkcode findShape}.
+ * The model ID of a qualified ref, i.e. the part before the colon.
  *
- * @param {ModelAnnotationShape} shape - The annotation shape.
- * @returns {string} `<modelId>:<id>` of the shape.
+ * @param {string} qualifiedRef - A qualified ref (`<modelId>:<id>`).
+ * @returns {string} The model ID.
+ * @throws {Error} If the ref isn't qualified.
  */
-export function shapeRefOf(shape: ModelAnnotationShape): string {
-  return `${shape.modelId}:${shape.id}`;
+function modelIdOf(qualifiedRef: string): string {
+  return ModelRef.splitQualified(qualifiedRef).modelId;
+}
+
+/** The name of a node for problem messages, the ref if it is unknown */
+function nodeNameOf(context: ModelContext, nodeRef: string): string {
+  return context.model.getNode(nodeRef)?.name ?? nodeRef;
 }
 
 /**
- * The qualified ref of the Annotation node (family) an annotation shape is declared on: RAMEN's Annotation node or a
- * refinement of it.
- * Annotations of the shape are stored as nodes of that family, with the shape's name in their `type` property.
- *
- * @param {ModelAnnotationShape} shape - The annotation shape.
- * @returns {string} The qualified ref of the family node.
+ * The id of the project model, from the RamenFile. Not `context.model.getModel().id`: `getModel()` deep-copies the
+ * whole model.
  */
-export function familyRefOf(shape: ModelAnnotationShape): string {
-  return qualify(shape.annotationId, shape.modelId);
+function projectModelIdOf(context: ModelContext): string {
+  return context.config.model.id;
 }
 
 /**
- * The properties of an annotation shape, without the shared attributes of its family node (`uuid`, `selector` ...).
+ * Qualifies a local ref (without model prefix) with the model of the element that holds it.
  *
- * @param {ModelAnnotationShape} shape - The annotation shape.
- * @returns {ModelAttribute[]} The properties, each owned by the shape.
+ * @param {string} ref - A local or qualified ref.
+ * @param {string} contextModelId - The model of the element that holds the ref.
+ * @returns {string} The qualified ref (`<modelId>:<id>`).
  */
-export function getShapeProperties(shape: ModelAnnotationShape): ModelAttribute[] {
-  return shape.properties.map((attribute) => ({ attribute, ownerRef: shapeRefOf(shape) }));
-}
-
-/**
- * The config of an annotation shape (group, controls, appearance, editing): its entry in `elements.annotations`.
- * Passed through, not read by the server.
- *
- * @param {ModelContext} context - The model context.
- * @param {ModelAnnotationShape} shape - The annotation shape.
- * @returns {ConfigBlock} The entry, `undefined` if the shape has none.
- */
-export function getShapeConfig(context: ModelContext, shape: ModelAnnotationShape): ConfigBlock {
-  return context.config.elements.annotations[shapeRefOf(shape)];
+export function qualify(ref: string, contextModelId: string): string {
+  if (ModelRef.isQualified(ref)) {
+    return ref;
+  } else {
+    return ModelRef.qualify(contextModelId, ref);
+  }
 }
 
 /**
@@ -522,19 +543,22 @@ export function refersToEntities(context: ModelContext, shape: ModelAnnotationSh
     });
 }
 
-// ----- Resolution of stored names -----
+/** Qualified refs of all relation definitions a relation definition refines, directly or indirectly */
+function relationSuperRefsOf(context: ModelContext, ref: string, seen = new Set<string>()): Set<string> {
+  const relation: Relation | undefined = context.model.getRelation(ref);
 
-/**
- * The id of the project model, from the RamenFile. Not `context.model.getModel().id`: `getModel()` deep-copies the
- * whole model.
- */
-function projectModelIdOf(context: ModelContext): string {
-  return context.config.model.id;
-}
+  if (!relation) {
+    return seen;
+  }
 
-/** The name of a node for problem messages, the ref if it is unknown */
-function nodeNameOf(context: ModelContext, nodeRef: string): string {
-  return context.model.getNode(nodeRef)?.name ?? nodeRef;
+  for (const superRef of relation.superTypes.map((superType) => qualify(superType, modelIdOf(ref)))) {
+    if (!seen.has(superRef)) {
+      seen.add(superRef);
+      relationSuperRefsOf(context, superRef, seen);
+    }
+  }
+
+  return seen;
 }
 
 /**
@@ -563,57 +587,6 @@ export function resolveClassifierRef(context: ModelContext, nodeLabels: string[]
   } else {
     return { ref: null, problem: `The labels ${nodeLabels.join(", ")} name node types on separate branches` };
   }
-}
-
-/**
- * Resolves the stored `type` of an annotation to its annotation shape, among the shapes its carrier may have. The
- * carrier decides the family, since stored annotations only have the `Annotation` label: a `commentary` on a text and
- * a `commentary` on an annotation are different shapes.
- *
- * @param {ModelContext} context - The model context.
- * @param {string} carrierRef - Classifier ref of the node that has the annotation: a Content or Collection, or for
- *   annotations on annotations the family of the annotated annotation.
- * @param {string} type - The `type` of the annotation in the database.
- * @returns {RefResolution} The qualified ref of the shape, or `null` if the carrier may have no shape or several shapes
- *   of that type. The annotation's own classifier is the shape's family, see {@linkcode familyRefOf}.
- */
-export function resolveShapeRef(context: ModelContext, carrierRef: string, type: string): RefResolution {
-  const matchingRefs: string[] = [
-    ...new Set(
-      getShapesForNode(context, carrierRef)
-        .filter((shape) => shape.type === type)
-        .map(shapeRefOf),
-    ),
-  ];
-
-  if (matchingRefs.length === 1) {
-    return { ref: matchingRefs[0] };
-  } else if (matchingRefs.length === 0) {
-    return { ref: null, problem: `No annotation type "${type}" is allowed on ${nodeNameOf(context, carrierRef)}` };
-  } else {
-    return {
-      ref: null,
-      problem: `Several annotation types "${type}" are allowed on ${nodeNameOf(context, carrierRef)}: ${matchingRefs.join(", ")}`,
-    };
-  }
-}
-
-/** Qualified refs of all relation definitions a relation definition refines, directly or indirectly */
-function relationSuperRefsOf(context: ModelContext, ref: string, seen = new Set<string>()): Set<string> {
-  const relation: Relation | undefined = context.model.getRelation(ref);
-
-  if (!relation) {
-    return seen;
-  }
-
-  for (const superRef of relation.superTypes.map((superType) => qualify(superType, modelIdOf(ref)))) {
-    if (!seen.has(superRef)) {
-      seen.add(superRef);
-      relationSuperRefsOf(context, superRef, seen);
-    }
-  }
-
-  return seen;
 }
 
 /**
@@ -656,74 +629,114 @@ function resolveDeclaredRelationRef(context: ModelContext, fromRef: string, type
 }
 
 /**
- * Resolves a relationship to its relation definition: the one declared between the classifiers of its ends (see
- * {@linkcode resolveDeclaredRelationRef}), else the one between their RAMEN base nodes. Refinements inherit the base
- * relations, so e.g. a refined Content type is `PART_OF` a refined Collection type through RAMEN's Content → Collection.
+ * Resolves a relationship to its relation definition: the one declared between the classifiers of its ends, else the
+ * first one declared between their ancestors (most specific first, RAMEN base nodes last), which refinements inherit.
  *
  * @param {ModelContext} context - The model context.
  * @param {string} fromRef - Classifier ref of the start node.
  * @param {string} type - The relationship type in the database (`HAS_ANNOTATION`, `REFERS_TO`, `PART_OF`).
  * @param {string} toRef - Classifier ref of the end node.
  * @returns {RefResolution} The qualified ref of the relation definition, or `null` with the problem of the declared
- *   lookup if neither matches.
+ *   lookup.
  */
 export function resolveRelationRef(context: ModelContext, fromRef: string, type: string, toRef: string): RefResolution {
   const resolution: RefResolution = resolveDeclaredRelationRef(context, fromRef, type, toRef);
-  const baseFromRef: string | undefined = getBaseNodeRef(context, fromRef);
-  const baseToRef: string | undefined = getBaseNodeRef(context, toRef);
 
-  if (resolution.ref || !baseFromRef || !baseToRef || (baseFromRef === fromRef && baseToRef === toRef)) {
+  if (resolution.ref) {
     return resolution;
   }
 
-  const baseResolution: RefResolution = resolveDeclaredRelationRef(context, baseFromRef, type, baseToRef);
+  for (const ancestorFromRef of lineageRefsOf(context, fromRef)) {
+    for (const ancestorToRef of lineageRefsOf(context, toRef)) {
+      if (ancestorFromRef !== fromRef || ancestorToRef !== toRef) {
+        const ancestorResolution: RefResolution = resolveDeclaredRelationRef(context, ancestorFromRef, type, ancestorToRef);
 
-  return baseResolution.ref ? baseResolution : resolution;
-}
-
-/** Qualified refs of the RAMEN Content node and its refinements */
-function getContentCarrierRefs(context: ModelContext): string[] {
-  return [BASE_NODE_REF.Content, ...getRefinements(context, BASE_NODE_REF.Content).map(({ ref }) => ref)];
-}
-
-/**
- * The annotation shapes Content nodes may carry, each once.
- *
- * @param {ModelContext} context - The model context.
- * @returns {ModelAnnotationShape[]} The shapes, in the order of the Content carriers.
- */
-export function getTextShapes(context: ModelContext): ModelAnnotationShape[] {
-  const byRef = new Map<string, ModelAnnotationShape>();
-
-  for (const shape of getContentCarrierRefs(context).flatMap((ref) => getShapesForNode(context, ref))) {
-    byRef.set(shapeRefOf(shape), shape);
-  }
-
-  return [...byRef.values()];
-}
-
-/**
- * Checks the config for problems that aren't fatal: the affected entries are left out.
- *
- * @param {ModelContext} context - The model context.
- * @returns {string[]} The problems found.
- */
-export function collectConfigWarnings(context: ModelContext): string[] {
-  const warnings: string[] = [];
-  const textShapeRefs = new Set<string>(getTextShapes(context).map(shapeRefOf));
-
-  // Mappings that don't point to a text annotation shape, or map a native type twice
-  const mappedNativeTypes = new Set<string>();
-
-  for (const mapping of context.config.editors.text.mappings) {
-    if (!textShapeRefs.has(mapping.annotation)) {
-      warnings.push(`editors.text.mappings: "${mapping.annotation}" (${mapping.native}) is no annotation shape on Content nodes`);
-    } else if (mappedNativeTypes.has(mapping.native)) {
-      warnings.push(`editors.text.mappings: native type "${mapping.native}" is mapped twice`);
-    } else {
-      mappedNativeTypes.add(mapping.native);
+        if (ancestorResolution.ref) {
+          return ancestorResolution;
+        }
+      }
     }
   }
 
-  return warnings;
+  return resolution;
+}
+
+/**
+ * Resolves the stored `type` of an annotation to its annotation shape, among the shapes its carrier may have. The
+ * carrier decides the family, since stored annotations only have the `Annotation` label: a `commentary` on a text and
+ * a `commentary` on an annotation are different shapes.
+ *
+ * @param {ModelContext} context - The model context.
+ * @param {string} carrierRef - Classifier ref of the node that has the annotation: a Content or Collection, or for
+ *   annotations on annotations the family of the annotated annotation.
+ * @param {string} type - The `type` of the annotation in the database.
+ * @returns {RefResolution} The qualified ref of the shape, or `null` if the carrier may have no shape or several shapes
+ *   of that type. The annotation's own classifier is the shape's family, see {@linkcode familyRefOf}.
+ */
+export function resolveShapeRef(context: ModelContext, carrierRef: string, type: string): RefResolution {
+  const matchingRefs: string[] = [
+    ...new Set(
+      getShapesForNode(context, carrierRef)
+        .filter((shape) => shape.type === type)
+        .map(shapeRefOf),
+    ),
+  ];
+
+  if (matchingRefs.length === 1) {
+    return { ref: matchingRefs[0] };
+  } else if (matchingRefs.length === 0) {
+    return { ref: null, problem: `No annotation type "${type}" is allowed on ${nodeNameOf(context, carrierRef)}` };
+  } else {
+    return {
+      ref: null,
+      problem: `Several annotation types "${type}" are allowed on ${nodeNameOf(context, carrierRef)}: ${matchingRefs.join(", ")}`,
+    };
+  }
+}
+
+/**
+ * The qualified ref of an annotation shape. The counterpart of {@linkcode findShape}.
+ *
+ * @param {ModelAnnotationShape} shape - The annotation shape.
+ * @returns {string} `<modelId>:<id>` of the shape.
+ */
+export function shapeRefOf(shape: ModelAnnotationShape): string {
+  return `${shape.modelId}:${shape.id}`;
+}
+
+/**
+ * Validates a value of an attribute with RAMEN core: cardinality, data type, literals and the model's constraints.
+ * Missing values (see {@linkcode isEmptyValue}) are only an error for required attributes.
+ *
+ * @param {ModelContext} context - The model context.
+ * @param {ModelAttribute} entry - The attribute (of a node, or of an annotation shape).
+ * @param {unknown} value - The value to check.
+ * @returns {string[]} The error messages, empty if the value is valid.
+ * @throws {ConfigInvalidError} If RAMEN core doesn't know the attribute on the node or shape (a broken config).
+ */
+export function validateValue(context: ModelContext, entry: ModelAttribute, value: unknown): string[] {
+  const normalized: unknown = isEmptyValue(value) ? undefined : value;
+  const shape: ModelAnnotationShape | undefined = findShape(context, entry.ownerRef);
+
+  try {
+    const result = shape
+      ? context.model.validateAnnotationValue(
+          familyRefOf(shape),
+          shape.type,
+          entry.attribute.name,
+          normalized,
+          DATA_VALIDATION_OPTIONS,
+        )
+      : context.model.validateAttributeValue(entry.ownerRef, entry.attribute.name, normalized, DATA_VALIDATION_OPTIONS);
+
+    return result.diagnostics.filter((diagnostic) => diagnostic.severity === "error").map((diagnostic) => diagnostic.message);
+  } catch (error: unknown) {
+    const message: string = error instanceof Error ? error.message : String(error);
+
+    throw new ConfigInvalidError(
+      `The attribute "${entry.attribute.name}" can not be validated.`,
+      [{ severity: "problem", path: "", message, ref: entry.ownerRef }],
+      { cause: error },
+    );
+  }
 }

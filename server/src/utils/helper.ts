@@ -107,8 +107,8 @@ export function getToolUrl(toolName: string): string {
  * @param {ModelContext} context - The model context, for the value types of the properties.
  * @param {Map<string, ModelAttribute>} properties - Filterable properties, from `filterableProperties`.
  * @returns {HierarchyQuery} The parsed hierarchy query.
- * @throws {ValidationError} If the body doesn't match {@linkcode hierarchyQueryBodySchema}, or a comparator or a filter
- *   value doesn't fit the datatype of its property.
+ * @throws {ValidationError} If the body doesn't match {@linkcode hierarchyQueryBodySchema}, a comparator or a filter
+ *   value doesn't fit the datatype of its property, or the sort names a list property (lists have no order).
  * @throws {UnknownFilterFieldError} If a filter or the sort names a property the model does not define.
  */
 export function parseHierarchyQuery(
@@ -120,6 +120,12 @@ export function parseHierarchyQuery(
   const filters: FilterSpec = coerceFilterSpec(context, body.filters, properties);
 
   checkTargetField(body.sort, properties);
+
+  const sortEntry: ModelAttribute | undefined = body.sort.kind === "property" ? properties.get(body.sort.field) : undefined;
+
+  if (sortEntry && isList(sortEntry)) {
+    throw new ValidationError(`"${sortEntry.attribute.name}" is a list and can't be sorted by.`);
+  }
 
   return {
     scope: body.scope,
@@ -254,25 +260,12 @@ function valueToNeo4jType(
     return value;
   }
 
-  // Items of a list are dropped below when they are empty, so they count as required here
-  const required: boolean = asItem || isRequired(entry);
-  const valueIsNull: boolean = value === null || value === undefined;
-
-  // This can be applied to all data types - if the value does not exist and is not needed, it doesnt need to be set
-  if (valueIsNull && !required) {
-    return null;
-  }
-
   // Call function recursively when needed if data type is array
   if (isList(entry) && !asItem) {
     const items: unknown[] = Array.isArray(value) ? value : [];
 
     if (items.length === 0) {
-      if (required) {
-        return [];
-      } else {
-        return null;
-      }
+      return isRequired(entry) ? [] : null;
     } else {
       return (
         items
@@ -283,23 +276,22 @@ function valueToNeo4jType(
     }
   }
 
+  // A missing required value stays missing, so the validation reports it
+  if (value === null || value === undefined) {
+    return null;
+  }
+
   const valueType: AttributeValueType = getValueType(context, entry);
 
   if (isInteger(valueType)) {
-    if (valueIsNull) {
-      if (!required) {
-        return null;
-      } else {
-        return 0;
-      }
-    } else if (Number.isInteger(value)) {
+    if (Number.isInteger(value)) {
       return types.Integer.fromValue(value as number);
     } else {
       throw new ValidationError(`Property "${entry.attribute.name}" must be a whole number, got ${JSON.stringify(value)}.`);
     }
   } else if (isObject(valueType)) {
     // Whether it is an object (not a list or a number) is checked by the validation, after reading it back
-    return valueIsNull ? null : JSON.stringify(value);
+    return JSON.stringify(value);
   } else {
     // Everything else is stored as it arrives: floats, strings and booleans map directly, and dates and date times
     // are kept as raw strings (`YYYY-MM-DD`, ISO 8601) instead of Neo4j temporals

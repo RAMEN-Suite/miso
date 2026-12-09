@@ -3,11 +3,15 @@ import Neo4jDriver from "../database/neo4j.js";
 import { orderDirection } from "../utils/cypher.js";
 import { valueToNativeType } from "../utils/helper.js";
 import { StoredGraphRelation, StoredNodeRecord, toElementResponse } from "../utils/storedGraph.js";
+import { baseNodePattern } from "../utils/ramen.js";
 import { CURSOR_VERSION, encodeCursor, HierarchyCursor } from "../utils/cursor.js";
 import { orphanedAnnotationsCypher, orphanedDescendantsCypher } from "../utils/nodeUpdate.js";
 import ConfigService from "./config.service.js";
+import WriteValidationService from "./writeValidation.service.js";
 import { buildFilterCypher, SORT_KEY_MAX_LENGTH, targetExpression } from "../utils/filter.js";
 import {
+  DeleteResponse,
+  ElementDiagnostic,
   ElementResponse,
   FilterSpec,
   FilterTarget,
@@ -128,7 +132,7 @@ export default class HierarchyService {
    *
    * Everything but the scope is identical across all of them: Collections always sort before
    * Contents (Finder-style); within each group the nodes sort by the requested target (the distinct
-   * property by default), tie-broken by uuid; pagination is keyset (cursor) based.
+   * property by default; nodes without a value last), tie-broken by uuid; pagination is keyset (cursor) based.
    *
    * @param {HierarchyScope} scope - Which set of nodes to list.
    * @param {HierarchyListOptions} options - Filter, sort, limit and cursor parameters.
@@ -166,19 +170,24 @@ export default class HierarchyService {
 
     const countQuery: string = baseQuery + `\nRETURN count(n) AS totalRecords`;
 
-    // Keyset: strictly-later group, or same group and later in (value, uuid)
+    // Keyset: strictly-later group, or same group and later in (value, uuid). Nodes without a value come last in
+    // both orders, since comparing with null is never true
     const keysetCondition: string = cursor
       ? `AND (groupRank > $cursorGroup
              OR (groupRank = $cursorGroup
-                 AND (sortValue ${op} $cursorValue
-                      OR (sortValue = $cursorValue AND n.uuid ${op} $cursorUuid))))`
+                 AND CASE WHEN $cursorValue IS NULL
+                       THEN sortValue IS NULL AND n.uuid ${op} $cursorUuid
+                       ELSE sortValue IS NULL
+                            OR sortValue ${op} $cursorValue
+                            OR (sortValue = $cursorValue AND n.uuid ${op} $cursorUuid)
+                     END))`
       : "";
 
     const dataQuery: string =
       baseQuery +
       keysetCondition +
       `
-      ORDER BY groupRank ASC, sortValue ${order}, n.uuid ${order}
+      ORDER BY groupRank ASC, sortValue IS NULL ASC, sortValue ${order}, n.uuid ${order}
       LIMIT $limit
 
       RETURN collect({
@@ -230,7 +239,7 @@ export default class HierarchyService {
       const cursorObject: HierarchyCursor = {
         v: CURSOR_VERSION,
         g: last.groupRank,
-        k: [valueToNativeType(last.sortValue) as string | number],
+        k: [valueToNativeType(last.sortValue) as HierarchyCursor["k"][number]],
         u: last.node.properties.uuid,
         s: signature,
       };
@@ -255,11 +264,15 @@ export default class HierarchyService {
    * Unknown UUIDs are skipped instead of failing the batch, since a node may already be gone together with a deleted
    * parent (e.g. a Collection and its Content both selected in a tag listing).
    *
+   * The remaining neighbours are validated like after any other write, e.g. an annotation that loses the only node it
+   * must refer to.
+   *
+   * @param {ModelContext} context - The model context.
    * @param {string[]} uuids - The UUIDs of the nodes to delete.
-   * @returns {Promise<string[]>} The UUIDs of the Collections and Contents that were actually deleted, including
-   * cascaded descendants.
+   * @returns {Promise<DeleteResponse>} The deleted Collections and Contents and the warnings of the neighbours.
+   * @throws {ValidationError} If a neighbour has errors after the delete (rolled back).
    */
-  public async deleteNodes(uuids: string[]): Promise<string[]> {
+  public async deleteNodes(context: ModelContext, uuids: string[]): Promise<DeleteResponse> {
     const query: string = `
       MATCH (root:Collection|Content)
       WHERE root.uuid IN $uuids
@@ -272,18 +285,30 @@ export default class HierarchyService {
 
       WITH roots + [n IN descendants WHERE NOT n IN roots] AS hierarchyNodes
       ${orphanedAnnotationsCypher("hierarchyNodes", "annotations")}
-      WITH hierarchyNodes, annotations, [n IN hierarchyNodes | n.uuid] AS deleted
+      WITH hierarchyNodes, hierarchyNodes + annotations AS removed
 
-      FOREACH (annotation IN annotations | DETACH DELETE annotation)
-      FOREACH (node IN hierarchyNodes | DETACH DELETE node)
+      CALL (removed) {
+        UNWIND removed AS r
+        MATCH (r)--${baseNodePattern("neighbour")}
+        WHERE NOT neighbour IN removed
 
-      RETURN deleted
+        RETURN collect(DISTINCT neighbour.uuid) AS neighbours
+      }
+
+      WITH removed, neighbours, [n IN hierarchyNodes | n.uuid] AS deleted
+      FOREACH (node IN removed | DETACH DELETE node)
+
+      RETURN deleted, neighbours
       `;
 
-    const result: QueryResult = await Neo4jDriver.runQuery(query, { uuids });
+    // Returning from the callback commits the transaction, throwing rolls it back
+    return Neo4jDriver.commitOrRollback(async (tx) => {
+      const result: QueryResult = await tx.run(query, { uuids });
+      const deleted: string[] = result.records[0]?.get("deleted") ?? [];
+      const neighbours: string[] = result.records[0]?.get("neighbours") ?? [];
+      const diagnostics: ElementDiagnostic[] = await new WriteValidationService().validate(tx, context, new Set(neighbours));
 
-    const deleted: string[] = result.records[0]?.get("deleted") ?? [];
-
-    return deleted;
+      return { deleted, diagnostics };
+    });
   }
 }

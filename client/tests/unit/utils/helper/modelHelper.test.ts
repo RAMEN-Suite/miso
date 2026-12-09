@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { DataTypes, RAMEN_ELEMENT, RamenModel, Relation } from "@ramen-suite/core";
+import { DataTypes, RAMEN_ELEMENT, RAMEN_MODEL, RamenModel, Relation } from "@ramen-suite/core";
 import { BASE_NODE_LABEL_BY_REF, BASE_NODE_LABELS, BASE_NODE_REF } from "../../../../src/config/ramen";
 import type { ModelAnnotationShape, ModelAttribute, ModelContext } from "../../../../src/models/types";
 import { checkConfig, parseMisoConfig, type ConfigFinding } from "../../../../src/schemas/misoConfig.schema";
@@ -9,15 +9,20 @@ import {
   familyRefOf,
   findShape,
   getContentMedium,
+  getInvalidItemIndexes,
   getMissingReferences,
   getNodeAttributes,
   getNodeConfig,
   isVisible,
   getReferenceTargetRefs,
+  requiresParent,
   requiresReferences,
   resolveClassifierRef,
+  resolveRelationRef,
   resolveShapeRef,
   getTextShapes,
+  shapeRefOf,
+  validateValue,
 } from "../../../../src/utils/helper/modelHelper";
 import { addNativeShapes } from "../../../fixtures/nativeMappings";
 import ConfigValidationError from "../../../../src/errors/configValidation.error";
@@ -212,7 +217,14 @@ function buildReferenceTestModel(personBounds = { lowerBound: 0, upperBound: 1 }
 
   return {
     context: createModelContext(config, model),
-    refs: { letter: ref(letter), person: ref(person), saint: ref(saint), rs: ref(rs.element) },
+    refs: {
+      family: ref(family),
+      letter: ref(letter),
+      person: ref(person),
+      refersToPerson: ref(refersToPerson),
+      saint: ref(saint),
+      rs: ref(rs.element),
+    },
   };
 }
 
@@ -261,6 +273,103 @@ describe("getReferenceTargetRefs, getMissingReferences", () => {
     expect(getReferenceTargetRefs(reference.context, shape, [reference.refs.letter, reference.refs.letter]).toSorted()).toEqual(
       [reference.refs.person, reference.refs.letter].toSorted(),
     );
+  });
+});
+
+describe("resolveRelationRef", () => {
+  const reference = buildReferenceTestModel();
+
+  test("a reference to a refinement resolves to the relation declared for its ancestor", () => {
+    expect(resolveRelationRef(reference.context, reference.refs.family, "REFERS_TO", reference.refs.saint)).toEqual({
+      ref: reference.refs.refersToPerson,
+    });
+  });
+
+  test("falls back to the relation of the RAMEN base nodes", () => {
+    const collectionPartOfCollection = RAMEN_MODEL.relations.find(
+      (relation) =>
+        relation.name === "PART_OF" &&
+        relation.from.nodeId === RAMEN_ELEMENT.COLLECTION &&
+        relation.to.nodeId === RAMEN_ELEMENT.COLLECTION,
+    );
+
+    expect(resolveRelationRef(reference.context, reference.refs.letter, "PART_OF", reference.refs.letter).ref).toBe(
+      `${RAMEN_MODEL.id}:${collectionPartOfCollection?.id}`,
+    );
+  });
+});
+
+describe("requiresParent", () => {
+  const edition = RamenModel.create("Parent test");
+  const volume = edition.createNode({ name: "Volume", refines: RAMEN_ELEMENT.COLLECTION }).element;
+  const letter = edition.createNode({ name: "Letter", refines: RAMEN_ELEMENT.COLLECTION }).element;
+  const draftLetter = edition.createNode({ name: "DraftLetter", refines: letter }).element;
+  const text = edition.createNode({ name: "Text", refines: RAMEN_ELEMENT.CONTENT }).element;
+  const letterInVolume: Relation = edition.partOf(letter, volume).element;
+  const { mappings, classifiers } = addNativeShapes(edition, text);
+  const file = edition.export();
+  const modelId: string = edition.getModel().id;
+  const ref = (element: { id: string }): string => `${modelId}:${element.id}`;
+
+  // `partOf` has no bounds option: every Letter needs a Volume
+  const relations = file.relations.map((relation) =>
+    relation.id === letterInVolume.id
+      ? { ...relation, to: { ...relation.to, bounds: { lowerBound: 1, upperBound: 1 } } }
+      : relation,
+  );
+
+  const { config, model } = parseMisoConfig({
+    $schema: "https://ramen-schema.org/miso/1.0.0/config.schema.json",
+    id: "parentTest",
+    model: { ...file, relations },
+    general: { templates: [] },
+    elements: { classifiers, annotations: {} },
+    editors: { text: { mappings } },
+  });
+  const parentContext: ModelContext = createModelContext(config, model);
+
+  test("a type whose PART_OF requires a parent, and its refinements, can't be at the top level", () => {
+    expect(requiresParent(parentContext, ref(letter))).toBe(true);
+    expect(requiresParent(parentContext, ref(draftLetter))).toBe(true);
+  });
+
+  test("RAMEN's base PART_OF requires no parent", () => {
+    expect(requiresParent(parentContext, ref(volume))).toBe(false);
+    expect(requiresParent(parentContext, ref(text))).toBe(false);
+  });
+});
+
+describe("getInvalidItemIndexes and validateValue", () => {
+  const edition = RamenModel.create("List test");
+  const letter = edition.createNode({ name: "Letter", refines: RAMEN_ELEMENT.COLLECTION }).element;
+  const text = edition.createNode({ name: "Text", refines: RAMEN_ELEMENT.CONTENT }).element;
+  edition.createAttribute(letter, { name: "pages", typeId: DataTypes.Integer, bounds: { lowerBound: 2, upperBound: -1 } });
+  const { mappings, classifiers } = addNativeShapes(edition, text);
+  const { config, model } = parseMisoConfig({
+    $schema: "https://ramen-schema.org/miso/1.0.0/config.schema.json",
+    id: "listTest",
+    model: edition.export(),
+    general: { templates: [] },
+    elements: { classifiers, annotations: {} },
+    editors: { text: { mappings } },
+  });
+  const listContext: ModelContext = createModelContext(config, model);
+  // Without the base node's attributes, `pages` is the only one
+  const [pages] = getNodeAttributes(listContext, `${edition.getModel().id}:${letter.id}`, true);
+
+  test("empty items and items of the wrong type are invalid", () => {
+    expect(getInvalidItemIndexes(listContext, pages, [1, null, "x", 2.5, 3])).toEqual(new Set([1, 2, 3]));
+  });
+
+  test("the number of items is no item error", () => {
+    expect(getInvalidItemIndexes(listContext, pages, [1])).toEqual(new Set());
+  });
+
+  test("an attribute RAMEN core doesn't know on the node is a broken config, not an invalid value", () => {
+    const unknown: ModelAttribute = { ...pages, attribute: { ...pages.attribute, name: "unknown" } };
+
+    expect(() => validateValue(listContext, unknown, [1, 2])).toThrow(ConfigValidationError);
+    expect(() => getInvalidItemIndexes(listContext, unknown, [1, 2])).toThrow(ConfigValidationError);
   });
 });
 
@@ -428,10 +537,17 @@ function buildMediaTestModel() {
   const transcription = edition.createNode({ name: "Transcription", refines: text }).element;
   const scan = edition.createNode({ name: "Scan", refines: RAMEN_ELEMENT.CONTENT }).element;
   const note = edition.createNode({ name: "Note", refines: RAMEN_ELEMENT.CONTENT }).element;
+  const imageFamily = edition.createNode({ name: "ImageAnnotation", refines: RAMEN_ELEMENT.ANNOTATION }).element;
+  const onScan: Relation = edition.hasAnnotation(scan, imageFamily).element;
+  const zone = edition.createAnnotationShape({
+    node: imageFamily,
+    type: "zone",
+    relations: [{ relations: [onScan], direction: "incoming", bounds: { lowerBound: 1, upperBound: 1 } }],
+  }).element;
   const { mappings, classifiers } = addNativeShapes(edition, text);
   const modelId: string = edition.getModel().id;
   const ref = (element: { id: string }): string => `${modelId}:${element.id}`;
-  const refs = { text: ref(text), transcription: ref(transcription), scan: ref(scan), note: ref(note) };
+  const refs = { text: ref(text), transcription: ref(transcription), scan: ref(scan), note: ref(note), zone: ref(zone) };
 
   /**
    * Checks a config of the model, with the given classifier entries over the default ones.
@@ -472,6 +588,14 @@ describe("media of Content types", () => {
 
     expect(problemsOf()).toEqual([]);
     expect(config && model && getContentMedium(createModelContext(config, model), refs.transcription)).toBe("text");
+  });
+
+  test("only text Content types carry text shapes", () => {
+    const { config, model } = check();
+    const textShapeRefs: string[] = config && model ? getTextShapes(createModelContext(config, model)).map(shapeRefOf) : [];
+
+    expect(textShapeRefs.length).toBeGreaterThan(0);
+    expect(textShapeRefs).not.toContain(refs.zone);
   });
 
   test("RAMEN's Content node has no medium and isn't checked", () => {

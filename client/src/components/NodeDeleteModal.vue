@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, inject, Ref, ref, watch } from "vue";
 import Button from "primevue/button";
-import { CollectionNode, HierarchyNode } from "../models/types";
+import { HierarchyNode } from "../models/types";
 import { useAppStore } from "../store/app";
 import { getErrorMessage } from "../utils/helper/error";
 import { useConfigStore } from "../store/config";
-import { getBaseNodeLabel } from "../utils/helper/modelHelper";
+import { getClassifierRef } from "../utils/helper/modelHelper";
 import { useRoute } from "vue-router";
 import { DynamicDialogInstance } from "primevue/dynamicdialogoptions";
 
@@ -29,21 +29,27 @@ const nodes = computed<HierarchyNode[]>(() => {
   return dialogRef?.value?.data?.nodes ?? [];
 });
 
-const deleteMessage = computed<string>(() => {
+/** What is deleted, as the subject of a sentence: its most specific type (e.g. "This Corpus"), or the number of entries */
+const subject = computed<string>(() => {
   if (nodes.value.length > 1) {
-    return `${nodes.value.length} entries will be deleted, together with everything inside them and all annotations. This can NOT be undone. Are you sure?`;
+    return `${nodes.value.length} entries`;
   }
 
-  const node: HierarchyNode | undefined = nodes.value[0];
+  const classifierRef: string | null = nodes.value[0] ? getClassifierRef(getModelContext(), nodes.value[0]) : null;
+  const typeName: string | undefined = classifierRef
+    ? getModelContext().model.getNodeLineage(classifierRef).at(-1)?.name
+    : undefined;
 
-  if (node && getBaseNodeLabel(getModelContext(), node) === "Collection") {
-    const label: string = (node as CollectionNode).properties.label ?? "";
-
-    return `"${label}" will be deleted, together with everything inside it and all annotations. This can NOT be undone. Are you sure?`;
-  } else {
-    return `This text will be deleted, together with everything inside it and all annotations. This can NOT be undone. Are you sure?`;
-  }
+  return `This ${typeName ?? "entry"}`;
 });
+
+/** The pronoun for {@linkcode subject} */
+const pronoun = computed<string>(() => (nodes.value.length > 1 ? "them" : "it"));
+
+const deleteMessage = computed<string>(
+  () =>
+    `${subject.value} will be deleted, together with everything inside ${pronoun.value} and all annotations. This can NOT be undone. Are you sure?`,
+);
 
 watch(() => route.path, closeModal);
 
@@ -75,7 +81,14 @@ async function handleSubmitClick(): Promise<void> {
     emit("deleted", deletedUuids);
   } catch (error: unknown) {
     console.error("Error deleting:", error);
-    showMessage("error", getErrorMessage(error, "Nothing was deleted."));
+    showMessage(
+      "error",
+      getErrorMessage(
+        error,
+        "Nothing was deleted.",
+        `${subject.value} can't be deleted, because other data depends on ${pronoun.value}.`,
+      ),
+    );
   } finally {
     asyncOperationRunning.value = false;
   }

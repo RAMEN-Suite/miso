@@ -6,9 +6,36 @@ import type {
   ModelAnnotationShape,
   ModelAttribute,
   ModelContext,
+  NativeType,
 } from "../../models/types";
 import type { ConfigFinding } from "../../schemas/misoConfig.schema";
-import { findAttribute, getOptions, getShapeConfig, getTextShapes, shapeRefOf } from "./modelHelper";
+import { BASE_NODE_REF } from "../../config/ramen";
+import { getNativeTypeConfig } from "../../editors/text/src/config/constants";
+
+import {
+  attributeRefOf,
+  findAttribute,
+  findShape,
+  getMappedAttributeNames,
+  getNodeAttributes,
+  getNodeTypeOption,
+  getOptions,
+  getRefinements,
+  getShapeConfig,
+  getShapeProperties,
+  getTextShapes,
+  isEditable,
+  isRequired,
+  isVisible,
+  requiresReferences,
+  shapeRefOf,
+} from "./modelHelper";
+
+/**
+ * Native types whose annotations are created through the annotation modal when their shape has constraints (see
+ * `useInsertLineBreak`). All other native types are created by typing, without asking for any data.
+ */
+const NATIVES_WITH_MODAL: readonly NativeType[] = ["hardBreak"];
 
 /**
  * Checks of the settings that need the imported model, beyond the ref checks of `checkConfig`. All findings are
@@ -20,12 +47,20 @@ import { findAttribute, getOptions, getShapeConfig, getTextShapes, shapeRefOf } 
  * - shortcuts used by several text annotation types
  * - text annotation shapes without a configured extent or representation (not mapped to a native type)
  * - mappings to shapes that Content nodes can't carry, native types mapped twice
+ * - required properties that are hidden or not editable and have no initial value, so the type can never be created
+ * - shapes mapped to a native type with required properties or references the editor can't fill in
  *
  * @param {ModelContext} context - The model context.
  * @returns {ConfigFinding[]} The warnings, with the ref of the shape they concern.
  */
 export function collectConfigWarnings(context: ModelContext): ConfigFinding[] {
-  return [...checkAppearances(context), ...checkShortcuts(context), ...checkTextShapes(context)];
+  return [
+    ...checkAppearances(context),
+    ...checkMappedShapes(context),
+    ...checkRequiredFields(context),
+    ...checkShortcuts(context),
+    ...checkTextShapes(context),
+  ];
 }
 
 /** Appearance of each configured annotation shape */
@@ -82,6 +117,82 @@ function checkAppearances(context: ModelContext): ConfigFinding[] {
   }
 
   return findings;
+}
+
+/**
+ * Shapes mapped to a native type that the editor creates by typing (e.g. a paragraph on Enter): it fills in only the
+ * native attributes, so further required properties or required references are missing and every save fails.
+ */
+function checkMappedShapes(context: ModelContext): ConfigFinding[] {
+  return context.config.editors.text.mappings.flatMap((mapping, index): ConfigFinding[] => {
+    const shape: ModelAnnotationShape | undefined = findShape(context, mapping.annotation);
+
+    if (!shape || NATIVES_WITH_MODAL.includes(mapping.native)) {
+      return [];
+    }
+
+    const mappedNames: Record<string, string> = getMappedAttributeNames(context, mapping);
+    const editorOwned: string[] = getNativeTypeConfig(mapping.native).attributes.map(
+      (attribute) => mappedNames[attribute.name] ?? attribute.name,
+    );
+    const unfilled: string[] = getShapeProperties(shape)
+      .filter((entry) => isRequired(entry) && !editorOwned.includes(entry.attribute.name))
+      .map((entry) => `"${entry.attribute.name}"`);
+    const missing: string[] = [
+      ...(unfilled.length > 0 ? [`the required properties ${unfilled.join(", ")}`] : []),
+      ...(requiresReferences(context, shape) ? ["the required references"] : []),
+    ];
+
+    return missing.length > 0
+      ? [
+          {
+            severity: "warning",
+            path: `editors.text.mappings[${index}] (${mapping.native})`,
+            message: `the editor creates "${shape.type}" without asking for ${missing.join(" and ")}, so saving it always fails`,
+            ref: mapping.annotation,
+          },
+        ]
+      : [];
+  });
+}
+
+/**
+ * Required properties nobody can fill in: hidden or not editable, and without an initial value (see
+ * `getNodeTypeOption`). The create modals keep their submit disabled until every required property has a value.
+ */
+function checkRequiredFields(context: ModelContext): ConfigFinding[] {
+  const nodeTypeRefs: string[] = [BASE_NODE_REF.Collection, BASE_NODE_REF.Content, BASE_NODE_REF.Entity].flatMap((baseRef) =>
+    getRefinements(context, baseRef).map(({ ref }) => ref),
+  );
+  const fields: { entry: ModelAttribute; initialData: Record<string, unknown>; section: string }[] = [
+    ...nodeTypeRefs.flatMap((ref) => {
+      const { initialData } = getNodeTypeOption(context, ref);
+
+      // The create modals fill the attributes of RAMEN's base nodes (`label`) themselves
+      return getNodeAttributes(context, ref, true).map((entry) => ({ entry, initialData, section: "classifiers" }));
+    }),
+    ...context.config.model.annotations.flatMap((shape) =>
+      getShapeProperties(shape).map((entry) => ({ entry, initialData: {}, section: "annotations" })),
+    ),
+  ];
+  const findings = new Map<string, ConfigFinding>();
+
+  for (const { entry, initialData, section } of fields) {
+    const attributeRef: string = attributeRefOf(entry);
+    const unreachable: string | undefined = unreachableReasonOf(context, entry);
+
+    if (unreachable && isRequired(entry) && !(entry.attribute.name in initialData) && !findings.has(attributeRef)) {
+      findings.set(attributeRef, {
+        severity: "warning",
+        path: `elements.${section}["${entry.ownerRef}"].attributes["${attributeRef}"] ("${entry.attribute.name}")`,
+        message: `is required, but ${unreachable} and without an initial value, so it can never be filled in`,
+        ref: entry.ownerRef,
+        attributeRef,
+      });
+    }
+  }
+
+  return [...findings.values()];
 }
 
 /** Shortcuts used by several text annotation types (shortcuts are only registered for these) */
@@ -162,4 +273,15 @@ function checkTextShapes(context: ModelContext): ConfigFinding[] {
   });
 
   return findings;
+}
+
+/** Why the user can't fill in a property: `hidden`, `not editable`, or `undefined` if they can */
+function unreachableReasonOf(context: ModelContext, entry: ModelAttribute): string | undefined {
+  if (!isVisible(context, entry)) {
+    return "hidden";
+  } else if (!isEditable(context, entry)) {
+    return "not editable";
+  }
+
+  return undefined;
 }

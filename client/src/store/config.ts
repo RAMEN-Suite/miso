@@ -46,7 +46,7 @@ import {
   shapeRefOf,
 } from "../utils/helper/modelHelper";
 import { toEditorAppearance } from "../utils/helper/appearance";
-import { TEXT_ANNOTATION_EDITOR_FIELDS } from "../utils/helper/instanceMapper";
+import { TEXT_ANNOTATION_EDITOR_FIELDS } from "../config/medium";
 
 /** Group for annotation types without a configured `group`.*/
 const DEFAULT_ANNOTATION_GROUP = "other" as const;

@@ -6,12 +6,17 @@ import type {
   ModelAnnotationShape,
   ModelAttribute,
   ModelContext,
+  NativeType,
 } from "../../models/types";
 import type { ConfigFinding } from "../../schemas/misoConfig.schema";
 import { BASE_NODE_REF } from "../../config/ramen";
+import { getNativeTypeConfig } from "../../editors/text/src/config/constants";
+
 import {
   attributeRefOf,
   findAttribute,
+  findShape,
+  getMappedAttributeNames,
   getNodeAttributes,
   getNodeTypeOption,
   getOptions,
@@ -22,8 +27,15 @@ import {
   isEditable,
   isRequired,
   isVisible,
+  requiresReferences,
   shapeRefOf,
 } from "./modelHelper";
+
+/**
+ * Native types whose annotations are created through the annotation modal when their shape has constraints (see
+ * `useInsertLineBreak`). All other native types are created by typing, without asking for any data.
+ */
+const NATIVES_WITH_MODAL: readonly NativeType[] = ["hardBreak"];
 
 /**
  * Checks of the settings that need the imported model, beyond the ref checks of `checkConfig`. All findings are
@@ -36,12 +48,19 @@ import {
  * - text annotation shapes without a configured extent or representation (not mapped to a native type)
  * - mappings to shapes that Content nodes can't carry, native types mapped twice
  * - required properties that are hidden or not editable and have no initial value, so the type can never be created
+ * - shapes mapped to a native type with required properties or references the editor can't fill in
  *
  * @param {ModelContext} context - The model context.
  * @returns {ConfigFinding[]} The warnings, with the ref of the shape they concern.
  */
 export function collectConfigWarnings(context: ModelContext): ConfigFinding[] {
-  return [...checkAppearances(context), ...checkRequiredFields(context), ...checkShortcuts(context), ...checkTextShapes(context)];
+  return [
+    ...checkAppearances(context),
+    ...checkMappedShapes(context),
+    ...checkRequiredFields(context),
+    ...checkShortcuts(context),
+    ...checkTextShapes(context),
+  ];
 }
 
 /** Appearance of each configured annotation shape */
@@ -98,6 +117,43 @@ function checkAppearances(context: ModelContext): ConfigFinding[] {
   }
 
   return findings;
+}
+
+/**
+ * Shapes mapped to a native type that the editor creates by typing (e.g. a paragraph on Enter): it fills in only the
+ * native attributes, so further required properties or required references are missing and every save fails.
+ */
+function checkMappedShapes(context: ModelContext): ConfigFinding[] {
+  return context.config.editors.text.mappings.flatMap((mapping, index): ConfigFinding[] => {
+    const shape: ModelAnnotationShape | undefined = findShape(context, mapping.annotation);
+
+    if (!shape || NATIVES_WITH_MODAL.includes(mapping.native)) {
+      return [];
+    }
+
+    const mappedNames: Record<string, string> = getMappedAttributeNames(context, mapping);
+    const editorOwned: string[] = getNativeTypeConfig(mapping.native).attributes.map(
+      (attribute) => mappedNames[attribute.name] ?? attribute.name,
+    );
+    const unfilled: string[] = getShapeProperties(shape)
+      .filter((entry) => isRequired(entry) && !editorOwned.includes(entry.attribute.name))
+      .map((entry) => `"${entry.attribute.name}"`);
+    const missing: string[] = [
+      ...(unfilled.length > 0 ? [`the required properties ${unfilled.join(", ")}`] : []),
+      ...(requiresReferences(context, shape) ? ["the required references"] : []),
+    ];
+
+    return missing.length > 0
+      ? [
+          {
+            severity: "warning",
+            path: `editors.text.mappings[${index}] (${mapping.native})`,
+            message: `the editor creates "${shape.type}" without asking for ${missing.join(" and ")}, so saving it always fails`,
+            ref: mapping.annotation,
+          },
+        ]
+      : [];
+  });
 }
 
 /**

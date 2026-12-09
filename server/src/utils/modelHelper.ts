@@ -131,6 +131,21 @@ export function getBaseNodeRef(context: ModelContext, nodeRef: string): string |
 }
 
 /**
+ * The lineage of a node type as qualified refs, from the node type itself up to its RAMEN base node (the reverse of
+ * `getNodeLineage`). Used to try the most specific declarations first, e.g. in {@linkcode resolveRelationRef}.
+ *
+ * @param {ModelContext} context - The model context.
+ * @param {string} nodeRef - Qualified ref of the node type.
+ * @returns {string[]} The qualified refs, most specific first, the RAMEN base node last.
+ */
+function lineageRefsOf(context: ModelContext, nodeRef: string): string[] {
+  return context.model
+    .getNodeLineage(nodeRef)
+    .map((item) => `${item.modelId}:${item.nodeId}`)
+    .reverse();
+}
+
+/**
  * The refinements of a RAMEN base node (base nodes themselves excluded), in model order.
  *
  * @param {ModelContext} context - The model context.
@@ -656,29 +671,36 @@ function resolveDeclaredRelationRef(context: ModelContext, fromRef: string, type
 }
 
 /**
- * Resolves a relationship to its relation definition: the one declared between the classifiers of its ends (see
- * {@linkcode resolveDeclaredRelationRef}), else the one between their RAMEN base nodes. Refinements inherit the base
- * relations, so e.g. a refined Content type is `PART_OF` a refined Collection type through RAMEN's Content → Collection.
+ * Resolves a relationship to its relation definition: the one declared between the classifiers of its ends, else the
+ * first one declared between their ancestors (most specific first, RAMEN base nodes last), which refinements inherit.
  *
  * @param {ModelContext} context - The model context.
  * @param {string} fromRef - Classifier ref of the start node.
  * @param {string} type - The relationship type in the database (`HAS_ANNOTATION`, `REFERS_TO`, `PART_OF`).
  * @param {string} toRef - Classifier ref of the end node.
  * @returns {RefResolution} The qualified ref of the relation definition, or `null` with the problem of the declared
- *   lookup if neither matches.
+ *   lookup.
  */
 export function resolveRelationRef(context: ModelContext, fromRef: string, type: string, toRef: string): RefResolution {
   const resolution: RefResolution = resolveDeclaredRelationRef(context, fromRef, type, toRef);
-  const baseFromRef: string | undefined = getBaseNodeRef(context, fromRef);
-  const baseToRef: string | undefined = getBaseNodeRef(context, toRef);
 
-  if (resolution.ref || !baseFromRef || !baseToRef || (baseFromRef === fromRef && baseToRef === toRef)) {
+  if (resolution.ref) {
     return resolution;
   }
 
-  const baseResolution: RefResolution = resolveDeclaredRelationRef(context, baseFromRef, type, baseToRef);
+  for (const ancestorFromRef of lineageRefsOf(context, fromRef)) {
+    for (const ancestorToRef of lineageRefsOf(context, toRef)) {
+      if (ancestorFromRef !== fromRef || ancestorToRef !== toRef) {
+        const ancestorResolution: RefResolution = resolveDeclaredRelationRef(context, ancestorFromRef, type, ancestorToRef);
 
-  return baseResolution.ref ? baseResolution : resolution;
+        if (ancestorResolution.ref) {
+          return ancestorResolution;
+        }
+      }
+    }
+  }
+
+  return resolution;
 }
 
 /** Qualified refs of the RAMEN Content node and its refinements */

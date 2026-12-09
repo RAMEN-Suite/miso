@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { DataTypes, RAMEN_ELEMENT, RamenModel, Relation } from "@ramen-suite/core";
+import { DataTypes, RAMEN_ELEMENT, RAMEN_MODEL, RamenModel, Relation } from "@ramen-suite/core";
 import { BASE_NODE_LABEL_BY_REF, BASE_NODE_LABELS, BASE_NODE_REF } from "../../../../src/config/ramen";
 import type { ModelAnnotationShape, ModelAttribute, ModelContext } from "../../../../src/models/types";
 import { checkConfig, parseMisoConfig, type ConfigFinding } from "../../../../src/schemas/misoConfig.schema";
@@ -16,6 +16,7 @@ import {
   getReferenceTargetRefs,
   requiresReferences,
   resolveClassifierRef,
+  resolveRelationRef,
   resolveShapeRef,
   getTextShapes,
 } from "../../../../src/utils/helper/modelHelper";
@@ -212,7 +213,14 @@ function buildReferenceTestModel(personBounds = { lowerBound: 0, upperBound: 1 }
 
   return {
     context: createModelContext(config, model),
-    refs: { letter: ref(letter), person: ref(person), saint: ref(saint), rs: ref(rs.element) },
+    refs: {
+      family: ref(family),
+      letter: ref(letter),
+      person: ref(person),
+      refersToPerson: ref(refersToPerson),
+      saint: ref(saint),
+      rs: ref(rs.element),
+    },
   };
 }
 
@@ -260,6 +268,29 @@ describe("getReferenceTargetRefs, getMissingReferences", () => {
   test("keeps the targets of an unbounded rule", () => {
     expect(getReferenceTargetRefs(reference.context, shape, [reference.refs.letter, reference.refs.letter]).toSorted()).toEqual(
       [reference.refs.person, reference.refs.letter].toSorted(),
+    );
+  });
+});
+
+describe("resolveRelationRef", () => {
+  const reference = buildReferenceTestModel();
+
+  test("a reference to a refinement resolves to the relation declared for its ancestor", () => {
+    expect(resolveRelationRef(reference.context, reference.refs.family, "REFERS_TO", reference.refs.saint)).toEqual({
+      ref: reference.refs.refersToPerson,
+    });
+  });
+
+  test("falls back to the relation of the RAMEN base nodes", () => {
+    const collectionPartOfCollection = RAMEN_MODEL.relations.find(
+      (relation) =>
+        relation.name === "PART_OF" &&
+        relation.from.nodeId === RAMEN_ELEMENT.COLLECTION &&
+        relation.to.nodeId === RAMEN_ELEMENT.COLLECTION,
+    );
+
+    expect(resolveRelationRef(reference.context, reference.refs.letter, "PART_OF", reference.refs.letter).ref).toBe(
+      `${RAMEN_MODEL.id}:${collectionPartOfCollection?.id}`,
     );
   });
 });

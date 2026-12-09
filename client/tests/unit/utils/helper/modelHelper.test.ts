@@ -14,6 +14,7 @@ import {
   getNodeConfig,
   isVisible,
   getReferenceTargetRefs,
+  requiresParent,
   requiresReferences,
   resolveClassifierRef,
   resolveRelationRef,
@@ -293,6 +294,46 @@ describe("resolveRelationRef", () => {
     expect(resolveRelationRef(reference.context, reference.refs.letter, "PART_OF", reference.refs.letter).ref).toBe(
       `${RAMEN_MODEL.id}:${collectionPartOfCollection?.id}`,
     );
+  });
+});
+
+describe("requiresParent", () => {
+  const edition = RamenModel.create("Parent test");
+  const volume = edition.createNode({ name: "Volume", refines: RAMEN_ELEMENT.COLLECTION }).element;
+  const letter = edition.createNode({ name: "Letter", refines: RAMEN_ELEMENT.COLLECTION }).element;
+  const draftLetter = edition.createNode({ name: "DraftLetter", refines: letter }).element;
+  const text = edition.createNode({ name: "Text", refines: RAMEN_ELEMENT.CONTENT }).element;
+  const letterInVolume: Relation = edition.partOf(letter, volume).element;
+  const { mappings, classifiers } = addNativeShapes(edition, text);
+  const file = edition.export();
+  const modelId: string = edition.getModel().id;
+  const ref = (element: { id: string }): string => `${modelId}:${element.id}`;
+
+  // `partOf` has no bounds option: every Letter needs a Volume
+  const relations = file.relations.map((relation) =>
+    relation.id === letterInVolume.id
+      ? { ...relation, to: { ...relation.to, bounds: { lowerBound: 1, upperBound: 1 } } }
+      : relation,
+  );
+
+  const { config, model } = parseMisoConfig({
+    $schema: "https://ramen-schema.org/miso/1.0.0/config.schema.json",
+    id: "parentTest",
+    model: { ...file, relations },
+    general: { templates: [] },
+    elements: { classifiers, annotations: {} },
+    editors: { text: { mappings } },
+  });
+  const parentContext: ModelContext = createModelContext(config, model);
+
+  test("a type whose PART_OF requires a parent, and its refinements, can't be at the top level", () => {
+    expect(requiresParent(parentContext, ref(letter))).toBe(true);
+    expect(requiresParent(parentContext, ref(draftLetter))).toBe(true);
+  });
+
+  test("RAMEN's base PART_OF requires no parent", () => {
+    expect(requiresParent(parentContext, ref(volume))).toBe(false);
+    expect(requiresParent(parentContext, ref(text))).toBe(false);
   });
 });
 

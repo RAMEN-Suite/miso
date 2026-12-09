@@ -827,6 +827,25 @@ function relationSuperRefsOf(context: ModelContext, ref: string, seen = new Set<
 }
 
 /**
+ * Whether nodes of a type must be part of a Collection: a `PART_OF` relation from the type or a type it refines
+ * requires at least one parent (lower bound of `to` above 0).
+ *
+ * @param {ModelContext} context - The model context.
+ * @param {string} nodeRef - Qualified ref of the node type.
+ * @returns {boolean} `true` if a node of the type can't be created at the top level.
+ */
+export function requiresParent(context: ModelContext, nodeRef: string): boolean {
+  const lineageRefs = new Set<string>(lineageRefsOf(context, nodeRef));
+
+  return context.config.model.relations.some(
+    (relation) =>
+      relation.name === "PART_OF" &&
+      relation.to.bounds.lowerBound > 0 &&
+      lineageRefs.has(qualify(relation.from.nodeId, relation.modelId)),
+  );
+}
+
+/**
  * Whether an annotation shape requires at least one reference (a `REFERS_TO` rule with a lower bound above 0).
  *
  * @param {ModelContext} context - The model context.

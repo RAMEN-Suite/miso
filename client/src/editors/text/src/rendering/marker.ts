@@ -144,8 +144,6 @@ function createIconElement(icon: IconSpecInput): HTMLElement | null {
     return createLucideIconElement(icon.name);
   } else if (icon.kind === "url") {
     return createUrlIconElement(icon.url);
-  } else if (icon.kind === "svg") {
-    return createSvgIconElement(icon.svg);
   }
 
   return null;
@@ -182,30 +180,6 @@ function createUrlIconElement(url: string): HTMLImageElement {
 
   // Replaced by the fallback if the URL can't be loaded
   element.addEventListener("error", () => element.replaceWith(createFallbackElement()), { once: true });
-
-  return element;
-}
-
-/**
- * Creates an icon from raw SVG markup. The markup comes from the project configuration, which is supplied by whoever
- * deploys the app.
- *
- * @param {string} svg The raw SVG markup.
- * @returns {HTMLSpanElement | null} The icon element, or `null` if the markup contains no SVG element.
- */
-function createSvgIconElement(svg: string): HTMLSpanElement | null {
-  const element: HTMLSpanElement = document.createElement("span");
-
-  element.innerHTML = svg;
-
-  const svgElement: SVGSVGElement | null = element.querySelector("svg");
-
-  if (!svgElement) {
-    return null;
-  }
-
-  Object.assign(element.style, ICON_CONTENT_STYLES);
-  Object.assign(svgElement.style, ICON_CONTENT_STYLES);
 
   return element;
 }

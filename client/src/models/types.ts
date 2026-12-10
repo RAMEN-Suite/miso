@@ -50,7 +50,6 @@ export type {
   NativeType,
   NodeAppearance,
   NodeConfig,
-  SvgIconSpec,
   TextAnnotationAppearance,
   TextEditorSettings,
   UrlIconSpec,

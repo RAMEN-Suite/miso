@@ -99,7 +99,6 @@ const mappingSchema = z
 const iconSpecSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("lucide"), name: z.string() }),
   z.strictObject({ kind: z.literal("url"), url: z.string() }),
-  z.strictObject({ kind: z.literal("svg"), svg: z.string() }),
 ]);
 
 const iconSpecInputSchema = z.union([z.string(), iconSpecSchema]);

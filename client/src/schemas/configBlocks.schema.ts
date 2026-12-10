@@ -18,22 +18,16 @@ const lucideIconSpecSchema = z.strictObject({
 
 const urlIconSpecSchema = z.strictObject({
   kind: z.literal("url"),
-  /** URL of the icon. */
+  /** URL of the icon image: a link (`https:`) or an embedded image (`data:`, RFC 2397). */
   url: z.string(),
 });
 
-const svgIconSpecSchema = z.strictObject({
-  kind: z.literal("svg"),
-  /** Raw SVG markup. */
-  svg: z.string(),
-});
-
-const iconSpecSchema = z.discriminatedUnion("kind", [lucideIconSpecSchema, urlIconSpecSchema, svgIconSpecSchema]);
+const iconSpecSchema = z.discriminatedUnion("kind", [lucideIconSpecSchema, urlIconSpecSchema]);
 
 const iconSpecInputSchema = z
   .union([z.string(), iconSpecSchema])
   .describe(
-    "Icon of the type in the toolbar, lists and the hierarchy: a Lucide icon name (e.g. folder-open), an image URL or raw SVG markup.",
+    "Icon of the type in the toolbar, lists and the hierarchy: a Lucide icon name (e.g. folder-open) or an image URL (a link or an embedded data URL). Images keep their own colours.",
   );
 
 /** The kinds of icons, from the schema */
@@ -42,17 +36,14 @@ export const ICON_KINDS = iconSpecSchema.options.map((option) => option.shape.ki
 /** An icon from the Lucide set. */
 export type LucideIconSpec = z.infer<typeof lucideIconSpecSchema>;
 
-/** An icon loaded from an external URL. */
+/** An icon image from a URL, a link or an embedded data URL. */
 export type UrlIconSpec = z.infer<typeof urlIconSpecSchema>;
-
-/** Raw inline SVG markup. */
-export type SvgIconSpec = z.infer<typeof svgIconSpecSchema>;
 
 /**
  * Description of an icon that can be injected by the configuration to describe annotation types,
  * RAMEN node refinements etc.
  *
- * Can be configured in different ways, e.g. as a Lucide icon name, a URL, or a SVG icon.
+ * Configured as a Lucide icon name or an image URL.
  */
 export type IconSpec = z.infer<typeof iconSpecSchema>;
 

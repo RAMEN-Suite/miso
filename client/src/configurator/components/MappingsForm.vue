@@ -35,7 +35,7 @@ watch(
     if (shapeRef) {
       await nextTick();
       root.value
-        ?.querySelector(`[data-annotation="${CSS.escape(shapeRef)}"]`)
+        ?.querySelector(`[data-shape="${CSS.escape(shapeRef)}"]`)
         ?.scrollIntoView({ behavior: "smooth", block: "center" });
     }
   },
@@ -78,7 +78,7 @@ function nativeAttributesOf(native: NativeType): string[] {
 
 /** The properties of a mapping's shape as dropdown entries (attribute refs), after the empty one */
 function propertiesOf(mapping: ConfigMapping): SelectEntry<string>[] {
-  const shape = findShape(ctx.value, mapping.annotation);
+  const shape = findShape(ctx.value, mapping.shape);
 
   return withEmptyEntry(
     shape?.properties.map((property) => ({ label: property.name, value: `${shape.modelId}:${property.id}` })) ?? [],
@@ -90,7 +90,7 @@ function findingsOf(index: number, mapping: ConfigMapping): ConfigFinding[] {
   return findings.value.filter(
     (finding) =>
       finding.path.startsWith(`editors.text.mappings[${index}]`) ||
-      (finding.ref === mapping.annotation && finding.path.startsWith("Annotation shape")),
+      (finding.ref === mapping.shape && finding.path.startsWith("Annotation shape")),
   );
 }
 
@@ -123,7 +123,7 @@ function setShape(slot: MappingSlot, ref: string | null | undefined): void {
     return;
   }
 
-  const mapping: ConfigMapping = { native: slot.native, annotation: ref, type: findShape(ctx.value, ref)?.type ?? "" };
+  const mapping: ConfigMapping = { native: slot.native, shape: ref, name: findShape(ctx.value, ref)?.type ?? "" };
 
   if (slot.mapping) {
     mappings[slot.index] = mapping;
@@ -170,10 +170,10 @@ function setAttribute(index: number, nativeAttribute: string, attributeRef: stri
     <div
       v-for="slot in slots"
       :key="slot.native"
-      :data-annotation="slot.mapping?.annotation"
+      :data-shape="slot.mapping?.shape"
       class="rounded border p-3 flex flex-col gap-2 transition-colors duration-500"
       :class="
-        slot.mapping && highlightedRef === slot.mapping.annotation
+        slot.mapping && highlightedRef === slot.mapping.shape
           ? 'border-blue-500 bg-blue-50'
           : slot.mapping
             ? 'border-slate-200'
@@ -188,7 +188,7 @@ function setAttribute(index: number, nativeAttribute: string, attributeRef: stri
         <span class="text-slate-500">is</span>
         <Select
           :aria-label="`Annotation shape of ${slot.native}`"
-          :model-value="slot.mapping?.annotation"
+          :model-value="slot.mapping?.shape"
           :options="shapeEntries"
           option-label="label"
           option-value="value"
@@ -196,7 +196,7 @@ function setAttribute(index: number, nativeAttribute: string, attributeRef: stri
           filter
           placeholder="Not mapped"
           size="small"
-          :invalid="!!slot.mapping && !findShape(ctx, slot.mapping.annotation)"
+          :invalid="!!slot.mapping && !findShape(ctx, slot.mapping.shape)"
           @update:model-value="setShape(slot, $event)"
         />
 

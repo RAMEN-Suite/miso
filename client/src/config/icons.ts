@@ -3,8 +3,8 @@ import { BASE_NODE_REF } from "./ramen";
 import { getNodeConfig, getShapeConfig, resolveClassifierRef, shapeRefOf } from "../utils/helper/modelHelper";
 import { nativeTypeIcon } from "../editors/text/src/config/constants";
 
-/** Used for nodes whose labels can't be resolved to a node type (invalid data). */
-const FALLBACK_NODE_ICON: IconSpec = { kind: "lucide", name: "circle-question-mark" };
+/** Used for nodes whose labels can't be resolved to a node type (invalid data), and for images that don't load. */
+export const FALLBACK_NODE_ICON: IconSpec = { kind: "lucide", name: "circle-question-mark" };
 
 /** Default icons of the RAMEN base nodes, by their qualified refs. Used when no icon is configured along a lineage. */
 export const BASE_NODE_ICONS: Readonly<Record<string, IconSpec>> = {
@@ -33,7 +33,7 @@ export function resolveAnnotationIcon(shape: ModelAnnotationShape | undefined): 
   }
 
   const shapeRef: string = shapeRefOf(shape);
-  const native = iconContext.config.editors.text.mappings.find((mapping) => mapping.annotation === shapeRef)?.native;
+  const native = iconContext.config.editors.text.mappings.find((mapping) => mapping.shape === shapeRef)?.native;
 
   if (native) {
     return nativeTypeIcon(native);
@@ -83,7 +83,7 @@ function getClassifierIcon(context: ModelContext, classifierRef: string): IconSp
 }
 
 /**
- * Normalizes the possible icon configurations (lucide icon name, raw SVG or external URL) into the canonical {@link IconSpec}.
+ * Normalizes the possible icon configurations (Lucide icon name or image URL) into the canonical {@link IconSpec}.
  *
  * @param {IconSpecInput | undefined} input - The raw value, e.g. from a configuration file.
  * @returns {IconSpec | null} The normalized spec, or `null` when the input is missing or malformed.
@@ -114,10 +114,6 @@ export function normalizeIconSpec(input: IconSpecInput | undefined): IconSpec | 
 
   if (input.kind === "url" && typeof input.url === "string" && input.url.trim() !== "") {
     return { kind: "url", url: input.url.trim() };
-  }
-
-  if (input.kind === "svg" && typeof input.svg === "string" && input.svg.trim() !== "") {
-    return { kind: "svg", svg: input.svg };
   }
 
   console.warn("Invalid icon spec, ignoring:", input);

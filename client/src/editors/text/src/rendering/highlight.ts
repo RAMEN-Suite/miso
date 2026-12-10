@@ -1,4 +1,4 @@
-import type { AnnotationAppearance, AppearanceOverride, HighlightTextStyle } from "../external";
+import type { TextAnnotationAppearance, AppearanceOverride, HighlightTextStyle } from "../external";
 
 /**
  * Highlights of range annotations as inline CSS. Pure functions of the appearance and the annotation's properties, so
@@ -11,18 +11,18 @@ import type { AnnotationAppearance, AppearanceOverride, HighlightTextStyle } fro
  * Returns the inline style of a range annotation's decoration. The highlights of all variants matching the
  * annotation's property values are merged onto the highlight of the annotation type, in config order.
  *
- * @param {AnnotationAppearance | undefined} appearance The appearance of the annotation type, with property names in
+ * @param {TextAnnotationAppearance | undefined} appearance The appearance of the annotation type, with property names in
  *   `variants` (see `toEditorAppearance`).
  * @param {Readonly<Record<string, unknown>>} properties The annotation's properties.
  * @returns {string} The inline style, or an empty string if no highlight is configured.
  *
  * @example
  * const appearance = {
- *   highlight: { kind: "properties", fontWeight: "bold" },
+ *   highlight: { kind: "style", fontWeight: "bold" },
  *   variants: [
  *     {
  *       property: "rend",
- *       values: { i: { highlight: { kind: "properties", fontStyle: "italic" } } },
+ *       values: { i: { highlight: { kind: "style", fontStyle: "italic" } } },
  *     },
  *   ],
  * };
@@ -34,7 +34,7 @@ import type { AnnotationAppearance, AppearanceOverride, HighlightTextStyle } fro
  * "font-weight: bold; font-style: italic"
  */
 export function getHighlightStyle(
-  appearance: AnnotationAppearance | undefined,
+  appearance: TextAnnotationAppearance | undefined,
   properties: Readonly<Record<string, unknown>>,
 ): string {
   let merged: HighlightTextStyle | undefined = appearance?.highlight;
@@ -62,7 +62,7 @@ export function getHighlightStyle(
  * @returns {string} The CSS declarations, or an empty string if there is no highlight.
  *
  * @example
- * highlightToDeclarations({ kind: "properties", fontWeight: "bold", fontStyle: "italic" });
+ * highlightToDeclarations({ kind: "style", fontWeight: "bold", fontStyle: "italic" });
  *
  * // Returns
  *

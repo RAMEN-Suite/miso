@@ -49,7 +49,7 @@ const FIELDS: (StyleField & { key: StyleKey })[] = HIGHLIGHT_STYLE_KEYS.map((key
  * @param {string | undefined} value - The CSS value, empty to remove it.
  */
 function setValue(key: StyleKey, value: string | undefined): void {
-  const next: HighlightTextStyle | undefined = withKey(props.modelValue ?? { kind: "properties" }, key, value?.trim());
+  const next: HighlightTextStyle | undefined = withKey(props.modelValue ?? { kind: "style" }, key, value?.trim());
 
   emit("update:modelValue", next && Object.keys(next).some((k) => k !== "kind") ? next : undefined);
 }

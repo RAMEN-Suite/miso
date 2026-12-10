@@ -22,15 +22,16 @@ export interface ConfigElementEntry {
 /** An entry of `editors.text.mappings`: a native editor type and the annotation shape (qualified ref) that implements it */
 export interface ConfigMapping {
   native: string;
-  annotation: string;
-  type: string;
+  shape: string;
+  name: string;
   /** Native attribute -> attribute ref of the shape property that holds it */
   attributes?: Record<string, string>;
 }
 
 /**
  * The Miso config: the raw RAMEN model and the app's settings of its elements, keyed by qualified ref (`<modelId>:<id>`).
- * The model is validated and read by RAMEN core, the settings and their refs by `checkConfigSettings`.
+ * The model is validated and read by RAMEN core, the settings and their refs by `checkConfigSettings`. The file only
+ * needs `$schema`, `id` and `model`; missing sections are filled with their defaults on load, so this type has all.
  */
 export interface IMisoConfig {
   /** The config format and its version, e.g. `https://ramen-schema.org/miso/1.0.0/config.schema.json` */

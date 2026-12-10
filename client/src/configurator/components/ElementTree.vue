@@ -168,7 +168,7 @@ const mappingCounts = computed<{ problems: number; warnings: number }>(() => {
 
 /** The native type of each mapped annotation shape */
 const nativeByShapeRef = computed<Map<string, string>>(
-  () => new Map((draft.value?.editors.text.mappings ?? []).map((mapping) => [mapping.annotation, mapping.native])),
+  () => new Map((draft.value?.editors.text.mappings ?? []).map((mapping) => [mapping.shape, mapping.native])),
 );
 
 function statusOf(row: TreeRow): RowStatus {

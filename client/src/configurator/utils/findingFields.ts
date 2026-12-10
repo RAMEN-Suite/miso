@@ -1,7 +1,7 @@
 import type { ConfigFinding } from "../external";
 
 /** A control of an element's form that findings can point to; the form shows them below it */
-export type FindingField = "extent" | "representation" | "shortcut" | "styling" | "variants" | "attributes";
+export type FindingField = "extent" | "group" | "shortcut" | "styling" | "variants" | "attributes";
 
 /** The path of an entry, e.g. `elements.annotations["<ref>"] ("name")`, and what follows it */
 const ENTRY_PATH_PATTERN: RegExp = /^elements\.\w+\["[^"]*"\] \("[^"]*"\)(.*)$/;
@@ -19,19 +19,16 @@ export function fieldsOf(finding: ConfigFinding): FindingField[] {
     return ["attributes"];
   } else if (rest === undefined) {
     return [];
-  } else if (rest === ".editing") {
-    // Extent and representation missing, the message says which
-    return ["extent", "representation"];
-  } else if (rest.startsWith(".editing.extent")) {
+  } else if (rest.startsWith(".editors.text.appearance.variants")) {
+    return ["variants"];
+  } else if (rest.startsWith(".editors.text.appearance")) {
+    return ["styling"];
+  } else if (rest.startsWith(".editors.text")) {
     return ["extent"];
-  } else if (rest.startsWith(".editing.representation")) {
-    return ["representation"];
+  } else if (rest.startsWith(".group")) {
+    return ["group"];
   } else if (rest.startsWith(".controls.shortcut")) {
     return ["shortcut"];
-  } else if (rest.startsWith(".appearance.variants")) {
-    return ["variants"];
-  } else if (rest.startsWith(".appearance.highlight") || rest.startsWith(".appearance.marker")) {
-    return ["styling"];
   }
 
   return [];

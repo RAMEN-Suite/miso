@@ -1,11 +1,13 @@
 import type { Attribute } from "@ramen-suite/core";
 import {
+  getAttributeConfig,
   getOptions,
   getShapeProperties,
   getTypeRef,
   type AttributeOwner,
   type ModelAnnotationShape,
   type ModelContext,
+  type SystemAttribute,
 } from "../external";
 /** An attribute an element declares itself */
 export interface AttributeRow {
@@ -25,6 +27,8 @@ export interface AttributeRow {
   isList: boolean;
   /** Read-only in the model */
   isReadOnly: boolean;
+  /** The system attribute it is mapped to in the config */
+  system?: SystemAttribute;
 }
 
 /**
@@ -57,6 +61,7 @@ export function attributeRowsOf(context: ModelContext, owner: AttributeOwner): A
         isRequired: attribute.bounds.lowerBound >= 1,
         isList: attribute.bounds.upperBound !== 1,
         isReadOnly: attribute.isReadOnly === true,
+        system: getAttributeConfig(context, { attribute, ownerRef })?.system,
       };
     });
 }

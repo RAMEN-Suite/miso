@@ -1,16 +1,22 @@
 import { describe, expect, test } from "vitest";
 import { RAMEN_ELEMENT, RamenModel, type RamenFile } from "@ramen-suite/core";
 import { testConfig } from "../../fixtures/config";
-import { parseMisoConfig, type MisoConfig } from "../../../src/schemas/misoConfig.schema";
+import { checkConfig, parseMisoConfig, type MisoConfig } from "../../../src/schemas/misoConfig.schema";
 import {
   editAnnotationEntry,
   pruneGoneEntries,
   refreshNameHints,
   serializeConfig,
+  putStyles,
   setContentMedium,
+  setSystemAttribute,
+  setTextSettings,
+  takeStyles,
   toExportConfig,
   withKey,
+  type AnnotationEntry,
 } from "../../../src/configurator/utils/configUpdate";
+import { textAppearanceOf } from "../../../src/utils/helper/appearance";
 
 /** A deep copy of the test config, to change */
 function copyOfTestConfig(): MisoConfig {
@@ -55,22 +61,76 @@ describe("toExportConfig", () => {
 
   test("writes the top-level keys in a fixed order", () => {
     const config: MisoConfig = copyOfTestConfig();
+    config.meta = { description: "Test" };
+    config.general.templates = [{}];
     const shuffled = Object.fromEntries(Object.entries(config).reverse()) as MisoConfig;
 
-    expect(Object.keys(toExportConfig(shuffled))).toEqual(["$schema", "id", "model", "general", "elements", "editors"]);
+    expect(Object.keys(toExportConfig(shuffled))).toEqual(["$schema", "id", "meta", "model", "general", "elements", "editors"]);
+  });
+
+  test("leaves out empty sections, which read as empty again", () => {
+    const config: MisoConfig = copyOfTestConfig();
+    config.elements.classifiers = {};
+    config.elements.annotations = {};
+
+    const exported = toExportConfig(config) as Partial<MisoConfig>;
+
+    expect(exported.general).toBeUndefined();
+    expect(exported.elements).toBeUndefined();
+    expect(exported.editors?.text.mappings).toEqual(config.editors.text.mappings);
+
+    // Without the classifier entries the Content medium is missing, a problem of its own; only the sections matter here
+    const reparsed = checkConfig(JSON.parse(serializeConfig(config)));
+
+    expect(reparsed.config?.general).toEqual({ templates: [] });
+    expect(reparsed.config?.elements).toEqual({ classifiers: {}, annotations: {} });
   });
 
   test("the export is a valid config with the model unchanged", () => {
     const config: MisoConfig = copyOfTestConfig();
 
     editAnnotationEntry(config, shapeRef(config, "add"), "add", (entry) => {
-      entry.appearance = { highlight: { kind: "properties", color: "#2563eb" } };
+      entry.editors = { text: { extent: "range", appearance: { highlight: { kind: "style", color: "#2563eb" } } } };
     });
 
     const parsed = parseMisoConfig(JSON.parse(serializeConfig(config)));
 
     expect(parsed.config.model).toEqual(testConfig.config.model);
-    expect(parsed.config.elements.annotations[shapeRef(config, "add")]?.appearance?.highlight?.color).toBe("#2563eb");
+    expect(textAppearanceOf(parsed.config.elements.annotations[shapeRef(config, "add")]?.editors?.text)?.highlight?.color).toBe("#2563eb");
+  });
+});
+
+describe("text editor settings", () => {
+  test("setTextSettings writes range for styles without an extent, drops empty settings and appearances of blocks", () => {
+    const entry: AnnotationEntry = { name: "add" };
+
+    setTextSettings(entry, undefined, { highlight: { kind: "style", color: "red" } });
+    expect(entry.editors?.text).toEqual({ extent: "range", appearance: { highlight: { kind: "style", color: "red" } } });
+
+    setTextSettings(entry, "blocks", textAppearanceOf(entry.editors?.text));
+    expect(entry.editors?.text).toEqual({ extent: "blocks" });
+
+    setTextSettings(entry, undefined, undefined);
+    expect(entry.editors).toBeUndefined();
+  });
+
+  test("styles taken out for another extent come back with their variants", () => {
+    const entry: AnnotationEntry = { name: "add" };
+    const highlight = { kind: "style" as const, color: "red" };
+
+    setTextSettings(entry, "range", {
+      highlight,
+      variants: [{ property: "a:b", values: { x: { highlight } } }],
+    });
+
+    const taken = takeStyles(entry, "highlight");
+
+    setTextSettings(entry, "zeroPoint", textAppearanceOf(entry.editors?.text));
+    expect(entry.editors?.text).toEqual({ extent: "zeroPoint" });
+
+    setTextSettings(entry, "range", textAppearanceOf(entry.editors?.text));
+    putStyles(entry, "highlight", taken ?? { variants: [] });
+    expect(textAppearanceOf(entry.editors?.text)).toEqual({ highlight, variants: [{ property: "a:b", values: { x: { highlight } } }] });
   });
 });
 
@@ -118,18 +178,38 @@ describe("setContentMedium", () => {
   });
 });
 
+describe("setSystemAttribute", () => {
+  test("creates the attribute entry with its name hint and removes the mapping again", () => {
+    const entry: AnnotationEntry = { name: "persName" };
+
+    setSystemAttribute(entry, "m:a", "seen", "MODIFIED_AT");
+    expect(entry.attributes).toEqual({ "m:a": { name: "seen", system: "MODIFIED_AT" } });
+
+    setSystemAttribute(entry, "m:a", "seen", undefined);
+    expect(entry.attributes).toEqual({ "m:a": { name: "seen" } });
+  });
+
+  test("keeps the attribute's other settings", () => {
+    const entry: AnnotationEntry = { name: "persName", attributes: { "m:a": { name: "seen", hidden: true } } };
+
+    setSystemAttribute(entry, "m:a", "seen", "CREATED_AT");
+    setSystemAttribute(entry, "m:a", "seen", undefined);
+    expect(entry.attributes).toEqual({ "m:a": { name: "seen", hidden: true } });
+  });
+});
+
 describe("name hints and gone entries", () => {
   test("refreshNameHints takes the names from the model", () => {
     const config: MisoConfig = copyOfTestConfig();
     const ref: string = shapeRef(config, "add");
 
     config.elements.annotations[ref].name = "outdated";
-    config.editors.text.mappings[0].type = "outdated";
+    config.editors.text.mappings[0].name = "outdated";
 
     const refreshed: MisoConfig = refreshNameHints(config);
 
     expect(refreshed.elements.annotations[ref].name).toBe("add");
-    expect(refreshed.editors.text.mappings[0].type).not.toBe("outdated");
+    expect(refreshed.editors.text.mappings[0].name).not.toBe("outdated");
     expect(config.elements.annotations[ref].name).toBe("outdated");
   });
 
@@ -141,5 +221,18 @@ describe("name hints and gone entries", () => {
 
     expect(pruned.elements.annotations[removedRef]).toBeUndefined();
     expect(pruned.elements.annotations[shapeRef(config, "add")]).toBeDefined();
+  });
+});
+
+describe("optional sections", () => {
+  test("a config with only $schema, id and model parses with empty sections", () => {
+    const { $schema, id, model } = copyOfTestConfig();
+    const result = checkConfig({ $schema, id, model });
+
+    expect(result.config?.general).toEqual({ templates: [] });
+    expect(result.config?.elements).toEqual({ classifiers: {}, annotations: {} });
+    expect(result.config?.editors).toEqual({ text: { mappings: [] } });
+    // What the model needs is a check: its text Contents need the native mappings
+    expect(result.findings.some((finding) => finding.path === "editors.text.mappings")).toBe(true);
   });
 });

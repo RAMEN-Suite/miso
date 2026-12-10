@@ -24,8 +24,8 @@ export type NativeTypeAttribute = Pick<Attribute, "name" | "typeId" | "bounds"> 
  * properties and settings (appearance, shortcut ...). Only the values here can't be changed by it.
  */
 export interface NativeTypeConfig {
-  /** How annotations of the type extend in the text */
-  extent: AnnotationExtent;
+  /** How annotations of the type extend in the text; native types never classify blocks */
+  extent: Exclude<AnnotationExtent, "blocks">;
   /** The attributes the editor sets itself, in RAMEN terms */
   attributes: NativeTypeAttribute[];
   /** The icon of the type, e.g. `pilcrow` (Lucide shorthand); a mapped shape shows it instead of an icon of its own */
@@ -46,6 +46,16 @@ export interface NativeShape {
   /** The annotation shape, e.g. the one with the type `p` */
   shape: ModelAnnotationShape;
 }
+
+/**
+ * How the editor represents an annotation, derived from the config (see `getAnnotationRepresentation` of the config
+ * store):
+ * - `structure`: document scaffolding (paragraph, heading, table, hardBreak ...): shapes mapped to a native type.
+ * - `blockClassification`: adds meaning to whole blocks (opener, closer ...) without creating or containing them, like
+ *    the Web Annotation motivation `classifying`: shapes with the extent `blocks`.
+ * - `inline`: an interpretation of a text range or position (font styling, commentaries, entities): all other shapes.
+ */
+export type TextAnnotationRepresentation = "structure" | "blockClassification" | "inline";
 
 /** Makes all properties of `T` readonly, recursively. */
 type DeepReadonly<T> = { readonly [K in keyof T]: T[K] extends object ? DeepReadonly<T[K]> : T[K] };
@@ -76,7 +86,7 @@ export interface ApiJson {
  *
  * @example
  * // Entry of editors.text.mappings
- * { "native": "tableCell", "annotation": "<modelId>:<cell id>", "type": "cell", "attributes": { "colspan": "<modelId>:<cols id>", "rowspan": "<modelId>:<rows id>" } }
+ * { "native": "tableCell", "shape": "<modelId>:<cell id>", "name": "cell", "attributes": { "colspan": "<modelId>:<cols id>", "rowspan": "<modelId>:<rows id>" } }
  *
  * // Resulting mapping
  * shapeByNative: {

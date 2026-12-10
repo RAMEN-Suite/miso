@@ -1,12 +1,33 @@
 import { z } from "zod";
 import type { Attribute, Constraint, RamenFile } from "@ramen-suite/core";
-import type { ConfigMapping, IMisoConfig } from "../models/IMisoConfig.js";
-import type { AttributeOwner, ConfigFinding, ContentMedium, ModelAnnotationShape, ModelContext } from "../models/types.js";
-import { BASE_NODE_REF } from "../utils/ramen.js";
-import { findAttribute, findShape, getNodeConfig, getRefinements, getShapesForNode, shapeRefOf } from "../utils/modelHelper.js";
+import type { ConfigMapping } from "../models/IMisoConfig.js";
+import { SYSTEM_ATTRIBUTE_TYPES, SYSTEM_ATTRIBUTES, type SystemAttribute } from "../constants.js";
+import type {
+  AttributeOwner,
+  ConfigFinding,
+  ContentMedium,
+  ModelAnnotationShape,
+  ModelAttribute,
+  ModelContext,
+} from "../models/types.js";
+import { BASE_NODE_REF, type AttributeValueType } from "../utils/ramen.js";
+import {
+  attributeRefOf,
+  findAttribute,
+  findShape,
+  getAttributeConfig,
+  getNodeAttributes,
+  getNodeConfig,
+  getRefinements,
+  getShapeProperties,
+  getShapesForNode,
+  getValueType,
+  isList,
+  shapeRefOf,
+} from "../utils/modelHelper.js";
 
 // Schemas of the settings in the config (`elements`, `editors.text.mappings`) and their checks against the model.
-// Mirrors `client/src/schemas/configBlocks.schema.ts`, `checkElements`/`checkMappings`/`checkRepresentations`/`checkContentMedia` in
+// Mirrors `client/src/schemas/configBlocks.schema.ts`, `checkElements`/`checkMappings`/`checkContentMedia` in
 // `client/src/schemas/misoConfig.schema.ts` and the native attributes in `NATIVE_TYPE_CONFIGS`
 // (`client/src/editors/text/src/config/constants.ts`); keep them in sync. Not mirrored: the types, since the server only
 // reads a few keys.
@@ -55,8 +76,8 @@ const NATIVE_TYPE_ATTRIBUTES: Readonly<Record<string, NativeTypeAttribute[]>> = 
 const mappingSchema = z
   .strictObject({
     native: z.enum(Object.keys(NATIVE_TYPE_ATTRIBUTES) as [string, ...string[]]),
-    annotation: z.string(),
-    type: z.string(),
+    shape: z.string(),
+    name: z.string(),
     attributes: z.record(z.string(), z.string()).optional(),
   })
   .superRefine((mapping, ctx) => {
@@ -78,15 +99,14 @@ const mappingSchema = z
 const iconSpecSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("lucide"), name: z.string() }),
   z.strictObject({ kind: z.literal("url"), url: z.string() }),
-  z.strictObject({ kind: z.literal("svg"), svg: z.string() }),
 ]);
 
 const iconSpecInputSchema = z.union([z.string(), iconSpecSchema]);
 
 // ----- Annotation styles -----
 
-const propertiesTextStyleSchema = z.strictObject({
-  kind: z.literal("properties"),
+const cssTextStyleSchema = z.strictObject({
+  kind: z.literal("style"),
   color: z.string().optional(),
   backgroundColor: z.string().optional(),
   fontWeight: z.string().optional(),
@@ -112,36 +132,52 @@ const mathTextStyleSchema = z.strictObject({
   display: mathDisplaySchema.optional(),
 });
 
-const highlightTextStyleSchema = z.discriminatedUnion("kind", [propertiesTextStyleSchema]);
+const highlightTextStyleSchema = z.discriminatedUnion("kind", [cssTextStyleSchema]);
 
 const markerStyleSchema = z.discriminatedUnion("kind", [iconStyleSchema, mathTextStyleSchema]);
 
 // ----- Annotation shapes -----
 
-const appearanceOverrideSchema = z.strictObject({
-  highlight: highlightTextStyleSchema.optional(),
-  marker: markerStyleSchema.optional(),
-});
+/**
+ * Variants of a text appearance, with overrides of one kind of style. `property` is the attribute ref of an annotation
+ * property.
+ *
+ * @param {T} overrideSchema - The schema of an override.
+ * @returns The schema of the variants.
+ */
+function variantsSchemaOf<T extends z.ZodType>(overrideSchema: T) {
+  return z.array(z.strictObject({ property: z.string(), values: z.record(z.string(), overrideSchema) }));
+}
 
-const annotationAppearanceSchema = z.strictObject({
-  icon: iconSpecInputSchema.optional(),
-  highlight: highlightTextStyleSchema.optional(),
-  marker: markerStyleSchema.optional(),
-  /** `property` is the attribute ref of an annotation property */
-  variants: z.array(z.strictObject({ property: z.string(), values: z.record(z.string(), appearanceOverrideSchema) })).optional(),
-});
+/** The text editor's settings of an annotation shape, by extent: `blocks` has no appearance */
+const textEditorSettingsSchema = z.discriminatedUnion("extent", [
+  z.strictObject({
+    extent: z.literal("range"),
+    appearance: z
+      .strictObject({
+        highlight: highlightTextStyleSchema.optional(),
+        variants: variantsSchemaOf(z.strictObject({ highlight: highlightTextStyleSchema.optional() })).optional(),
+      })
+      .optional(),
+  }),
+  z.strictObject({
+    extent: z.literal("zeroPoint"),
+    appearance: z
+      .strictObject({
+        marker: markerStyleSchema.optional(),
+        variants: variantsSchemaOf(z.strictObject({ marker: markerStyleSchema.optional() })).optional(),
+      })
+      .optional(),
+  }),
+  z.strictObject({ extent: z.literal("blocks") }),
+]);
 
 /** The settings of an annotation shape */
 const annotationShapeConfigSchema = z.strictObject({
   group: z.string().optional(),
   controls: z.strictObject({ shortcut: z.string().optional() }).optional(),
-  appearance: annotationAppearanceSchema.optional(),
-  editing: z
-    .strictObject({
-      extent: z.enum(["zeroPoint", "range"]).optional(),
-      representation: z.enum(["structure", "inline", "blockClassification"]).optional(),
-    })
-    .optional(),
+  appearance: z.strictObject({ icon: iconSpecInputSchema.optional() }).optional(),
+  editors: z.strictObject({ text: textEditorSettingsSchema.optional() }).optional(),
 });
 
 // ----- Node types and attributes -----
@@ -154,8 +190,8 @@ const classifierConfigSchema = z.strictObject({
 
 /** The settings of an attribute (or annotation shape property) */
 const attributeConfigSchema = z.strictObject({
-  visible: z.boolean().optional(),
-  editable: z.boolean().optional(),
+  hidden: z.boolean().optional(),
+  system: z.enum(SYSTEM_ATTRIBUTES).optional(),
 });
 
 // ----- Entries of `elements` -----
@@ -274,7 +310,7 @@ export function checkElements(model: RamenFile, elements: unknown): ConfigFindin
 
 /**
  * Checks the entries of `editors.text.mappings` (known native type, its attributes) against the model: the annotation
- * shape must exist (its `type` hint only warns), the mapped attribute refs must be properties of that shape, and the
+ * shape must exist (its name hint only warns), the mapped attribute refs must be properties of that shape, and the
  * shape must not override the editor's built-in attributes: each one must be a property of the shape (the mapped one,
  * otherwise the one with the built-in name) with the built-in type, cardinality and constraints. Shapes may add
  * properties of their own.
@@ -300,24 +336,24 @@ export function checkMappings(model: RamenFile, mappings: ConfigMapping[]): Conf
       return;
     }
 
-    const shape = model.annotations.find((candidate) => `${candidate.modelId}:${candidate.id}` === mapping.annotation);
+    const shape = model.annotations.find((candidate) => shapeRefOf(candidate) === mapping.shape);
 
     if (!shape) {
       findings.push({
         severity: "problem",
         path,
-        message: `the annotation shape "${mapping.annotation}" doesn't exist in the model`,
-        ref: mapping.annotation,
+        message: `the annotation shape "${mapping.shape}" doesn't exist in the model`,
+        ref: mapping.shape,
       });
       return;
     }
 
-    if (mapping.type !== shape.type) {
+    if (mapping.name !== shape.type) {
       findings.push({
         severity: "warning",
         path,
-        message: `type hint "${mapping.type}" differs from the model's "${shape.type}", the model wins`,
-        ref: mapping.annotation,
+        message: `name hint "${mapping.name}" differs from the model's "${shape.type}", the model wins`,
+        ref: mapping.shape,
       });
     }
 
@@ -333,7 +369,7 @@ export function checkMappings(model: RamenFile, mappings: ConfigMapping[]): Conf
           severity: "problem",
           path: `${path}.attributes.${nativeAttribute}`,
           message: `"${attributeRef}" is no property of the annotation shape "${shape.type}"`,
-          ref: mapping.annotation,
+          ref: mapping.shape,
           attributeRef,
         });
       }
@@ -342,12 +378,12 @@ export function checkMappings(model: RamenFile, mappings: ConfigMapping[]): Conf
     for (const builtinAttribute of NATIVE_TYPE_ATTRIBUTES[mapping.native] ?? []) {
       const name: string = mappedNames[builtinAttribute.name] ?? builtinAttribute.name;
       const property: Attribute | undefined = shape.properties.find((candidate) => candidate.name === name);
-      const label: string = `Annotation shape "${shape.type}" (${mapping.annotation}).${name}, built-in attribute "${builtinAttribute.name}" of "${mapping.native}"`;
+      const label: string = `Annotation shape "${shape.type}" (${mapping.shape}).${name}, built-in attribute "${builtinAttribute.name}" of "${mapping.native}"`;
       const problem = (message: string): ConfigFinding => ({
         severity: "problem",
         path: label,
         message,
-        ref: mapping.annotation,
+        ref: mapping.shape,
       });
 
       if (!property) {
@@ -445,14 +481,14 @@ export function checkContentMedia(context: ModelContext, mappings: ConfigMapping
       const carriedRefs = new Set<string>(getShapesForNode(context, ref).map(shapeRefOf));
 
       for (const mapping of mappings) {
-        const shape: ModelAnnotationShape | undefined = findShape(context, mapping.annotation);
+        const shape: ModelAnnotationShape | undefined = findShape(context, mapping.shape);
 
         // A mapping to a shape the model doesn't have is reported by `checkMappings`
-        if (shape && !carriedRefs.has(mapping.annotation)) {
+        if (shape && !carriedRefs.has(mapping.shape)) {
           findings.push({
             severity: "problem",
             path,
-            message: `doesn't carry the annotation shape "${shape.type}" (${mapping.annotation}) mapped to the native type "${mapping.native}", texts are built from it`,
+            message: `doesn't carry the annotation shape "${shape.type}" (${mapping.shape}) mapped to the native type "${mapping.native}", texts are built from it`,
             ref,
           });
         }
@@ -464,38 +500,80 @@ export function checkContentMedia(context: ModelContext, mappings: ConfigMapping
 }
 
 /**
- * Checks that only shapes mapped to a native type have the representation `structure`: the editor builds blocks only
- * for its native types. Mirrors `checkRepresentations` in `client/src/schemas/misoConfig.schema.ts`.
+ * Checks the mappings to system attributes (`attributes[<ref>].system`) against the model. Whether the attribute is
+ * read-only in the model doesn't matter, a mapped attribute is the tool's either way.
+ * Mirrors `checkSystemAttributes` in `client/src/schemas/misoConfig.schema.ts`.
+ * - The attribute must be single-valued and of the value type the system attribute needs, see
+ *   {@linkcode SYSTEM_ATTRIBUTE_TYPES}.
+ * - A node type or annotation shape has each system attribute at most once, inherited attributes included.
  *
- * @param {IMisoConfig["elements"]} elements - The settings of the model elements.
- * @param {ConfigMapping[]} mappings - The native mappings.
- * @returns {ConfigFinding[]} A problem per unmapped shape with `structure`.
+ * @param {ModelContext} context - The model context.
+ * @returns {ConfigFinding[]} The problems, each with the attribute it belongs to.
  */
-export function checkRepresentations(elements: IMisoConfig["elements"], mappings: ConfigMapping[]): ConfigFinding[] {
-  const mappedRefs = new Set<string>(mappings.map((mapping) => mapping.annotation));
+export function checkSystemAttributes(context: ModelContext): ConfigFinding[] {
+  const { model, elements } = context.config;
+  const entries = [...Object.values(elements.classifiers), ...Object.values(elements.annotations)];
 
-  return Object.entries(elements.annotations).flatMap(([ref, entry]): ConfigFinding[] => {
-    // The shape of `editing` is checked by `checkElements`
-    const editing = entry.editing as { representation?: unknown } | undefined;
+  if (!entries.some((entry) => Object.values(entry.attributes ?? {}).some((attribute) => attribute.system !== undefined))) {
+    return [];
+  }
 
-    if (editing?.representation !== "structure" || mappedRefs.has(ref)) {
-      return [];
+  // Inherited attributes are in the list of every subtype, so the findings are keyed to report each once
+  const findings = new Map<string, ConfigFinding>();
+  const attributeLists: ModelAttribute[][] = [
+    ...model.classifiers
+      .filter((classifier) => classifier.kind === "Node")
+      .map((classifier) => getNodeAttributes(context, `${classifier.modelId}:${classifier.id}`)),
+    ...model.annotations.map(getShapeProperties),
+  ];
+
+  for (const attributes of attributeLists) {
+    const firstByRole = new Map<SystemAttribute, ModelAttribute>();
+
+    for (const entry of attributes) {
+      const role: SystemAttribute | undefined = getAttributeConfig(context, entry)?.system as SystemAttribute | undefined;
+
+      if (!role) {
+        continue;
+      }
+
+      const attributeRef: string = attributeRefOf(entry);
+      const section: "classifiers" | "annotations" = entry.ownerRef in elements.classifiers ? "classifiers" : "annotations";
+      const finding = {
+        severity: "problem" as const,
+        path: `elements.${section}["${entry.ownerRef}"] ("${elements[section][entry.ownerRef]?.name}").attributes["${attributeRef}"] ("${entry.attribute.name}").system`,
+        ref: entry.ownerRef,
+        attributeRef,
+      };
+      const expected: AttributeValueType = SYSTEM_ATTRIBUTE_TYPES[role];
+      const valueType: AttributeValueType = getValueType(context, entry);
+      const list: boolean = isList(entry);
+      const first: ModelAttribute | undefined = firstByRole.get(role);
+
+      if (valueType !== expected || list) {
+        findings.set(attributeRef, {
+          ...finding,
+          message: `${role} needs a single ${expected} attribute, "${entry.attribute.name}" is ${list ? `a list of ${valueType}` : valueType}`,
+        });
+      }
+
+      if (first) {
+        findings.set(`${attributeRefOf(first)} ${attributeRef}`, {
+          ...finding,
+          message: `${role} is already mapped to "${first.attribute.name}" (${attributeRefOf(first)}), map each system attribute once per node type or shape (inherited attributes count)`,
+        });
+      } else {
+        firstByRole.set(role, entry);
+      }
     }
+  }
 
-    return [
-      {
-        severity: "problem",
-        path: `elements.annotations["${ref}"] ("${entry.name}").editing.representation`,
-        message: `"structure" is only allowed for shapes mapped to a native type`,
-        ref,
-      },
-    ];
-  });
+  return [...findings.values()];
 }
 
 /**
  * Runs all checks of the settings against the model: {@linkcode checkElements}, {@linkcode checkMappings},
- * {@linkcode checkRepresentations} and {@linkcode checkContentMedia}.
+ * {@linkcode checkContentMedia} and {@linkcode checkSystemAttributes}.
  *
  * @param {ModelContext} context - The config with a model RAMEN core accepted.
  * @returns {ConfigFinding[]} The problems and warnings of all checks.
@@ -506,7 +584,7 @@ export function checkConfigSettings(context: ModelContext): ConfigFinding[] {
   return [
     ...checkElements(config.model, config.elements),
     ...checkMappings(config.model, config.editors.text.mappings),
-    ...checkRepresentations(config.elements, config.editors.text.mappings),
     ...checkContentMedia(context, config.editors.text.mappings),
+    ...checkSystemAttributes(context),
   ];
 }

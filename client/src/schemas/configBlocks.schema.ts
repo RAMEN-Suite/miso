@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { getNativeTypeConfig } from "../editors/text/src/config/constants";
+import { SYSTEM_ATTRIBUTES } from "../config/systemAttributes";
 
 // Schemas and types of the settings of model elements (the entries of `elements.classifiers`/`elements.annotations`).
 // The types are inferred from the schemas, so the format is defined only once. Objects are strict, so unknown or
@@ -17,22 +18,16 @@ const lucideIconSpecSchema = z.strictObject({
 
 const urlIconSpecSchema = z.strictObject({
   kind: z.literal("url"),
-  /** URL of the icon. */
+  /** URL of the icon image: a link (`https:`) or an embedded image (`data:`, RFC 2397). */
   url: z.string(),
 });
 
-const svgIconSpecSchema = z.strictObject({
-  kind: z.literal("svg"),
-  /** Raw SVG markup. */
-  svg: z.string(),
-});
-
-const iconSpecSchema = z.discriminatedUnion("kind", [lucideIconSpecSchema, urlIconSpecSchema, svgIconSpecSchema]);
+const iconSpecSchema = z.discriminatedUnion("kind", [lucideIconSpecSchema, urlIconSpecSchema]);
 
 const iconSpecInputSchema = z
   .union([z.string(), iconSpecSchema])
   .describe(
-    "Icon of the type in the toolbar, lists and the hierarchy: a Lucide icon name (e.g. folder-open), an image URL or raw SVG markup.",
+    "Icon of the type in the toolbar, lists and the hierarchy: a Lucide icon name (e.g. folder-open) or an image URL (a link or an embedded data URL). Images keep their own colours.",
   );
 
 /** The kinds of icons, from the schema */
@@ -41,17 +36,14 @@ export const ICON_KINDS = iconSpecSchema.options.map((option) => option.shape.ki
 /** An icon from the Lucide set. */
 export type LucideIconSpec = z.infer<typeof lucideIconSpecSchema>;
 
-/** An icon loaded from an external URL. */
+/** An icon image from a URL, a link or an embedded data URL. */
 export type UrlIconSpec = z.infer<typeof urlIconSpecSchema>;
-
-/** Raw inline SVG markup. */
-export type SvgIconSpec = z.infer<typeof svgIconSpecSchema>;
 
 /**
  * Description of an icon that can be injected by the configuration to describe annotation types,
  * RAMEN node refinements etc.
  *
- * Can be configured in different ways, e.g. as a Lucide icon name, a URL, or a SVG icon.
+ * Configured as a Lucide icon name or an image URL.
  */
 export type IconSpec = z.infer<typeof iconSpecSchema>;
 
@@ -63,8 +55,8 @@ export type IconSpecInput = z.infer<typeof iconSpecInputSchema>;
 
 // ----- Annotation styles -----
 
-const propertiesTextStyleSchema = z.strictObject({
-  kind: z.literal("properties"),
+const cssTextStyleSchema = z.strictObject({
+  kind: z.literal("style"),
   color: z.string().optional(),
   backgroundColor: z.string().optional(),
   fontWeight: z.string().optional(),
@@ -92,7 +84,7 @@ const mathTextStyleSchema = z.strictObject({
 });
 
 const highlightTextStyleSchema = z
-  .discriminatedUnion("kind", [propertiesTextStyleSchema])
+  .discriminatedUnion("kind", [cssTextStyleSchema])
   .describe("How the annotated text looks in the editor (color, font, decoration). Only for annotations with extent range.");
 
 const markerStyleSchema = z
@@ -102,9 +94,9 @@ const markerStyleSchema = z
   );
 
 /** The CSS properties a highlight can set (its keys without `kind`), from the schema */
-export const HIGHLIGHT_STYLE_KEYS = propertiesTextStyleSchema
+export const HIGHLIGHT_STYLE_KEYS = cssTextStyleSchema
   .keyof()
-  .options.filter((key): key is Exclude<keyof z.infer<typeof propertiesTextStyleSchema>, "kind"> => key !== "kind");
+  .options.filter((key): key is Exclude<keyof z.infer<typeof cssTextStyleSchema>, "kind"> => key !== "kind");
 
 /** The kinds of markers, from the schema */
 export const MARKER_KINDS = markerStyleSchema.options.map((option) => option.shape.kind.value);
@@ -113,7 +105,7 @@ export const MARKER_KINDS = markerStyleSchema.options.map((option) => option.sha
 export const MATH_DISPLAYS = mathDisplaySchema.options;
 
 /** Predefined CSS properties. The keys are the camelCase names of the corresponding CSS properties. */
-export type PropertiesTextStyle = z.infer<typeof propertiesTextStyleSchema>;
+export type CssTextStyle = z.infer<typeof cssTextStyleSchema>;
 
 /** An icon rendered at the position of an annotation. */
 export type IconStyle = z.infer<typeof iconStyleSchema>;
@@ -121,7 +113,7 @@ export type IconStyle = z.infer<typeof iconStyleSchema>;
 /**
  * A formula rendered at the position of an annotation with KaTeX, from the LaTeX notation stored in the annotation
  * property `property`. The other keys are predefined CSS properties applied to the marker, keyed by their camelCase
- * names (like {@linkcode PropertiesTextStyle}). In the config, `property` is an attribute ref; the text editor gets the
+ * names (like {@linkcode CssTextStyle}). In the config, `property` is an attribute ref; the text editor gets the
  * property name (see `toEditorAppearance`).
  *
  * @example
@@ -145,14 +137,7 @@ export type MarkerStyle = z.infer<typeof markerStyleSchema>;
 export const ANNOTATION_EXTENT_DESCRIPTIONS = {
   range: "Covers a stretch of text, from a start to an end character.",
   zeroPoint: "Sits between two characters without covering text, e.g. a line break or a gap marker.",
-} as const;
-
-/** What each representation means, for help texts; also the description of the schema */
-export const TEXT_ANNOTATION_REPRESENTATION_DESCRIPTIONS = {
-  inline: "An interpretation of a text range, shown with a highlight or a marker. The default.",
-  structure:
-    "Document scaffolding like paragraphs, headings and tables, shown as blocks. Comes from a mapping to a native type; unmapped shapes can't have it.",
-  blockClassification: "Adds meaning to whole blocks (e.g. opener, closer), shown as tags and lines next to them.",
+  blocks: "Adds meaning to whole blocks (e.g. opener, closer), shown as tags and lines next to them.",
 } as const;
 
 /** "value: description" per value, for the description of an enum */
@@ -163,12 +148,8 @@ function describeValues(descriptions: Record<string, string>): string {
 }
 
 const annotationExtentSchema = z
-  .enum(["zeroPoint", "range"])
+  .enum(["zeroPoint", "range", "blocks"])
   .describe(`How far an annotation extends in the text. ${describeValues(ANNOTATION_EXTENT_DESCRIPTIONS)}`);
-
-const textAnnotationRepresentationSchema = z
-  .enum(["structure", "inline", "blockClassification"])
-  .describe(`How the text editor shows the annotation. ${describeValues(TEXT_ANNOTATION_REPRESENTATION_DESCRIPTIONS)}`);
 
 export const nativeTypeSchema = z
   .enum(["paragraph", "heading", "hardBreak", "table", "tableRow", "tableCell", "bulletList", "listItem"])
@@ -179,45 +160,64 @@ export const nativeTypeSchema = z
 /** The extents of annotations, from the schema */
 export const ANNOTATION_EXTENTS = annotationExtentSchema.options;
 
-/** The representations of text annotations, from the schema */
-export const TEXT_ANNOTATION_REPRESENTATIONS = textAnnotationRepresentationSchema.options;
+const VARIANTS_DESCRIPTION: string =
+  "Different highlights or markers for annotations with certain property values, e.g. another color per hand. Later variants win.";
 
-const appearanceOverrideSchema = z.strictObject({
-  highlight: highlightTextStyleSchema.optional(),
-  marker: markerStyleSchema.optional(),
-});
+/**
+ * The variants of a text appearance, with overrides of one kind of style (highlights for `range`, markers for
+ * `zeroPoint`).
+ *
+ * @param {T} overrideSchema - The schema of an override.
+ * @returns The schema of the variants.
+ */
+function variantsSchemaOf<T extends z.ZodType>(overrideSchema: T) {
+  return z
+    .array(
+      z.strictObject({
+        /** Attribute ref (`<modelId>:<attributeId>`) of the annotation property whose value is matched */
+        property: z.string(),
+        /** Overrides keyed by property value */
+        values: z.record(z.string(), overrideSchema),
+      }),
+    )
+    .describe(VARIANTS_DESCRIPTION);
+}
 
-const appearanceVariantSchema = z.strictObject({
-  /** Attribute ref (`<modelId>:<attributeId>`) of the annotation property whose value is matched */
-  property: z.string(),
-  /** Appearance overrides keyed by property value */
-  values: z.record(z.string(), appearanceOverrideSchema),
-});
+const highlightVariantsSchema = variantsSchemaOf(z.strictObject({ highlight: highlightTextStyleSchema.optional() }));
 
-const appearanceVariantsSchema = z
-  .array(appearanceVariantSchema)
-  .describe(
-    "Different highlights or markers for annotations with certain property values, e.g. another color per hand. Later variants win.",
-  );
+const markerVariantsSchema = variantsSchemaOf(z.strictObject({ marker: markerStyleSchema.optional() }));
 
+/** The appearance of an annotation type outside the editors: toolbar, annotation lists */
 const annotationAppearanceSchema = z.strictObject({
-  /** Icon in the toolbar and in annotation lists */
   icon: iconSpecInputSchema.optional(),
-  /** Styling of the annotated text. Only applies to `range` annotations. */
-  highlight: highlightTextStyleSchema.optional(),
-  /** Marker that is rendered at the position of the annotation. Only applies to `zeroPoint` annotations. */
-  marker: markerStyleSchema.optional(),
-  /**
-   * Overrides for annotations with certain property values. They override the type's appearance and are applied in
-   * order, so later matches win. Highlights are merged field by field, a marker replaces the previous one. The icon
-   * can't be overridden, since it identifies the annotation type in places without annotation data (e.g. the toolbar).
-   * In the config, `property` is an attribute ref; the text editor gets the property name.
-   *
-   * @example
-   * [{ "property": "<modelId>:<attributeId of hand>", "values": { "#author": { "highlight": { "kind": "properties", "backgroundColor": "green" } } } }]
-   */
-  variants: appearanceVariantsSchema.optional(),
 });
+
+const rangeTextSettingsSchema = z.strictObject({
+  extent: z.literal("range"),
+  appearance: z
+    .strictObject({ highlight: highlightTextStyleSchema.optional(), variants: highlightVariantsSchema.optional() })
+    .optional(),
+});
+
+const zeroPointTextSettingsSchema = z.strictObject({
+  extent: z.literal("zeroPoint"),
+  appearance: z.strictObject({ marker: markerStyleSchema.optional(), variants: markerVariantsSchema.optional() }).optional(),
+});
+
+const blocksTextSettingsSchema = z.strictObject({ extent: z.literal("blocks") });
+
+/**
+ * The text editor's settings of an annotation type, by extent: the extent decides where the annotation sits and how it
+ * is stored, the appearance holds what the extent can show (a highlight for `range`, a marker for `zeroPoint`, nothing
+ * for `blocks`, which are shown as tags and lines). Variants override the type's style in order, so later matches win;
+ * highlights are merged field by field, a marker replaces the previous one. In the config, `property` is an attribute
+ * ref; the text editor gets the property name.
+ */
+const textEditorSettingsSchema = z
+  .discriminatedUnion("extent", [rangeTextSettingsSchema, zeroPointTextSettingsSchema, blocksTextSettingsSchema])
+  .describe(
+    "The text editor's settings of the annotation type: its extent and what it looks like. Without them, the type has the extent range and no highlight.",
+  );
 
 /**
  * Reports every attribute of a native mapping that the native type doesn't have.
@@ -251,7 +251,9 @@ export function checkNativeAttributes(
  */
 const groupSchema = z
   .string()
-  .describe("The group the annotation type is listed under in the toolbar and the filter. Without one: other.");
+  .describe(
+    "The group the annotation type is listed under in the toolbar's Annotations tab and in the filter. Once any type has a group, types without one are listed under other. Not used for mapped types and extent blocks, which are in the Document tab.",
+  );
 
 const shortcutSchema = z
   .string()
@@ -269,49 +271,57 @@ const annotationShapeConfigSchema = z.strictObject({
     .optional(),
   appearance: annotationAppearanceSchema.optional(),
   /**
-   * How annotations of this type are placed and represented in the content. Ignored for annotation types mapped to a
-   * native type of the editor, which brings its own.
+   * The settings per editor. Ignored for annotation types mapped to a native type of the editor, which brings its own
+   * extent and is drawn as document structure.
    */
-  editing: z
+  editors: z
     .strictObject({
-      extent: annotationExtentSchema.optional(),
-      representation: textAnnotationRepresentationSchema.optional(),
+      text: textEditorSettingsSchema.optional(),
     })
     .optional(),
 });
 
 /**
- * How far an annotation extends in its content, configured in `editing.extent` of its entry. Both are stored as a
+ * How far an annotation extends in its content, configured in `editors.text.extent` of its entry. All are stored as a
  * `TextPositionSelector` (a zero point has the same start and end).
  * - `range`: covers a range in the text, marked with the selector's `start` and `end` (both inclusive).
- *    Required for annotations with representation `blockClassification`.
  * - `zeroPoint`: an atom between two characters; `start` is an offset, not a range start.
+ * - `blocks`: covers whole blocks and classifies them (TEI-like opener, closer, addrLine ...; the Web Annotation
+ *    motivation `classifying`), without creating or containing them. Stored like `range`, shown as tags and lines.
  */
 export type AnnotationExtent = z.infer<typeof annotationExtentSchema>;
-
-/**
- * How an annotation is represented in the text editor, configured in `editing.representation` of its entry. Only applies to
- * annotations on text content. Options are:
- * - `structure`: document scaffolding (paragraph, heading, table, hardBreak etc.). Used by
- *    the built-in types, can be (partially) overriden by the user with custom type names and additional properties
- * - `blockClassification`: adds meaning to whole structural blocks (classifies them, like the Web Annotation motivation
- *    `classifying`), without creating or containing them. Mirror TEI-like block elements (opener, closer, addrLine etc.)
- *    to a certain extent. Unrelated to the classifiers (node types) of the data model.
- * - `inline`: user interpretation of a text range (font styling, commentaries, entities). Kind of the default annotation.
- */
-export type TextAnnotationRepresentation = z.infer<typeof textAnnotationRepresentationSchema>;
 
 /** The structural node types the editor implements natively (tiptap node types) */
 export type NativeType = z.infer<typeof nativeTypeSchema>;
 
-/** Appearance overrides for annotations with a certain property value */
-export type AppearanceOverride = z.infer<typeof appearanceOverrideSchema>;
+/** The text editor's settings of an annotation type (`editors.text` of its entry), by extent */
+export type TextEditorSettings = z.infer<typeof textEditorSettingsSchema>;
 
-/** Overrides of the appearance per value of one annotation property */
-export type AppearanceVariant = z.infer<typeof appearanceVariantSchema>;
+/** Style overrides for annotations with a certain property value */
+export interface AppearanceOverride {
+  highlight?: HighlightTextStyle;
+  marker?: MarkerStyle;
+}
 
-/** How annotations of a type are rendered */
-export type AnnotationAppearance = z.infer<typeof annotationAppearanceSchema>;
+/** Overrides of the style per value of one annotation property */
+export interface AppearanceVariant {
+  /** In the config an attribute ref, in the text editor the property name */
+  property: string;
+  values: Record<string, AppearanceOverride>;
+}
+
+/**
+ * The text appearance of an annotation type in one shape for every extent, as the text editor reads it: the
+ * `appearance` of the `editors.text` settings with property names instead of attribute refs (see
+ * `toEditorAppearance`).
+ */
+export interface TextAnnotationAppearance {
+  /** Styling of the annotated text (`range`) */
+  highlight?: HighlightTextStyle;
+  /** What is shown at the position of the annotation (`zeroPoint`) */
+  marker?: MarkerStyle;
+  variants?: AppearanceVariant[];
+}
 
 /**
  * Configuration of an annotation shape (the settings of its `elements.annotations` entry). Everything in here is
@@ -353,18 +363,18 @@ export type ContentTypeConfig = z.infer<typeof contentTypeConfigSchema>;
 /** The settings of a node classifier. `medium` only applies to Content refinements. */
 const classifierConfigSchema = contentTypeConfigSchema;
 
+const hiddenSchema = z.boolean().describe("Whether the attribute is left out of forms and cards. Default: no.");
+
+const systemAttributeSchema = z
+  .enum(SYSTEM_ATTRIBUTES)
+  .describe(
+    "The system attribute the attribute is mapped to: the server sets its value, users never edit it. CREATED_AT and MODIFIED_AT need a single DateTime attribute, CREATED_BY a single String. Each at most once per type.",
+  );
+
 /** The settings of an attribute (or annotation shape property) */
-const visibleSchema = z.boolean().describe("Whether users see the attribute in forms and cards. Default: yes.");
-
-const editableSchema = z
-  .boolean()
-  .describe("Whether users can change the attribute. Default: yes; never for attributes that are read-only in the model.");
-
 const attributeConfigSchema = z.strictObject({
-  /** Visible by user. Defaults to `true`. */
-  visible: visibleSchema.optional(),
-  /** Editable by user. Defaults to `true`; always `false` for attributes that are read-only in the model. */
-  editable: editableSchema.optional(),
+  hidden: hiddenSchema.optional(),
+  system: systemAttributeSchema.optional(),
 });
 
 /** Configuration of an attribute */
@@ -402,7 +412,6 @@ export const annotationEntrySchema = annotationShapeConfigSchema.extend({
 /** The schemas whose descriptions explain the terms of the config, e.g. in the configurator's help */
 const CONFIG_TERM_SCHEMAS = {
   extent: annotationExtentSchema,
-  representation: textAnnotationRepresentationSchema,
   native: nativeTypeSchema,
   medium: contentMediumSchema,
   group: groupSchema,
@@ -410,8 +419,9 @@ const CONFIG_TERM_SCHEMAS = {
   icon: iconSpecInputSchema,
   highlight: highlightTextStyleSchema,
   marker: markerStyleSchema,
-  variants: appearanceVariantsSchema,
+  variants: highlightVariantsSchema,
   nameHint: nameHintSchema,
+  systemAttribute: systemAttributeSchema,
 } as const;
 
 /** A term of the config with a description in the schema */

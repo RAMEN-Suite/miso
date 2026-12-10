@@ -1,5 +1,9 @@
 <script setup lang="ts">
+import Select from "primevue/select";
+import { SYSTEM_ATTRIBUTES, type SystemAttribute } from "../external";
 import type { AttributeRow } from "../utils/attributes";
+import { EMPTY_ENTRY_PT, withEmptyEntry, type SelectEntry } from "../utils/selectEntries";
+import TermHint from "./TermHint.vue";
 
 /** A flag of an attribute, shown next to its name */
 type FlagKind = "required" | "list" | "readOnly";
@@ -9,6 +13,12 @@ defineProps<{
   /** Attribute refs with findings, highlighted */
   flaggedRefs?: Set<string>;
 }>();
+
+const emit = defineEmits<{ "update:system": [row: AttributeRow, system: SystemAttribute | undefined] }>();
+
+const SYSTEM_OPTIONS: SelectEntry<SystemAttribute>[] = withEmptyEntry(
+  SYSTEM_ATTRIBUTES.map((value) => ({ label: value, value })),
+);
 
 const FLAG_ICONS: Record<FlagKind, string> = { required: "icon-asterisk", list: "icon-list", readOnly: "icon-eye-off" };
 
@@ -30,7 +40,8 @@ function flagsOf(row: AttributeRow): { kind: FlagKind; icon: string; title: stri
       <tr class="text-left text-slate-500">
         <th class="font-normal py-1 pr-6 whitespace-nowrap">Attribute</th>
         <th class="font-normal py-1 pr-6 whitespace-nowrap">Type</th>
-        <th class="font-normal py-1 w-full">Options</th>
+        <th class="font-normal py-1 pr-6 w-full">Options</th>
+        <th class="font-normal py-1 whitespace-nowrap">System attribute <TermHint term="systemAttribute" /></th>
       </tr>
     </thead>
     <tbody>
@@ -57,12 +68,26 @@ function flagsOf(row: AttributeRow): { kind: FlagKind; icon: string; title: stri
             {{ row.type }}
           </span>
         </td>
-        <td class="py-1">
+        <td class="py-1 pr-6">
           <span v-if="row.options" class="flex flex-wrap items-center gap-1 min-h-7 py-0.5">
             <code v-for="option in row.options" :key="option" class="text-xs px-1.5 py-0.5 rounded bg-slate-100 text-slate-800">
               {{ option }}
             </code>
           </span>
+        </td>
+        <td class="py-1">
+          <Select
+            :aria-label="`System attribute of ${row.name}`"
+            :model-value="row.system"
+            :options="SYSTEM_OPTIONS"
+            option-label="label"
+            option-value="value"
+            :pt="EMPTY_ENTRY_PT"
+            placeholder="None"
+            size="small"
+            class="w-40"
+            @update:model-value="(value: SystemAttribute | null) => emit('update:system', row, value ?? undefined)"
+          />
         </td>
       </tr>
     </tbody>

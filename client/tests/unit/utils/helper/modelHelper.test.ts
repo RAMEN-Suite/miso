@@ -469,7 +469,7 @@ describe("settings by ref", () => {
         [refs.letter]: {
           name: "Letter",
           appearance: { icon: "mail" },
-          attributes: { [refs.sentDate]: { name: "sentDate", visible: false } },
+          attributes: { [refs.sentDate]: { name: "sentDate", hidden: true } },
         },
       },
       annotations: {},

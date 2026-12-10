@@ -1,13 +1,7 @@
 import { ModelFactory, RAMEN_ELEMENT, RamenModel, type AnnotationShapeInput, type Node } from "@ramen-suite/core";
 import type { NativeType } from "../../src/models/types";
+import type { ConfigMapping } from "../../src/schemas/misoConfig.schema";
 import { getNativeTypeConfig, NATIVE_TYPES } from "../../src/editors/text/src/config/constants";
-
-/** An entry of `editors.text.mappings` */
-interface NativeMapping {
-  native: NativeType;
-  annotation: string;
-  type: string;
-}
 
 /** The type of the annotation shape of each native type, as the project configs name them */
 const NATIVE_SHAPE_TYPES: Record<NativeType, string> = {
@@ -34,7 +28,7 @@ const NATIVE_SHAPE_TYPES: Record<NativeType, string> = {
  * @param {AnnotationShapeInput["node"]} [family] - The annotation family of the shapes.
  * @param {AnnotationShapeInput["relations"]} [relations] - The relations of the shapes, which must include one from the
  *   carrier. Without, the shapes get a `HAS_ANNOTATION` relation from it.
- * @returns {{ mappings: NativeMapping[]; classifiers: Record<string, { name: string; medium: "text" }>; shapeRefByType:
+ * @returns {{ mappings: ConfigMapping[]; classifiers: Record<string, { name: string; medium: "text" }>; shapeRefByType:
  *   Record<string, string> }} The mappings, the classifier entry of the carrier, and the ref of each shape by its type.
  */
 export function addNativeShapes(
@@ -43,7 +37,7 @@ export function addNativeShapes(
   family?: AnnotationShapeInput["node"],
   relations?: AnnotationShapeInput["relations"],
 ): {
-  mappings: NativeMapping[];
+  mappings: ConfigMapping[];
   classifiers: Record<string, { name: string; medium: "text" }>;
   shapeRefByType: Record<string, string>;
 } {
@@ -56,7 +50,7 @@ export function addNativeShapes(
       bounds: { lowerBound: 1, upperBound: 1 },
     },
   ];
-  const mappings: NativeMapping[] = [];
+  const mappings: ConfigMapping[] = [];
   const shapeRefByType: Record<string, string> = {};
 
   for (const native of NATIVE_TYPES) {
@@ -75,7 +69,7 @@ export function addNativeShapes(
     }).element;
 
     shapeRefByType[type] = `${modelId}:${shape.id}`;
-    mappings.push({ native, annotation: shapeRefByType[type], type });
+    mappings.push({ native, shape: shapeRefByType[type], name: type });
   }
 
   return {

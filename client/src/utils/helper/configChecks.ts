@@ -1,16 +1,17 @@
 import type { Attribute } from "@ramen-suite/core";
 import type {
-  AnnotationExtent,
   AnnotationShapeConfig,
-  AppearanceOverride,
+  AppearanceVariant,
   ModelAnnotationShape,
   ModelAttribute,
   ModelContext,
   NativeType,
+  TextEditorSettings,
 } from "../../models/types";
 import type { ConfigFinding } from "../../schemas/misoConfig.schema";
 import { BASE_NODE_REF } from "../../config/ramen";
 import { getNativeTypeConfig } from "../../editors/text/src/config/constants";
+import { textAppearanceOf } from "./appearance";
 
 import {
   attributeRefOf,
@@ -41,11 +42,9 @@ const NATIVES_WITH_MODAL: readonly NativeType[] = ["hardBreak"];
  * Checks of the settings that need the imported model, beyond the ref checks of `checkConfig`. All findings are
  * warnings: the affected settings are ignored where they don't apply.
  *
- * - appearance: `marker` on range annotations, `highlight` on zero-point ones (not for shapes mapped to a native type,
- *   which are blocks), variant properties that aren't properties of the shape, variant values that aren't options of
- *   the property
+ * - text appearance variants: properties that aren't properties of the shape, values that aren't options of the property
  * - shortcuts used by several text annotation types
- * - text annotation shapes without a configured extent or representation (not mapped to a native type)
+ * - text editor settings missing on unmapped text shapes, or ignored on mapped shapes and shapes without text Content
  * - mappings to shapes that Content nodes can't carry, native types mapped twice
  * - required properties that are hidden or not editable and have no initial value, so the type can never be created
  * - shapes mapped to a native type with required properties or references the editor can't fill in
@@ -55,68 +54,12 @@ const NATIVES_WITH_MODAL: readonly NativeType[] = ["hardBreak"];
  */
 export function collectConfigWarnings(context: ModelContext): ConfigFinding[] {
   return [
-    ...checkAppearances(context),
     ...checkMappedShapes(context),
     ...checkRequiredFields(context),
     ...checkShortcuts(context),
     ...checkTextShapes(context),
+    ...checkVariants(context),
   ];
-}
-
-/** Appearance of each configured annotation shape */
-function checkAppearances(context: ModelContext): ConfigFinding[] {
-  const findings: ConfigFinding[] = [];
-
-  for (const shape of context.config.model.annotations) {
-    const shapeConfig: AnnotationShapeConfig | undefined = getShapeConfig(context, shape);
-
-    if (!shapeConfig) {
-      continue;
-    }
-
-    const ref: string = shapeRefOf(shape);
-    const warn = (path: string, message: string, attributeRef?: string): void => {
-      findings.push({ severity: "warning", path, message, ref, attributeRef });
-    };
-    const isMapped: boolean = context.config.editors.text.mappings.some((m) => m.annotation === ref);
-    const extent: AnnotationExtent = shapeConfig.editing?.extent ?? "range";
-    const entryPath: string = `elements.annotations["${ref}"] ("${shape.type}")`;
-    const appearances: [string, AppearanceOverride][] = [[`${entryPath}.appearance`, shapeConfig.appearance ?? {}]];
-
-    (shapeConfig.appearance?.variants ?? []).forEach((variant, index) => {
-      const variantPath: string = `${entryPath}.appearance.variants[${index}]`;
-      const attribute: Attribute | undefined = findAttribute(shape, variant.property);
-      const property: ModelAttribute | undefined = attribute ? { attribute, ownerRef: ref } : undefined;
-      const options: string[] | undefined = property ? getOptions(context, property)?.map(String) : undefined;
-
-      if (!property) {
-        warn(variantPath, `"${variant.property}" is no property of the annotation type, the variant is ignored`);
-      }
-
-      for (const [value, override] of Object.entries(variant.values)) {
-        const path: string = `${variantPath}.values.${value}`;
-
-        if (options && !options.includes(value)) {
-          warn(path, `"${value}" is not an option of the "${property?.attribute.name}" property`, variant.property);
-        }
-
-        appearances.push([path, override]);
-      }
-    });
-
-    // Mapped shapes are blocks, their highlights and markers are never drawn
-    for (const [path, appearance] of isMapped ? [] : appearances) {
-      if (extent === "range" && appearance.marker) {
-        warn(`${path}.marker`, "only applies to zeroPoint annotations");
-      }
-
-      if (extent === "zeroPoint" && appearance.highlight) {
-        warn(`${path}.highlight`, "only applies to range annotations");
-      }
-    }
-  }
-
-  return findings;
 }
 
 /**
@@ -125,7 +68,7 @@ function checkAppearances(context: ModelContext): ConfigFinding[] {
  */
 function checkMappedShapes(context: ModelContext): ConfigFinding[] {
   return context.config.editors.text.mappings.flatMap((mapping, index): ConfigFinding[] => {
-    const shape: ModelAnnotationShape | undefined = findShape(context, mapping.annotation);
+    const shape: ModelAnnotationShape | undefined = findShape(context, mapping.shape);
 
     if (!shape || NATIVES_WITH_MODAL.includes(mapping.native)) {
       return [];
@@ -149,7 +92,7 @@ function checkMappedShapes(context: ModelContext): ConfigFinding[] {
             severity: "warning",
             path: `editors.text.mappings[${index}] (${mapping.native})`,
             message: `the editor creates "${shape.type}" without asking for ${missing.join(" and ")}, so saving it always fails`,
-            ref: mapping.annotation,
+            ref: mapping.shape,
           },
         ]
       : [];
@@ -222,27 +165,41 @@ function checkShortcuts(context: ModelContext): ConfigFinding[] {
   );
 }
 
-/** Text shapes that lack editing settings, and mappings that don't fit the text shapes */
+/**
+ * Text editor settings that are missing (an unmapped text shape without them) or ignored (on a mapped shape, or on a
+ * shape no text Content carries), and mappings that don't fit the text shapes.
+ */
 function checkTextShapes(context: ModelContext): ConfigFinding[] {
   const findings: ConfigFinding[] = [];
   const textShapes: ModelAnnotationShape[] = getTextShapes(context);
   const textShapeRefs = new Set<string>(textShapes.map(shapeRefOf));
-  const mappedRefs = new Set<string>(context.config.editors.text.mappings.map((mapping) => mapping.annotation));
+  const mappedRefs = new Set<string>(context.config.editors.text.mappings.map((mapping) => mapping.shape));
 
-  for (const shape of textShapes) {
+  for (const shape of context.config.model.annotations) {
     const ref: string = shapeRefOf(shape);
-    const editing: AnnotationShapeConfig["editing"] = getShapeConfig(context, shape)?.editing;
-    const missing: string[] = [
-      ...(editing?.extent ? [] : ["extent (defaults to range)"]),
-      ...(editing?.representation ? [] : ["representation (defaults to inline)"]),
-    ];
+    const config: AnnotationShapeConfig | undefined = getShapeConfig(context, shape);
+    const hasSettings: boolean = config?.editors?.text !== undefined;
+    const warn = (message: string): void => {
+      findings.push({ severity: "warning", path: `elements.annotations["${ref}"] ("${shape.type}").editors.text`, message, ref });
+    };
 
-    // Mapped shapes get both from their native type
-    if (!mappedRefs.has(ref) && missing.length > 0) {
+    if (!textShapeRefs.has(ref)) {
+      if (hasSettings) {
+        warn("ignored, no text Content carries this annotation type");
+      }
+    } else if (mappedRefs.has(ref)) {
+      if (hasSettings) {
+        warn("ignored, the mapped native type decides the extent and is drawn as document structure");
+      }
+    } else if (!hasSettings) {
+      warn("no extent configured (defaults to range)");
+    }
+
+    if (config?.group !== undefined && (mappedRefs.has(ref) || config.editors?.text?.extent === "blocks")) {
       findings.push({
         severity: "warning",
-        path: `elements.annotations["${ref}"] ("${shape.type}").editing`,
-        message: `no ${missing.join(" and no ")} configured`,
+        path: `elements.annotations["${ref}"] ("${shape.type}").group`,
+        message: "ignored, the annotation type is listed in the Document tab",
         ref,
       });
     }
@@ -253,19 +210,19 @@ function checkTextShapes(context: ModelContext): ConfigFinding[] {
   context.config.editors.text.mappings.forEach((mapping, index) => {
     const path: string = `editors.text.mappings[${index}] (${mapping.native})`;
 
-    if (!textShapeRefs.has(mapping.annotation)) {
+    if (!textShapeRefs.has(mapping.shape)) {
       findings.push({
         severity: "warning",
         path,
-        message: `"${mapping.annotation}" is no annotation shape on Content nodes`,
-        ref: mapping.annotation,
+        message: `"${mapping.name}" (${mapping.shape}) isn't carried by a Content type with the medium "text"`,
+        ref: mapping.shape,
       });
     } else if (mappedNativeTypes.has(mapping.native)) {
       findings.push({
         severity: "warning",
         path,
         message: `native type "${mapping.native}" is mapped twice`,
-        ref: mapping.annotation,
+        ref: mapping.shape,
       });
     } else {
       mappedNativeTypes.add(mapping.native);
@@ -275,11 +232,48 @@ function checkTextShapes(context: ModelContext): ConfigFinding[] {
   return findings;
 }
 
+/** The variants of the text appearances: properties of the shape, values among the property's options */
+function checkVariants(context: ModelContext): ConfigFinding[] {
+  const findings: ConfigFinding[] = [];
+
+  for (const shape of context.config.model.annotations) {
+    const settings: TextEditorSettings | undefined = getShapeConfig(context, shape)?.editors?.text;
+    const variants: AppearanceVariant[] = textAppearanceOf(settings)?.variants ?? [];
+    const ref: string = shapeRefOf(shape);
+    const warn = (path: string, message: string, attributeRef?: string): void => {
+      findings.push({ severity: "warning", path, message, ref, attributeRef });
+    };
+
+    variants.forEach((variant, index) => {
+      const variantPath: string = `elements.annotations["${ref}"] ("${shape.type}").editors.text.appearance.variants[${index}]`;
+      const attribute: Attribute | undefined = findAttribute(shape, variant.property);
+      const property: ModelAttribute | undefined = attribute ? { attribute, ownerRef: ref } : undefined;
+      const options: string[] | undefined = property ? getOptions(context, property)?.map(String) : undefined;
+
+      if (!property) {
+        warn(variantPath, `"${variant.property}" is no property of the annotation type, the variant is ignored`);
+      }
+
+      for (const value of Object.keys(variant.values)) {
+        if (options && !options.includes(value)) {
+          warn(
+            `${variantPath}.values.${value}`,
+            `"${value}" is not an option of the "${property?.attribute.name}" property`,
+            variant.property,
+          );
+        }
+      }
+    });
+  }
+
+  return findings;
+}
+
 /** Why the user can't fill in a property: `hidden`, `not editable`, or `undefined` if they can */
 function unreachableReasonOf(context: ModelContext, entry: ModelAttribute): string | undefined {
   if (!isVisible(context, entry)) {
     return "hidden";
-  } else if (!isEditable(context, entry)) {
+  } else if (!isEditable(entry)) {
     return "not editable";
   }
 

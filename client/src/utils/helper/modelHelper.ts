@@ -394,7 +394,7 @@ export function getInvalidItemIndexes(context: ModelContext, entry: ModelAttribu
  * @returns {Record<string, string>} The property names by native attribute.
  */
 export function getMappedAttributeNames(context: ModelContext, mapping: ConfigMapping): Record<string, string> {
-  const shape: ModelAnnotationShape | undefined = findShape(context, mapping.annotation);
+  const shape: ModelAnnotationShape | undefined = findShape(context, mapping.shape);
   const names: Record<string, string> = {};
 
   if (!shape) {
@@ -573,7 +573,7 @@ export function getRefinements(context: ModelContext, baseNodeRef: string): { re
 }
 
 /**
- * The config of an annotation shape (group, controls, appearance, editing): its entry in `elements.annotations`. The
+ * The config of an annotation shape (group, controls, appearance, editors): its entry in `elements.annotations`. The
  * native mapping is not part of it, see {@linkcode getMappingForShape}.
  *
  * @param {ModelContext} context - The model context.
@@ -708,12 +708,11 @@ export function isAllowedTarget(context: ModelContext, nodeRef: string, targetRe
 /**
  * Whether the user can edit an attribute.
  *
- * @param {ModelContext} context - The model context.
  * @param {ModelAttribute} entry - The attribute.
- * @returns {boolean} `false` if it is read-only in the model or configured with `editable: false`, otherwise `true`.
+ * @returns {boolean} `false` if it is read-only in the model, otherwise `true`.
  */
-export function isEditable(context: ModelContext, entry: ModelAttribute): boolean {
-  return entry.attribute.isReadOnly !== true && getAttributeConfig(context, entry)?.editable !== false;
+export function isEditable(entry: ModelAttribute): boolean {
+  return entry.attribute.isReadOnly !== true;
 }
 
 /**
@@ -759,10 +758,10 @@ export function isRequired(entry: ModelAttribute): boolean {
  *
  * @param {ModelContext} context - The model context.
  * @param {ModelAttribute} entry - The attribute.
- * @returns {boolean} `false` if it is configured with `visible: false`, otherwise `true`.
+ * @returns {boolean} `false` if it is configured with `hidden: true`, otherwise `true`.
  */
 export function isVisible(context: ModelContext, entry: ModelAttribute): boolean {
-  return getAttributeConfig(context, entry)?.visible !== false;
+  return getAttributeConfig(context, entry)?.hidden !== true;
 }
 
 /**

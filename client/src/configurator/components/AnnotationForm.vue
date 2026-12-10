@@ -3,12 +3,9 @@ import { computed } from "vue";
 import InputText from "primevue/inputtext";
 import Select from "primevue/select";
 import SelectButton from "primevue/selectbutton";
-import Button from "primevue/button";
 import {
   ANNOTATION_EXTENT_DESCRIPTIONS,
   ANNOTATION_EXTENTS,
-  TEXT_ANNOTATION_REPRESENTATION_DESCRIPTIONS,
-  TEXT_ANNOTATION_REPRESENTATIONS,
   findShape,
   getContentCarrierRefs,
   getContentMedium,
@@ -16,22 +13,26 @@ import {
   getShapesForNode,
   IconView,
   shapeRefOf,
-  type AnnotationAppearance,
+  textAppearanceOf,
+  type AnnotationExtent,
   type ConfigFinding,
   type ConfigMapping,
   type ContentMedium,
   type IconSpecInput,
   type ModelAnnotationShape,
+  type SystemAttribute,
+  type TextAnnotationAppearance,
 } from "../external";
 import { useConfigDraft } from "../state/useConfigDraft";
 import { attributeRowsOf, variantPropertiesOf, type AttributeRow, type VariantProperty } from "../utils/attributes";
 import {
   editAnnotationEntry,
-  hasStyles,
-  styleKindOf,
+  setSystemAttribute,
+  setTextAppearance,
+  setTextSettings,
+  styleKindsOf,
   withKey,
   type AnnotationEntry,
-  type StyleKind,
 } from "../utils/configUpdate";
 import { shapeIconOf } from "../utils/elementIcons";
 import { useTimedHighlight } from "../state/useTimedHighlight";
@@ -52,25 +53,20 @@ import TermHint from "./TermHint.vue";
 import TextAnnotationPreview from "./TextAnnotationPreview.vue";
 import VariantsEditor from "./VariantsEditor.vue";
 
-type Editing = NonNullable<AnnotationEntry["editing"]>;
-type Extent = NonNullable<Editing["extent"]>;
-type Representation = NonNullable<Editing["representation"]>;
-
 const props = defineProps<{ shapeRef: string }>();
 
 const { draft, requiredContext: ctx, findings, selection, setStylesAside, bringBackStyles } = useConfigDraft();
 
-/** Typed against the schema's values, so a new extent or representation needs a description */
-const EXTENT_DESCRIPTIONS: Record<Extent, string> = ANNOTATION_EXTENT_DESCRIPTIONS;
-const REPRESENTATION_DESCRIPTIONS: Record<Representation, string> = TEXT_ANNOTATION_REPRESENTATION_DESCRIPTIONS;
+/** Typed against the schema's values, so a new extent needs a description */
+const EXTENT_DESCRIPTIONS: Record<AnnotationExtent, string> = ANNOTATION_EXTENT_DESCRIPTIONS;
 
 const shape = computed<ModelAnnotationShape | undefined>(() => findShape(ctx.value, props.shapeRef));
 
 const entry = computed<AnnotationEntry | undefined>(() => draft.value?.elements.annotations[props.shapeRef]);
 
-/** The mapping to a native type of the editor, which brings its own extent, representation, group and icon */
+/** The mapping to a native type of the editor, which brings its own extent, group and icon */
 const mapping = computed<ConfigMapping | undefined>(() =>
-  draft.value?.editors.text.mappings.find((candidate) => candidate.annotation === props.shapeRef),
+  draft.value?.editors.text.mappings.find((candidate) => candidate.shape === props.shapeRef),
 );
 
 /** The shape's icon, the native type's when it is mapped */
@@ -112,33 +108,17 @@ const contentCarriersByMedium = computed<Map<ContentMedium, Carrier[]>>(() => {
   return byMedium;
 });
 
-/** Why `structure` can't be chosen: the editor builds blocks only for its native types */
-const STRUCTURE_HINT = "Only for shapes mapped to a native type (see Editors > Text)";
-
-/** `structure` is only chosen by a mapping, so it is disabled here (a config that has it still shows it) */
-const REPRESENTATION_OPTIONS: { value: Representation; disabled: boolean }[] = TEXT_ANNOTATION_REPRESENTATIONS.map((value) => ({
-  value,
-  disabled: value === "structure",
-}));
-
 const textCarriers = computed<Carrier[]>(() => contentCarriersByMedium.value.get("text") ?? []);
 const imageCarriers = computed<Carrier[]>(() => contentCarriersByMedium.value.get("image") ?? []);
 
-const extent = computed<Extent>(() => {
-  const nativeExtent: Extent | undefined = mapping.value ? getNativeTypeConfig(mapping.value.native).extent : undefined;
+const extent = computed<AnnotationExtent>(() => {
+  const nativeExtent: AnnotationExtent | undefined = mapping.value ? getNativeTypeConfig(mapping.value.native).extent : undefined;
 
-  return nativeExtent ?? entry.value?.editing?.extent ?? "range";
+  return nativeExtent ?? entry.value?.editors?.text?.extent ?? "range";
 });
 
-const representation = computed<Representation>(() =>
-  mapping.value ? "structure" : (entry.value?.editing?.representation ?? "inline"),
-);
-
-/** The kind of styles that doesn't apply to the current extent */
-const inapplicableStyleKind = computed<StyleKind>(() => styleKindOf(extent.value === "range" ? "zeroPoint" : "range"));
-
-/** Whether the entry still has styles that don't apply to its extent, e.g. from a config written by hand */
-const hasInapplicableStyles = computed<boolean>(() => hasStyles(entry.value, inapplicableStyleKind.value));
+/** The text appearance of the entry (highlight or marker, variants) */
+const textAppearance = computed<TextAnnotationAppearance | undefined>(() => textAppearanceOf(entry.value?.editors?.text));
 
 /** The groups of all entries, as suggestions */
 const groupOptions = computed<string[]>(() =>
@@ -154,9 +134,9 @@ const shownFields = computed<Set<FindingField>>(() => {
   const fields = new Set<FindingField>(["attributes"]);
 
   if (textCarriers.value.length > 0) {
-    fields.add("shortcut").add("extent").add("representation");
+    fields.add("group").add("shortcut").add("extent");
 
-    if (representation.value === "inline") {
+    if (!mapping.value && extent.value !== "blocks") {
       fields.add("styling").add("variants");
     }
   }
@@ -198,36 +178,47 @@ function setShortcut(shortcut: string | undefined): void {
   });
 }
 
-function setEditing<K extends keyof Editing>(key: K, value: Editing[K] | null | undefined): void {
+/**
+ * Sets the extent. The styles of the current extent are set aside (the schema allows each extent only its own kind)
+ * and the ones set aside for the new extent come back, so switching back and forth loses nothing.
+ *
+ * @param {AnnotationExtent | null | undefined} value - The extent, empty for the default (range).
+ */
+function setExtent(value: AnnotationExtent | null | undefined): void {
   edit((target) => {
-    target.editing = withKey(target.editing, key, value ?? undefined);
+    for (const kind of styleKindsOf(target.editors?.text?.extent ?? "range")) {
+      setStylesAside(props.shapeRef, target, kind);
+    }
+
+    setTextSettings(target, value ?? undefined, textAppearanceOf(target.editors?.text));
+
+    for (const kind of styleKindsOf(value ?? "range")) {
+      bringBackStyles(props.shapeRef, target, kind);
+    }
+  });
+}
+
+function setIcon(icon: IconSpecInput | undefined): void {
+  edit((target) => {
+    target.appearance = withKey(target.appearance, "icon", icon);
   });
 }
 
 /**
- * Sets the extent. The styles of the other extent are set aside (they would only warn) and the ones set aside for the
- * new extent come back, so switching back and forth loses nothing.
+ * Maps an attribute to a system attribute, or removes the mapping (see `setSystemAttribute`).
  *
- * @param {Extent | null | undefined} value - The extent, empty for the default (range).
+ * @param {AttributeRow} row - The attribute.
+ * @param {SystemAttribute | undefined} system - The system attribute, `undefined` to remove the mapping.
  */
-function setExtent(value: Extent | null | undefined): void {
-  const next: Extent = value ?? "range";
-
+function setSystem(row: AttributeRow, system: SystemAttribute | undefined): void {
   edit((target) => {
-    target.editing = withKey(target.editing, "extent", value ?? undefined);
-    setStylesAside(props.shapeRef, target, styleKindOf(next === "range" ? "zeroPoint" : "range"));
-    bringBackStyles(props.shapeRef, target, styleKindOf(next));
+    setSystemAttribute(target, row.attributeRef, row.name, system);
   });
 }
 
-/** Sets the styles that don't apply to the extent aside; switching the extent brings them back */
-function setInapplicableStylesAside(): void {
-  edit((target) => setStylesAside(props.shapeRef, target, inapplicableStyleKind.value));
-}
-
-function setAppearance<K extends keyof AnnotationAppearance>(key: K, value: AnnotationAppearance[K] | undefined): void {
+function setTextStyle<K extends keyof TextAnnotationAppearance>(key: K, value: TextAnnotationAppearance[K] | undefined): void {
   edit((target) => {
-    target.appearance = withKey(target.appearance, key, value);
+    setTextAppearance(target, withKey(textAppearanceOf(target.editors?.text), key, value));
   });
 }
 </script>
@@ -260,7 +251,7 @@ function setAppearance<K extends keyof AnnotationAppearance>(key: K, value: Anno
           Mapped to the native type
           <ElementLink :to="{ kind: 'textEditor', focus: shapeRef }"
             ><code>{{ mapping.native }}</code></ElementLink
-          >: extent, representation, group and icon come from it.
+          >: extent, group and icon come from it.
         </span>
         <TermHint term="native" />
       </div>
@@ -273,7 +264,7 @@ function setAppearance<K extends keyof AnnotationAppearance>(key: K, value: Anno
 
     <section class="flex flex-col gap-2">
       <SectionHeading class="font-medium">Properties</SectionHeading>
-      <AttributeTable :rows="attributeRows" :flagged-refs="flaggedAttributeRefs" />
+      <AttributeTable :rows="attributeRows" :flagged-refs="flaggedAttributeRefs" @update:system="setSystem" />
       <FieldFindings :findings="ownFindings" :highlighted="highlightedFinding" field="attributes" />
     </section>
 
@@ -281,7 +272,7 @@ function setAppearance<K extends keyof AnnotationAppearance>(key: K, value: Anno
     <section v-if="!mapping" class="grid grid-cols-[10rem_1fr] gap-x-3 gap-y-2 items-center">
       <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -- No id as component prop currently -->
       <label class="text-sm text-slate-600 flex items-center gap-1.5">Icon <TermHint term="icon" /></label>
-      <IconSpecInputField :model-value="entry?.appearance?.icon" @update:model-value="setAppearance('icon', $event)" />
+      <IconSpecInputField :model-value="entry?.appearance?.icon" @update:model-value="setIcon" />
     </section>
 
     <!-- Text Content: the text editor's settings, styling and preview -->
@@ -291,17 +282,20 @@ function setAppearance<K extends keyof AnnotationAppearance>(key: K, value: Anno
       <div class="grid grid-cols-[10rem_1fr] gap-x-3 gap-y-2 items-center">
         <!-- eslint-disable vuejs-accessibility/label-has-for -- Eslint config does not recognize PrimeVue's components; the controls have an aria-label -->
         <label class="text-sm text-slate-600 flex items-center gap-1.5">Group <TermHint term="group" /></label>
-        <Select
-          aria-label="Group"
-          :model-value="mapping ? undefined : entry?.group"
-          :options="withEmptySuggestion(groupOptions)"
-          :pt="EMPTY_ENTRY_PT"
-          :disabled="!!mapping"
-          editable
-          size="small"
-          :placeholder="mapping ? 'structure (mapped)' : 'other'"
-          @update:model-value="setGroup"
-        />
+        <div class="flex flex-col gap-1">
+          <Select
+            aria-label="Group"
+            :model-value="mapping ? undefined : entry?.group"
+            :options="withEmptySuggestion(groupOptions)"
+            :pt="EMPTY_ENTRY_PT"
+            :disabled="!!mapping"
+            editable
+            size="small"
+            :placeholder="mapping || extent === 'blocks' ? 'Document tab' : 'other'"
+            @update:model-value="setGroup"
+          />
+          <FieldFindings :findings="ownFindings" :highlighted="highlightedFinding" field="group" />
+        </div>
 
         <label class="text-sm text-slate-600 flex items-center gap-1.5"> Shortcut <TermHint term="shortcut" /> </label>
         <div class="flex flex-col gap-1">
@@ -320,7 +314,7 @@ function setAppearance<K extends keyof AnnotationAppearance>(key: K, value: Anno
         </label>
         <div class="flex flex-col gap-1">
           <SelectButton
-            :model-value="mapping ? extent : entry?.editing?.extent"
+            :model-value="mapping ? extent : entry?.editors?.text?.extent"
             :options="ANNOTATION_EXTENTS"
             :disabled="!!mapping"
             size="small"
@@ -328,73 +322,32 @@ function setAppearance<K extends keyof AnnotationAppearance>(key: K, value: Anno
             @update:model-value="setExtent"
           >
             <template #option="{ option }">
-              <span :title="EXTENT_DESCRIPTIONS[option as Extent]">{{ option }}</span>
+              <span :title="EXTENT_DESCRIPTIONS[option as AnnotationExtent]">{{ option }}</span>
             </template>
           </SelectButton>
           <small class="text-slate-500">{{ EXTENT_DESCRIPTIONS[extent] }}</small>
           <FieldFindings :findings="ownFindings" :highlighted="highlightedFinding" field="extent" />
         </div>
 
-        <label class="text-sm text-slate-600 flex items-center gap-1.5 self-start pt-1.5">
-          Representation <TermHint term="representation" />
-        </label>
-        <div class="flex flex-col gap-1">
-          <SelectButton
-            :model-value="mapping ? representation : entry?.editing?.representation"
-            :options="REPRESENTATION_OPTIONS"
-            option-label="value"
-            option-value="value"
-            option-disabled="disabled"
-            :disabled="!!mapping"
-            size="small"
-            class="self-start"
-            @update:model-value="setEditing('representation', $event)"
-          >
-            <template #option="{ option }">
-              <span :title="option.disabled ? STRUCTURE_HINT : REPRESENTATION_DESCRIPTIONS[option.value as Representation]">
-                {{ option.value }}
-              </span>
-            </template>
-          </SelectButton>
-          <small class="text-slate-500">{{ REPRESENTATION_DESCRIPTIONS[representation] }}</small>
-          <FieldFindings :findings="ownFindings" :highlighted="highlightedFinding" field="representation" />
-        </div>
         <!-- eslint-enable vuejs-accessibility/label-has-for -->
       </div>
 
-      <template v-if="representation === 'inline'">
+      <template v-if="!mapping && extent !== 'blocks'">
         <div class="flex flex-col gap-2">
           <h4 class="font-medium flex items-center gap-1.5">
             Styling <TermHint :term="extent === 'range' ? 'highlight' : 'marker'" />
           </h4>
           <FieldFindings :findings="ownFindings" :highlighted="highlightedFinding" field="styling" />
-          <div
-            v-if="hasInapplicableStyles"
-            class="flex items-center gap-2 rounded px-2 py-1 border-l-4 border-amber-500 bg-amber-50 text-sm text-amber-900"
-          >
-            <span class="flex-1">
-              The entry also has {{ inapplicableStyleKind === "marker" ? "markers" : "highlights" }}, which only apply to
-              {{ inapplicableStyleKind === "marker" ? "zeroPoint" : "range" }}.
-            </span>
-            <Button
-              label="Set aside"
-              size="small"
-              severity="warn"
-              text
-              title="Removes them from the config; switching the extent brings them back (until another config is opened)"
-              @click="setInapplicableStylesAside"
-            />
-          </div>
           <HighlightStyleInput
             v-if="extent === 'range'"
-            :model-value="entry?.appearance?.highlight"
-            @update:model-value="setAppearance('highlight', $event)"
+            :model-value="textAppearance?.highlight"
+            @update:model-value="setTextStyle('highlight', $event)"
           />
           <MarkerInput
             v-else
-            :model-value="entry?.appearance?.marker"
+            :model-value="textAppearance?.marker"
             :properties="properties"
-            @update:model-value="setAppearance('marker', $event)"
+            @update:model-value="setTextStyle('marker', $event)"
           />
         </div>
 
@@ -402,18 +355,18 @@ function setAppearance<K extends keyof AnnotationAppearance>(key: K, value: Anno
           <h4 class="font-medium flex items-center gap-1.5">Variants <TermHint term="variants" /></h4>
           <FieldFindings :findings="ownFindings" :highlighted="highlightedFinding" field="variants" />
           <VariantsEditor
-            :model-value="entry?.appearance?.variants"
+            :model-value="textAppearance?.variants"
             :properties="properties"
             :extent="extent"
-            @update:model-value="setAppearance('variants', $event)"
+            @update:model-value="setTextStyle('variants', $event)"
           />
         </div>
       </template>
 
-      <!-- Structure annotations are blocks, there is nothing to preview -->
-      <div v-if="representation !== 'structure'" class="flex flex-col gap-2">
+      <!-- Mapped shapes are document structure, there is nothing to preview -->
+      <div v-if="!mapping" class="flex flex-col gap-2">
         <h4 class="font-medium">Preview</h4>
-        <TextAnnotationPreview :shape="shape" :appearance="entry?.appearance" :extent="extent" :representation="representation" />
+        <TextAnnotationPreview :shape="shape" :settings="entry?.editors?.text" />
       </div>
     </section>
 

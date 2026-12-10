@@ -4,12 +4,16 @@ import { parseMisoConfig, type ConfigFinding } from "../../../../src/schemas/mis
 import { collectConfigWarnings } from "../../../../src/utils/helper/configChecks";
 import { createModelContext } from "../../../../src/utils/helper/modelHelper";
 import { addNativeShapes } from "../../../fixtures/nativeMappings";
+import { testConfig, testShapeRefByType } from "../../../fixtures/config";
 
 /**
  * A model with required properties: `signature` on Letter (Collection), `flag` (Boolean) on Letter, `key` on the
  * annotation shape `persName`. The settings of the properties are given per test.
+ *
+ * @param options - How the model is built.
+ * @param options.readOnlyKey - Whether `key` is read-only in the model.
  */
-function buildRequiredFieldsModel() {
+function buildRequiredFieldsModel({ readOnlyKey = false }: { readOnlyKey?: boolean } = {}) {
   const edition = RamenModel.create("Required fields test");
   const letter = edition.createNode({ name: "Letter", refines: RAMEN_ELEMENT.COLLECTION }).element;
   const text = edition.createNode({ name: "Text", refines: RAMEN_ELEMENT.CONTENT }).element;
@@ -21,7 +25,7 @@ function buildRequiredFieldsModel() {
   const persName = edition.createAnnotationShape({
     node: family,
     type: "persName",
-    properties: [{ name: "key", typeId: DataTypes.String, bounds: required }],
+    properties: [{ name: "key", typeId: DataTypes.String, bounds: required, isReadOnly: readOnlyKey }],
     relations: [{ relations: [onText], direction: "incoming", bounds: required }],
   }).element;
   const { mappings, classifiers } = addNativeShapes(edition, text);
@@ -67,24 +71,30 @@ function buildRequiredFieldsModel() {
 describe("required properties that can never be filled in", () => {
   const { refs, unfillable } = buildRequiredFieldsModel();
 
-  test("visible, editable properties are fine", () => {
+  test("properties that are neither hidden nor read-only are fine", () => {
     expect(unfillable({})).toEqual([]);
   });
 
   test("a hidden required property of a node type is reported", () => {
-    expect(unfillable({ [refs.signature]: { name: "signature", visible: false } })).toEqual([
+    expect(unfillable({ [refs.signature]: { name: "signature", hidden: true } })).toEqual([
       expect.objectContaining({ ref: refs.letter, attributeRef: refs.signature, message: expect.stringContaining("hidden") }),
     ]);
   });
 
-  test("a required property of an annotation type that isn't editable is reported", () => {
-    expect(unfillable({}, { editable: false })).toEqual([
-      expect.objectContaining({ ref: refs.persName, attributeRef: refs.key, message: expect.stringContaining("not editable") }),
+  test("a required property of an annotation type that is read-only in the model is reported", () => {
+    const readOnly = buildRequiredFieldsModel({ readOnlyKey: true });
+
+    expect(readOnly.unfillable({})).toEqual([
+      expect.objectContaining({
+        ref: readOnly.refs.persName,
+        attributeRef: readOnly.refs.key,
+        message: expect.stringContaining("not editable"),
+      }),
     ]);
   });
 
   test("a required Boolean starts as false, so hiding it is fine", () => {
-    expect(unfillable({ [refs.flag]: { name: "flag", visible: false } })).toEqual([]);
+    expect(unfillable({ [refs.flag]: { name: "flag", hidden: true } })).toEqual([]);
   });
 });
 
@@ -125,7 +135,7 @@ function mappedShapeWarnings(options: { lang?: boolean; person?: boolean; native
     elements: { classifiers, annotations: {} },
     editors: {
       text: {
-        mappings: mappings.map((mapping) => (mapping.native === native ? { ...mapping, annotation: pRef, type: "p" } : mapping)),
+        mappings: mappings.map((mapping) => (mapping.native === native ? { ...mapping, shape: pRef, name: "p" } : mapping)),
       },
     },
   });
@@ -158,5 +168,38 @@ describe("mapped shapes the editor can't fill in", () => {
 
   test("line breaks ask for their data in the annotation modal", () => {
     expect(mappedShapeWarnings({ lang: true, person: true, native: "hardBreak" })).toEqual([]);
+  });
+});
+
+describe("groups", () => {
+  /**
+   * The group warnings of the test config whose annotation entries have the given groups.
+   *
+   * @param {Record<string, string>} groupByType - The group of each annotation type.
+   */
+  function groupWarnings(groupByType: Record<string, string>): ConfigFinding[] {
+    const annotations = structuredClone(testConfig.config.elements.annotations);
+
+    for (const [type, group] of Object.entries(groupByType)) {
+      annotations[testShapeRefByType[type]] = { ...annotations[testShapeRefByType[type]], name: type, group };
+    }
+
+    const config = { ...testConfig.config, elements: { ...testConfig.config.elements, annotations } };
+
+    return collectConfigWarnings(createModelContext(config, testConfig.model)).filter((finding) =>
+      finding.path.endsWith(".group"),
+    );
+  }
+
+  test("a group on an inline type is fine", () => {
+    expect(groupWarnings({ add: "edition" })).toEqual([]);
+  });
+
+  test("a group on a mapped type or one with extent blocks is reported as ignored", () => {
+    const warnings: ConfigFinding[] = groupWarnings({ p: "structure", opener: "edition" });
+
+    expect(warnings.map((finding) => finding.ref).toSorted()).toEqual(
+      [testShapeRefByType.p, testShapeRefByType.opener].toSorted(),
+    );
   });
 });

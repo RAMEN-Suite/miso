@@ -16,12 +16,10 @@ export {
   ANNOTATION_EXTENT_DESCRIPTIONS,
   ANNOTATION_EXTENTS,
   CONTENT_MEDIA,
-  TEXT_ANNOTATION_REPRESENTATION_DESCRIPTIONS,
   HIGHLIGHT_STYLE_KEYS,
   ICON_KINDS,
   MARKER_KINDS,
   MATH_DISPLAYS,
-  TEXT_ANNOTATION_REPRESENTATIONS,
   describeConfigTerm,
   type ConfigTerm,
 } from "../schemas/configBlocks.schema";
@@ -31,6 +29,7 @@ export {
   createModelContext,
   findAttribute,
   findShape,
+  getAttributeConfig,
   getBaseNodeRef,
   getContentCarrierRefs,
   getContentMedium,
@@ -40,8 +39,9 @@ export {
   getTypeRef,
   shapeRefOf,
 } from "../utils/helper/modelHelper";
-export { toEditorAppearance } from "../utils/helper/appearance";
+export { textAppearanceOf, toEditorAppearance } from "../utils/helper/appearance";
 export { BASE_NODE_REF, BASE_NODE_REFS } from "../config/ramen";
+export { SYSTEM_ATTRIBUTES, type SystemAttribute } from "../config/systemAttributes";
 export { NATIVE_TYPES, getNativeTypeConfig, nativeTypeIcon } from "../editors/text/src/config/constants";
 export { getHighlightStyle } from "../editors/text/src/rendering/highlight";
 export { renderMarker } from "../editors/text/src/rendering/marker";
@@ -49,7 +49,7 @@ export { default as IconView } from "../components/RAMENNodeIcon.vue";
 export { BASE_NODE_ICONS, normalizeIconSpec } from "../config/icons";
 
 export type {
-  AnnotationAppearance,
+  AnnotationExtent,
   AppearanceOverride,
   AppearanceVariant,
   AttributeOwner,
@@ -60,4 +60,6 @@ export type {
   ModelAnnotationShape,
   ModelContext,
   NativeType,
+  TextAnnotationAppearance,
+  TextEditorSettings,
 } from "../models/types";

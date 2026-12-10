@@ -118,7 +118,7 @@ export function useInlinePropertySave<T extends PatchableNode>(draft: () => T, s
    * @returns {void} This function does not return any value.
    */
   function commitField(field: ModelAttribute, row: HTMLElement | null, options: CommitOptions = {}): void {
-    if (!isEditable(getModelContext(), field)) {
+    if (!isEditable(field)) {
       return;
     }
 

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { IconSpec, IconSpecInput } from "../models/types";
-import { normalizeIconSpec } from "../config/icons";
+import { FALLBACK_NODE_ICON, normalizeIconSpec } from "../config/icons";
 import { LUCIDE_ICON_PREFIX } from "../config/constants";
 
 interface IconSpecProps {
@@ -14,7 +14,14 @@ const props = withDefaults(defineProps<IconSpecProps>(), {
   size: 16,
 });
 
-const normalized = computed<IconSpec | null>(() => normalizeIconSpec(props.spec));
+/** The image URL that failed to load; the fallback icon is shown instead as long as the spec has this URL */
+const failedUrl = ref<string | undefined>();
+
+const normalized = computed<IconSpec | null>(() => {
+  const spec: IconSpec | null = normalizeIconSpec(props.spec);
+
+  return spec?.kind === "url" && spec.url === failedUrl.value ? FALLBACK_NODE_ICON : spec;
+});
 
 const lucideClass = computed<string>(() => resolveLucideIconClass(normalized.value));
 
@@ -28,15 +35,15 @@ function resolveLucideIconClass(spec: IconSpec | null): string {
 </script>
 
 <template>
-  <img v-if="normalized?.kind === 'url'" class="app-icon" :src="normalized.url" alt="" :width="props.size" :height="props.size" />
-  <!-- eslint-disable vue/no-v-html -- Icon specs come from project configuration, which is supplied by whoever deploys the app. -->
-  <span
-    v-else-if="normalized?.kind === 'svg'"
-    class="app-icon app-icon--raw"
-    :style="{ width: `${props.size}px`, height: `${props.size}px` }"
-    v-html="normalized.svg"
+  <img
+    v-if="normalized?.kind === 'url'"
+    class="app-icon"
+    :src="normalized.url"
+    alt=""
+    :width="props.size"
+    :height="props.size"
+    @error="failedUrl = normalized.url"
   />
-  <!-- eslint-enable vue/no-v-html -->
   <!--
     The `v-else` is load-bearing: without it this template is a fragment whenever no branch matches,
     and Vue then silently stops applying `class`/`style` passed in by the parent.
@@ -49,10 +56,5 @@ function resolveLucideIconClass(spec: IconSpec | null): string {
   display: block;
   line-height: var(--icon-size);
   flex: none;
-}
-
-.app-icon--raw :deep(svg) {
-  width: 100%;
-  height: 100%;
 }
 </style>

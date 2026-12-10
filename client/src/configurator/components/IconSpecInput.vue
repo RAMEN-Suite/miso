@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import InputText from "primevue/inputtext";
 import Select from "primevue/select";
-import Textarea from "primevue/textarea";
 import { ICON_KINDS, type IconSpecInput } from "../external";
 import lucideLogoUrl from "../assets/lucide.svg";
+import ImageUrlInput from "./ImageUrlInput.vue";
 import LucideIconInput from "./LucideIconInput.vue";
 
 type IconKind = (typeof ICON_KINDS)[number];
@@ -22,8 +21,7 @@ type KindLook = { label: string } & ({ icon: string } | { image: string });
 
 const KIND_LOOKS: Record<IconKind, KindLook> = {
   lucide: { label: "Lucide", image: lucideLogoUrl },
-  url: { label: "URL", icon: "icon-link" },
-  svg: { label: "SVG", icon: "icon-code-xml" },
+  url: { label: "Image", icon: "icon-image" },
 };
 
 const KIND_OPTIONS: (KindLook & { value: IconKind })[] = ICON_KINDS.map((value) => ({ ...KIND_LOOKS[value], value }));
@@ -46,7 +44,7 @@ watch(
   },
 );
 
-/** The name, URL or markup of the value */
+/** The name or URL of the value */
 const text = computed<string>(() => {
   const value: IconSpecInput | undefined = props.modelValue;
 
@@ -56,8 +54,6 @@ const text = computed<string>(() => {
     return value.name;
   } else if (value?.kind === "url") {
     return value.url;
-  } else if (value?.kind === "svg") {
-    return value.svg;
   }
 
   return "";
@@ -67,7 +63,7 @@ const text = computed<string>(() => {
  * Builds the value of a kind. A Lucide icon is written as shorthand (its name).
  *
  * @param {IconKind} newKind - The kind.
- * @param {string} newText - The name, URL or markup.
+ * @param {string} newText - The name or URL.
  * @returns {IconSpecInput | undefined} The value, `undefined` without text.
  */
 function toValue(newKind: IconKind, newText: string): IconSpecInput | undefined {
@@ -75,11 +71,9 @@ function toValue(newKind: IconKind, newText: string): IconSpecInput | undefined 
     return undefined;
   } else if (newKind === "lucide") {
     return newText.trim();
-  } else if (newKind === "url") {
-    return { kind: "url", url: newText.trim() };
-  } else {
-    return { kind: "svg", svg: newText };
   }
+
+  return { kind: "url", url: newText.trim() };
 }
 
 function onKind(value: IconKind): void {
@@ -119,24 +113,7 @@ function onText(value: string | undefined): void {
         </span>
       </template>
     </Select>
-    <Textarea
-      v-if="kind === 'svg'"
-      aria-label="SVG markup"
-      :model-value="text"
-      rows="3"
-      class="flex-1 font-mono text-xs"
-      placeholder="<svg ...>"
-      @update:model-value="onText"
-    />
-    <InputText
-      v-else-if="kind === 'url'"
-      aria-label="Icon URL"
-      :model-value="text"
-      size="small"
-      class="flex-1"
-      placeholder="https://..."
-      @update:model-value="onText"
-    />
+    <ImageUrlInput v-if="kind === 'url'" :model-value="text" class="flex-1" @update:model-value="onText" />
     <LucideIconInput
       v-else
       :model-value="text"

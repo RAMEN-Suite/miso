@@ -1,6 +1,7 @@
 import { error as neo4jError } from "neo4j-driver";
 import type { ContentMedium } from "./models/types.js";
 import type { Env } from "./schemas/env.schema.js";
+import type { AttributeValueType } from "./utils/ramen.js";
 
 /**
  * Path to the mounted configuration directory where the config can be stored.
@@ -23,6 +24,22 @@ export const TOOL_URL_MAPPING: Readonly<Record<string, keyof Env & `${string}_UR
  */
 export const MEDIUM_ATTRIBUTES: Readonly<Partial<Record<ContentMedium, string>>> = {
   text: "text",
+};
+
+/**
+ * Miso's system attributes. A model attribute mapped to one (`attributes[<ref>].system` in the config) is set by the
+ * server, never by users. Mirrored in `client/src/config/systemAttributes.ts`.
+ */
+export const SYSTEM_ATTRIBUTES = ["CREATED_AT", "MODIFIED_AT", "CREATED_BY"] as const;
+
+/** A system attribute, see {@linkcode SYSTEM_ATTRIBUTES} */
+export type SystemAttribute = (typeof SYSTEM_ATTRIBUTES)[number];
+
+/** The value type of the model attribute a system attribute can be mapped to (always single-valued) */
+export const SYSTEM_ATTRIBUTE_TYPES: Readonly<Record<SystemAttribute, AttributeValueType>> = {
+  CREATED_AT: "DateTime",
+  MODIFIED_AT: "DateTime",
+  CREATED_BY: "String",
 };
 
 /** The kinds of error responses, stable for clients to branch on. Mirrored in `client/src/config/errors.ts`. */

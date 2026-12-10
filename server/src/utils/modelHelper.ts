@@ -65,7 +65,9 @@ export function collectConfigWarnings(context: ModelContext): string[] {
 
   for (const mapping of context.config.editors.text.mappings) {
     if (!textShapeRefs.has(mapping.shape)) {
-      warnings.push(`editors.text.mappings: "${mapping.shape}" (${mapping.native}) is no annotation shape on Content nodes`);
+      warnings.push(
+        `editors.text.mappings (${mapping.native}): "${mapping.name}" (${mapping.shape}) isn't carried by a Content type with the medium "text"`,
+      );
     } else if (mappedNativeTypes.has(mapping.native)) {
       warnings.push(`editors.text.mappings: native type "${mapping.native}" is mapped twice`);
     } else {

@@ -10,10 +10,11 @@ import {
   type ConfigFinding,
   type ContentMedium,
   type IconSpecInput,
+  type SystemAttribute,
 } from "../external";
 import { useConfigDraft } from "../state/useConfigDraft";
 import { attributeRowsOf, type AttributeRow } from "../utils/attributes";
-import { editClassifierEntry, setContentMedium, withKey, type ClassifierEntry } from "../utils/configUpdate";
+import { editClassifierEntry, setContentMedium, setSystemAttribute, withKey, type ClassifierEntry } from "../utils/configUpdate";
 import { classifierIconOf } from "../utils/elementIcons";
 import IconSpecInputField from "./IconSpecInput.vue";
 import { MEDIUM_ICONS } from "../utils/media";
@@ -182,6 +183,18 @@ function setMedium(medium: Medium | null | undefined): void {
     setContentMedium(draft.value, ctx.value.model, props.classifierRef, name.value, medium ?? undefined);
   }
 }
+
+/**
+ * Maps an attribute to a system attribute, or removes the mapping (see `setSystemAttribute`).
+ *
+ * @param {AttributeRow} row - The attribute.
+ * @param {SystemAttribute | undefined} system - The system attribute, `undefined` to remove the mapping.
+ */
+function setSystem(row: AttributeRow, system: SystemAttribute | undefined): void {
+  edit((target) => {
+    setSystemAttribute(target, row.attributeRef, row.name, system);
+  });
+}
 </script>
 
 <template>
@@ -235,7 +248,7 @@ function setMedium(medium: Medium | null | undefined): void {
 
     <section class="flex flex-col gap-2">
       <SectionHeading class="font-medium">Attributes</SectionHeading>
-      <AttributeTable :rows="attributeRows" :flagged-refs="flaggedAttributeRefs" />
+      <AttributeTable :rows="attributeRows" :flagged-refs="flaggedAttributeRefs" @update:system="setSystem" />
       <FieldFindings :findings="ownFindings" :highlighted="highlightedFinding" field="attributes" />
     </section>
   </div>

@@ -29,6 +29,7 @@ export {
   createModelContext,
   findAttribute,
   findShape,
+  getAttributeConfig,
   getBaseNodeRef,
   getContentCarrierRefs,
   getContentMedium,
@@ -40,6 +41,7 @@ export {
 } from "../utils/helper/modelHelper";
 export { textAppearanceOf, toEditorAppearance } from "../utils/helper/appearance";
 export { BASE_NODE_REF, BASE_NODE_REFS } from "../config/ramen";
+export { SYSTEM_ATTRIBUTES, type SystemAttribute } from "../config/systemAttributes";
 export { NATIVE_TYPES, getNativeTypeConfig, nativeTypeIcon } from "../editors/text/src/config/constants";
 export { getHighlightStyle } from "../editors/text/src/rendering/highlight";
 export { renderMarker } from "../editors/text/src/rendering/marker";

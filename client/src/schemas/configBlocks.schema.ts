@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { getNativeTypeConfig } from "../editors/text/src/config/constants";
+import { SYSTEM_ATTRIBUTES } from "../config/systemAttributes";
 
 // Schemas and types of the settings of model elements (the entries of `elements.classifiers`/`elements.annotations`).
 // The types are inferred from the schemas, so the format is defined only once. Objects are strict, so unknown or
@@ -373,9 +374,16 @@ const classifierConfigSchema = contentTypeConfigSchema;
 
 const hiddenSchema = z.boolean().describe("Whether the attribute is left out of forms and cards. Default: no.");
 
+const systemAttributeSchema = z
+  .enum(SYSTEM_ATTRIBUTES)
+  .describe(
+    "The system attribute the attribute is mapped to: the server sets its value, users never edit it. CREATED_AT and MODIFIED_AT need a single DateTime attribute, CREATED_BY a single String. Each at most once per type.",
+  );
+
 /** The settings of an attribute (or annotation shape property) */
 const attributeConfigSchema = z.strictObject({
   hidden: hiddenSchema.optional(),
+  system: systemAttributeSchema.optional(),
 });
 
 /** Configuration of an attribute */
@@ -422,6 +430,7 @@ const CONFIG_TERM_SCHEMAS = {
   marker: markerStyleSchema,
   variants: highlightVariantsSchema,
   nameHint: nameHintSchema,
+  systemAttribute: systemAttributeSchema,
 } as const;
 
 /** A term of the config with a description in the schema */

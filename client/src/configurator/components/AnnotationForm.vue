@@ -20,12 +20,14 @@ import {
   type ContentMedium,
   type IconSpecInput,
   type ModelAnnotationShape,
+  type SystemAttribute,
   type TextAnnotationAppearance,
 } from "../external";
 import { useConfigDraft } from "../state/useConfigDraft";
 import { attributeRowsOf, variantPropertiesOf, type AttributeRow, type VariantProperty } from "../utils/attributes";
 import {
   editAnnotationEntry,
+  setSystemAttribute,
   setTextAppearance,
   setTextSettings,
   styleKindsOf,
@@ -202,6 +204,18 @@ function setIcon(icon: IconSpecInput | undefined): void {
   });
 }
 
+/**
+ * Maps an attribute to a system attribute, or removes the mapping (see `setSystemAttribute`).
+ *
+ * @param {AttributeRow} row - The attribute.
+ * @param {SystemAttribute | undefined} system - The system attribute, `undefined` to remove the mapping.
+ */
+function setSystem(row: AttributeRow, system: SystemAttribute | undefined): void {
+  edit((target) => {
+    setSystemAttribute(target, row.attributeRef, row.name, system);
+  });
+}
+
 function setTextStyle<K extends keyof TextAnnotationAppearance>(key: K, value: TextAnnotationAppearance[K] | undefined): void {
   edit((target) => {
     setTextAppearance(target, withKey(textAppearanceOf(target.editors?.text), key, value));
@@ -250,7 +264,7 @@ function setTextStyle<K extends keyof TextAnnotationAppearance>(key: K, value: T
 
     <section class="flex flex-col gap-2">
       <SectionHeading class="font-medium">Properties</SectionHeading>
-      <AttributeTable :rows="attributeRows" :flagged-refs="flaggedAttributeRefs" />
+      <AttributeTable :rows="attributeRows" :flagged-refs="flaggedAttributeRefs" @update:system="setSystem" />
       <FieldFindings :findings="ownFindings" :highlighted="highlightedFinding" field="attributes" />
     </section>
 

@@ -9,6 +9,7 @@ import {
   serializeConfig,
   putStyles,
   setContentMedium,
+  setSystemAttribute,
   setTextSettings,
   takeStyles,
   toExportConfig,
@@ -174,6 +175,26 @@ describe("setContentMedium", () => {
 
     expect(config.elements.classifiers[refs.transcription].medium).toBeUndefined();
     expect(config.elements.classifiers[refs.draft].medium).toBe("text");
+  });
+});
+
+describe("setSystemAttribute", () => {
+  test("creates the attribute entry with its name hint and removes the mapping again", () => {
+    const entry: AnnotationEntry = { name: "persName" };
+
+    setSystemAttribute(entry, "m:a", "seen", "MODIFIED_AT");
+    expect(entry.attributes).toEqual({ "m:a": { name: "seen", system: "MODIFIED_AT" } });
+
+    setSystemAttribute(entry, "m:a", "seen", undefined);
+    expect(entry.attributes).toEqual({ "m:a": { name: "seen" } });
+  });
+
+  test("keeps the attribute's other settings", () => {
+    const entry: AnnotationEntry = { name: "persName", attributes: { "m:a": { name: "seen", hidden: true } } };
+
+    setSystemAttribute(entry, "m:a", "seen", "CREATED_AT");
+    setSystemAttribute(entry, "m:a", "seen", undefined);
+    expect(entry.attributes).toEqual({ "m:a": { name: "seen", hidden: true } });
   });
 });
 

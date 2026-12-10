@@ -1,9 +1,30 @@
 import { z } from "zod";
 import type { Attribute, Constraint, RamenFile } from "@ramen-suite/core";
 import type { ConfigMapping } from "../models/IMisoConfig.js";
-import type { AttributeOwner, ConfigFinding, ContentMedium, ModelAnnotationShape, ModelContext } from "../models/types.js";
-import { BASE_NODE_REF } from "../utils/ramen.js";
-import { findAttribute, findShape, getNodeConfig, getRefinements, getShapesForNode, shapeRefOf } from "../utils/modelHelper.js";
+import { SYSTEM_ATTRIBUTE_TYPES, SYSTEM_ATTRIBUTES, type SystemAttribute } from "../constants.js";
+import type {
+  AttributeOwner,
+  ConfigFinding,
+  ContentMedium,
+  ModelAnnotationShape,
+  ModelAttribute,
+  ModelContext,
+} from "../models/types.js";
+import { BASE_NODE_REF, type AttributeValueType } from "../utils/ramen.js";
+import {
+  attributeRefOf,
+  findAttribute,
+  findShape,
+  getAttributeConfig,
+  getNodeAttributes,
+  getNodeConfig,
+  getRefinements,
+  getShapeProperties,
+  getShapesForNode,
+  getValueType,
+  isList,
+  shapeRefOf,
+} from "../utils/modelHelper.js";
 
 // Schemas of the settings in the config (`elements`, `editors.text.mappings`) and their checks against the model.
 // Mirrors `client/src/schemas/configBlocks.schema.ts`, `checkElements`/`checkMappings`/`checkContentMedia` in
@@ -171,6 +192,7 @@ const classifierConfigSchema = z.strictObject({
 /** The settings of an attribute (or annotation shape property) */
 const attributeConfigSchema = z.strictObject({
   hidden: z.boolean().optional(),
+  system: z.enum(SYSTEM_ATTRIBUTES).optional(),
 });
 
 // ----- Entries of `elements` -----
@@ -479,8 +501,80 @@ export function checkContentMedia(context: ModelContext, mappings: ConfigMapping
 }
 
 /**
- * Runs all checks of the settings against the model: {@linkcode checkElements}, {@linkcode checkMappings} and
- * {@linkcode checkContentMedia}.
+ * Checks the mappings to system attributes (`attributes[<ref>].system`) against the model. Whether the attribute is
+ * read-only in the model doesn't matter, a mapped attribute is the tool's either way.
+ * Mirrors `checkSystemAttributes` in `client/src/schemas/misoConfig.schema.ts`.
+ * - The attribute must be single-valued and of the value type the system attribute needs, see
+ *   {@linkcode SYSTEM_ATTRIBUTE_TYPES}.
+ * - A node type or annotation shape has each system attribute at most once, inherited attributes included.
+ *
+ * @param {ModelContext} context - The model context.
+ * @returns {ConfigFinding[]} The problems, each with the attribute it belongs to.
+ */
+export function checkSystemAttributes(context: ModelContext): ConfigFinding[] {
+  const { model, elements } = context.config;
+  const entries = [...Object.values(elements.classifiers), ...Object.values(elements.annotations)];
+
+  if (!entries.some((entry) => Object.values(entry.attributes ?? {}).some((attribute) => attribute.system !== undefined))) {
+    return [];
+  }
+
+  // Inherited attributes are in the list of every subtype, so the findings are keyed to report each once
+  const findings = new Map<string, ConfigFinding>();
+  const attributeLists: ModelAttribute[][] = [
+    ...model.classifiers
+      .filter((classifier) => classifier.kind === "Node")
+      .map((classifier) => getNodeAttributes(context, `${classifier.modelId}:${classifier.id}`)),
+    ...model.annotations.map(getShapeProperties),
+  ];
+
+  for (const attributes of attributeLists) {
+    const firstByRole = new Map<SystemAttribute, ModelAttribute>();
+
+    for (const entry of attributes) {
+      const role: SystemAttribute | undefined = getAttributeConfig(context, entry)?.system as SystemAttribute | undefined;
+
+      if (!role) {
+        continue;
+      }
+
+      const attributeRef: string = attributeRefOf(entry);
+      const section: "classifiers" | "annotations" = entry.ownerRef in elements.classifiers ? "classifiers" : "annotations";
+      const finding = {
+        severity: "problem" as const,
+        path: `elements.${section}["${entry.ownerRef}"] ("${elements[section][entry.ownerRef]?.name}").attributes["${attributeRef}"] ("${entry.attribute.name}").system`,
+        ref: entry.ownerRef,
+        attributeRef,
+      };
+      const expected: AttributeValueType = SYSTEM_ATTRIBUTE_TYPES[role];
+      const valueType: AttributeValueType = getValueType(context, entry);
+      const list: boolean = isList(entry);
+      const first: ModelAttribute | undefined = firstByRole.get(role);
+
+      if (valueType !== expected || list) {
+        findings.set(attributeRef, {
+          ...finding,
+          message: `${role} needs a single ${expected} attribute, "${entry.attribute.name}" is ${list ? `a list of ${valueType}` : valueType}`,
+        });
+      }
+
+      if (first) {
+        findings.set(`${attributeRefOf(first)} ${attributeRef}`, {
+          ...finding,
+          message: `${role} is already mapped to "${first.attribute.name}" (${attributeRefOf(first)}), map each system attribute once per node type or shape (inherited attributes count)`,
+        });
+      } else {
+        firstByRole.set(role, entry);
+      }
+    }
+  }
+
+  return [...findings.values()];
+}
+
+/**
+ * Runs all checks of the settings against the model: {@linkcode checkElements}, {@linkcode checkMappings},
+ * {@linkcode checkContentMedia} and {@linkcode checkSystemAttributes}.
  *
  * @param {ModelContext} context - The config with a model RAMEN core accepted.
  * @returns {ConfigFinding[]} The problems and warnings of all checks.
@@ -492,5 +586,6 @@ export function checkConfigSettings(context: ModelContext): ConfigFinding[] {
     ...checkElements(config.model, config.elements),
     ...checkMappings(config.model, config.editors.text.mappings),
     ...checkContentMedia(context, config.editors.text.mappings),
+    ...checkSystemAttributes(context),
   ];
 }

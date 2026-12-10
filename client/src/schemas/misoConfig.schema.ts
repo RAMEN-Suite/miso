@@ -3,18 +3,33 @@ import { Attribute, Constraint, RamenModel, RamenFile } from "@ramen-suite/core"
 import { getNativeTypeConfig, NATIVE_TYPES } from "../editors/text/src/config/constants";
 import { NativeTypeConfig, SpecialCharacterGroupConfig } from "../editors/text/src/models/types";
 import { annotationEntrySchema, checkNativeAttributes, classifierEntrySchema, nativeTypeSchema } from "./configBlocks.schema";
-import type { AttributeOwner, ContentMedium, ContentTypeConfig, ModelAnnotationShape, ModelContext } from "../models/types";
+import type {
+  AttributeOwner,
+  ContentMedium,
+  ContentTypeConfig,
+  ModelAnnotationShape,
+  ModelAttribute,
+  ModelContext,
+} from "../models/types";
 import { BASE_NODE_REF } from "../config/ramen";
 import ConfigValidationError from "../errors/configValidation.error";
 import {
+  attributeRefOf,
   createModelContext,
   findAttribute,
   findShape,
+  getAttributeConfig,
+  getNodeAttributes,
   getNodeConfig,
   getRefinements,
+  getShapeProperties,
   getShapesForNode,
+  getValueType,
+  isList,
   shapeRefOf,
 } from "../utils/helper/modelHelper";
+import { SYSTEM_ATTRIBUTE_TYPES, type SystemAttribute } from "../config/systemAttributes";
+import type { AttributeValueType } from "../config/ramen";
 
 // Schema of the config file: `$schema`, `id`, `meta`, the raw model, and the app's settings (`general`, `elements`,
 // `editors`). The model is validated and read by RAMEN core, so it is typed with RAMEN core's `RamenFile` and never
@@ -428,11 +443,83 @@ function checkContentMedia(context: ModelContext, mappings: ConfigMapping[]): Co
 }
 
 /**
+ * Checks the mappings to system attributes (`attributes[<ref>].system`) against the model. Whether the attribute is
+ * read-only in the model doesn't matter, a mapped attribute is the tool's either way.
+ * Mirrored in `server/src/schemas/configBlocks.schema.ts`.
+ * - The attribute must be single-valued and of the value type the system attribute needs, see
+ *   {@linkcode SYSTEM_ATTRIBUTE_TYPES}.
+ * - A node type or annotation shape has each system attribute at most once, inherited attributes included.
+ *
+ * @param {ModelContext} context - The model context.
+ * @returns {ConfigFinding[]} The problems, each with the attribute it belongs to.
+ */
+function checkSystemAttributes(context: ModelContext): ConfigFinding[] {
+  const { model, elements } = context.config;
+  const entries = [...Object.values(elements.classifiers), ...Object.values(elements.annotations)];
+
+  if (!entries.some((entry) => Object.values(entry.attributes ?? {}).some((attribute) => attribute.system !== undefined))) {
+    return [];
+  }
+
+  // Inherited attributes are in the list of every subtype, so the findings are keyed to report each once
+  const findings = new Map<string, ConfigFinding>();
+  const attributeLists: ModelAttribute[][] = [
+    ...model.classifiers
+      .filter((classifier) => classifier.kind === "Node")
+      .map((classifier) => getNodeAttributes(context, `${classifier.modelId}:${classifier.id}`)),
+    ...model.annotations.map(getShapeProperties),
+  ];
+
+  for (const attributes of attributeLists) {
+    const firstByRole = new Map<SystemAttribute, ModelAttribute>();
+
+    for (const entry of attributes) {
+      const role: SystemAttribute | undefined = getAttributeConfig(context, entry)?.system;
+
+      if (!role) {
+        continue;
+      }
+
+      const attributeRef: string = attributeRefOf(entry);
+      const section: "classifiers" | "annotations" = entry.ownerRef in elements.classifiers ? "classifiers" : "annotations";
+      const finding = {
+        severity: "problem" as const,
+        path: `elements.${section}["${entry.ownerRef}"] ("${elements[section][entry.ownerRef]?.name}").attributes["${attributeRef}"] ("${entry.attribute.name}").system`,
+        ref: entry.ownerRef,
+        attributeRef,
+      };
+      const expected: AttributeValueType = SYSTEM_ATTRIBUTE_TYPES[role];
+      const valueType: AttributeValueType = getValueType(context, entry);
+      const list: boolean = isList(entry);
+      const first: ModelAttribute | undefined = firstByRole.get(role);
+
+      if (valueType !== expected || list) {
+        findings.set(attributeRef, {
+          ...finding,
+          message: `${role} needs a single ${expected} attribute, "${entry.attribute.name}" is ${list ? `a list of ${valueType}` : valueType}`,
+        });
+      }
+
+      if (first) {
+        findings.set(`${attributeRefOf(first)} ${attributeRef}`, {
+          ...finding,
+          message: `${role} is already mapped to "${first.attribute.name}" (${attributeRefOf(first)}), map each system attribute once per node type or shape (inherited attributes count)`,
+        });
+      } else {
+        firstByRole.set(role, entry);
+      }
+    }
+  }
+
+  return [...findings.values()];
+}
+
+/**
  * Checks the given data like {@linkcode parseMisoConfig}, without throwing: the settings against their schemas (the
  * kind-specific options by the section of `elements`), the model by RAMEN core, the refs of the settings and the
- * mapped shapes against the model (see `checkElements`, `checkMappings`), and the media of the Content refinements
- * (see `checkContentMedia`). A format error or an invalid model stops the checks; there is one problem then, and no
- * `config`/`model`.
+ * mapped shapes against the model (see `checkElements`, `checkMappings`), the media of the Content refinements
+ * (see `checkContentMedia`) and the system attributes (see `checkSystemAttributes`). A format error or an invalid model
+ * stops the checks; there is one problem then, and no `config`/`model`.
  *
  * @param {unknown} data - The config, e.g. the parsed JSON of a file.
  * @returns {ConfigCheckResult} The validated config and its imported model (if the format and the model are valid), and
@@ -461,13 +548,16 @@ export function checkConfig(data: unknown): ConfigCheckResult {
     };
   }
 
+  const context: ModelContext = createModelContext(result.data, model);
+
   return {
     config: result.data,
     model,
     findings: [
       ...checkElements(result.data.model, result.data.elements),
       ...checkMappings(result.data.model, result.data.editors.text.mappings),
-      ...checkContentMedia(createModelContext(result.data, model), result.data.editors.text.mappings),
+      ...checkContentMedia(context, result.data.editors.text.mappings),
+      ...checkSystemAttributes(context),
     ],
   };
 }

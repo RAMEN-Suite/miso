@@ -214,7 +214,7 @@ function checkTextShapes(context: ModelContext): ConfigFinding[] {
       findings.push({
         severity: "warning",
         path,
-        message: `"${mapping.shape}" is no annotation shape on Content nodes`,
+        message: `"${mapping.name}" (${mapping.shape}) isn't carried by a Content type with the medium "text"`,
         ref: mapping.shape,
       });
     } else if (mappedNativeTypes.has(mapping.native)) {

@@ -9,6 +9,7 @@ import {
   type AttributeOwner,
   type ContentMedium,
   type MisoConfig,
+  type SystemAttribute,
   type TextAnnotationAppearance,
   type TextEditorSettings,
 } from "../external";
@@ -131,6 +132,25 @@ export function editAnnotationEntry(
 ): void {
   config.elements.annotations[ref] ??= { name };
   change(config.elements.annotations[ref]);
+}
+
+/**
+ * Maps an attribute of an entry's element to a system attribute, or removes the mapping. The attribute's entry is created
+ * (with its name hint) if there is none; one left with only the hint is dropped on export. Changes the entry in place.
+ *
+ * @param {ClassifierEntry | AnnotationEntry} entry - The entry of the element declaring the attribute.
+ * @param {string} attributeRef - Qualified ref of the attribute.
+ * @param {string} name - Its name in the model, the hint of a new attribute entry.
+ * @param {SystemAttribute | undefined} system - The system attribute, `undefined` to remove the mapping.
+ */
+export function setSystemAttribute(
+  entry: ClassifierEntry | AnnotationEntry,
+  attributeRef: string,
+  name: string,
+  system: SystemAttribute | undefined,
+): void {
+  entry.attributes ??= {};
+  entry.attributes[attributeRef] = withKey(entry.attributes[attributeRef] ?? { name }, "system", system) ?? { name };
 }
 
 /** The kinds of styles of an appearance: highlights for range annotations, markers for zero points */

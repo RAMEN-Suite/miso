@@ -20,18 +20,20 @@ const fileInput = useTemplateRef<HTMLInputElement>("fileInput");
 /** The markup in the SVG editor, `undefined` while it is closed */
 const svgDraft = ref<string | undefined>();
 
-/** Why the last pasted, edited or dropped image wasn't taken */
+/** Why the current image doesn't render, or why a file was refused */
 const error = ref<string | undefined>();
 
-/** The URL this component emitted last; another value comes from outside (e.g. another element) and resets the editor */
+/** The URL this component emitted last; another value comes from outside (e.g. another element) and closes the editor */
 let lastEmitted: string | undefined;
 
 watch(
   () => props.modelValue,
   (value) => {
+    // The preview reports again if the new image doesn't render either
+    error.value = undefined;
+
     if (value !== lastEmitted) {
       svgDraft.value = undefined;
-      error.value = undefined;
     }
   },
 );
@@ -43,21 +45,7 @@ const embeddedSvg = computed<string | undefined>(() => (embedded.value ? svgFrom
 
 function emitUrl(url: string): void {
   lastEmitted = url;
-  error.value = undefined;
   emit("update:modelValue", url);
-}
-
-/**
- * Embeds SVG markup if it is a well-formed SVG document, else shows why not.
- *
- * @param {string} markup - The markup.
- */
-function embedSvg(markup: string): void {
-  if (isSvgMarkup(markup)) {
-    emitUrl(svgToDataUrl(markup));
-  } else {
-    error.value = "This is no valid SVG: it needs well-formed markup with an <svg> root element.";
-  }
 }
 
 /**
@@ -67,22 +55,10 @@ function embedSvg(markup: string): void {
  */
 async function embedFile(file: File): Promise<void> {
   if (file.type === "image/svg+xml" || file.name.toLowerCase().endsWith(".svg")) {
-    embedSvg(await file.text());
+    emitUrl(svgToDataUrl(await file.text()));
   } else {
     error.value = `"${file.name}" can't be embedded: only SVG files are allowed.`;
   }
-}
-
-/**
- * Whether markup parses as an SVG document. Parsed as XML, so nothing in it runs.
- *
- * @param {string} markup - The markup.
- * @returns {boolean} `true` for well-formed markup with an `<svg>` root.
- */
-function isSvgMarkup(markup: string): boolean {
-  const parsed: Document = new DOMParser().parseFromString(markup.trim(), "image/svg+xml");
-
-  return parsed.documentElement.localName === "svg" && parsed.getElementsByTagName("parsererror").length === 0;
 }
 
 function onDrop(event: DragEvent): void {
@@ -116,13 +92,18 @@ function onPaste(event: ClipboardEvent): void {
 
   if (pasted.trimStart().startsWith("<")) {
     event.preventDefault();
-    embedSvg(pasted);
+    emitUrl(svgToDataUrl(pasted));
   }
+}
+
+/** Shows why the image doesn't render; the image is kept, like a broken link */
+function onPreviewError(): void {
+  error.value = embedded.value ? "The SVG doesn't render: check its markup." : "The image doesn't load: check the link.";
 }
 
 function onSvgDraft(value: string | undefined): void {
   svgDraft.value = value ?? "";
-  embedSvg(svgDraft.value);
+  emitUrl(svgToDataUrl(svgDraft.value));
 }
 
 function onText(value: string | undefined): void {
@@ -137,7 +118,7 @@ function toggleSvgEditor(): void {
 <template>
   <div class="flex flex-col gap-1">
     <div class="flex items-center gap-2">
-      <img v-if="modelValue" :src="modelValue" alt="" class="w-5 h-5 shrink-0" />
+      <img v-if="modelValue" :src="modelValue" alt="" class="w-5 h-5 shrink-0" @error="onPreviewError" />
       <span v-if="embedded" class="flex-1 text-sm text-slate-600">Embedded image</span>
       <InputText
         v-else

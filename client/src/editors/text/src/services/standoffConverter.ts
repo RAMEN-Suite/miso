@@ -13,7 +13,6 @@ import {
 } from "../models/types";
 import {
   Annotation,
-  AnnotationNode,
   IAnnotation,
   ModelAnnotationShape,
   NativeType,
@@ -1143,7 +1142,7 @@ export default class StandoffConverter {
           type: paragraphShape.type,
           uuid,
           selector: createTextPositionSelector(start, end),
-        } as AnnotationNode["properties"],
+        },
         nodeLabels: ["Annotation"],
         shapeRef: shapeRefOf(paragraphShape),
         classifierRef: familyRefOf(paragraphShape),

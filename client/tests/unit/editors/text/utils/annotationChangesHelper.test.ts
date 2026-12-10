@@ -34,7 +34,7 @@ describe("structural annotations", () => {
   test("keep the attributes of the annotation node and drop properties the model doesn't define", () => {
     const doc: ApiJson = structuredClone(twoParagraphs);
 
-    Object.assign(doc.annotations[0].node.properties, { note: "kept", stale: "dropped", isZeroPoint: true });
+    Object.assign(doc.annotations[0].node.properties, { note: "kept", stale: "dropped", text: "Hello", isZeroPoint: true });
 
     const paragraph: Annotation | undefined = collectStructureElements(doc).find((a) => a.node.properties.uuid === "p-0");
 
@@ -43,7 +43,6 @@ describe("structural annotations", () => {
       type: "p",
       note: "kept",
       selector: { type: "TextPositionSelector", start: 0, end: 4 },
-      text: "Hello",
     });
   });
 });

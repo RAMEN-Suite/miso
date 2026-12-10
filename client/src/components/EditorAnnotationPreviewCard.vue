@@ -187,7 +187,7 @@ function updateData(updated: Annotation): void {
           <AnnotationTypeIcon :shape="shape" />
         </div>
         <span class="font-bold">{{ props.annotation.node.properties.type }}</span>
-        <span class="italic text-xs text-(color:--p-text-muted-color)" :title="props.annotation.node.properties.text">
+        <span class="italic text-xs text-(color:--p-text-muted-color)" :title="previewText">
           {{ previewText }}
         </span>
         <div

@@ -24,27 +24,21 @@ interface AnnotationSpec {
 function standoff(text: string, annotations: AnnotationSpec[]): ApiJson {
   return {
     text,
-    annotations: annotations.map(({ type, start, end }, i) => {
-      const isZeroPoint: boolean = end === undefined;
-
-      return {
-        node: {
-          properties: {
-            uuid: `${type}-${i}`,
-            type,
-            selector: { type: "TextPositionSelector" as const, start, end: end ?? start },
-            text: isZeroPoint ? "" : text.slice(start, (end ?? start) + 1),
-            ...(isZeroPoint ? { isZeroPoint: true as const } : {}),
-          },
-          nodeLabels: ["Annotation"],
-          shapeRef: testShapeRefByType[type] ?? null,
-          classifierRef: type in testShapeRefByType ? testFamilyRef : null,
+    annotations: annotations.map(({ type, start, end }, i) => ({
+      node: {
+        properties: {
+          uuid: `${type}-${i}`,
+          type,
+          selector: { type: "TextPositionSelector" as const, start, end: end ?? start },
         },
-        status: "unchanged" as const,
-        nodes: [],
-        relations: [],
-      };
-    }),
+        nodeLabels: ["Annotation"],
+        shapeRef: testShapeRefByType[type] ?? null,
+        classifierRef: type in testShapeRefByType ? testFamilyRef : null,
+      },
+      status: "unchanged" as const,
+      nodes: [],
+      relations: [],
+    })),
   };
 }
 

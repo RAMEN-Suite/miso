@@ -19,8 +19,6 @@ import { MEDIUM_ATTRIBUTES } from "../constants.js";
  *
  * - The state after a write is validated: deleted nodes and removed relations are left out.
  * - Empty values (see `isEmptyValue`) are left out, since RAMEN core only treats missing values as missing.
- * - The editor fields of text annotations ({@linkcode TEXT_ANNOTATION_EDITOR_FIELDS}) are not part of the model. They
- *   are left out of RAMEN core's validation and checked here instead.
  * - RAMEN core only checks that a `selector` has a `type`; whether annotations on a Content have one that fits the
  *   Content's medium is checked here (see {@link checkSelector}).
  * - Relations have no id of their own. RAMEN core needs one, so it is derived (`<from>_<relationId>_<to>`) and never
@@ -29,29 +27,12 @@ import { MEDIUM_ATTRIBUTES } from "../constants.js";
  * @packageDocumentation
  */
 
-/** The value type of an editor field */
-type EditorFieldType = "String" | "Boolean";
-
-/**
- * The fields the text editor stores flat on annotations carried by a text Content, with their value types and whether
- * they are mandatory there. `isZeroPoint` is only set on zero-point annotations. Mirrored in
- * `client/src/config/medium.ts`, keep both in sync.
- */
-export const TEXT_ANNOTATION_EDITOR_FIELDS: Readonly<Record<string, { type: EditorFieldType; required: boolean }>> = {
-  text: { type: "String", required: true },
-  isZeroPoint: { type: "Boolean", required: false },
-};
-
 /** Codes of the findings of the app's own checks */
 export const ELEMENT_DIAGNOSTIC_CODE = {
   /** A node's labels couldn't be resolved to a node type, so it can't be validated */
   NODE_TYPE_UNRESOLVED: "MISO_NODE_TYPE_UNRESOLVED",
   /** The model has no relation definition (or several unrelated ones) for a relationship between these node types */
   RELATION_NOT_ALLOWED: "MISO_RELATION_NOT_ALLOWED",
-  /** An editor field of a text annotation is missing */
-  EDITOR_FIELD_REQUIRED: "MISO_EDITOR_FIELD_REQUIRED",
-  /** An editor field of a text annotation has the wrong type */
-  EDITOR_FIELD_INVALID: "MISO_EDITOR_FIELD_INVALID",
   /** An annotation on a Content has no selector */
   SELECTOR_REQUIRED: "MISO_SELECTOR_REQUIRED",
   /** The selector of an annotation on a Content doesn't fit the Content's medium or its selector type */
@@ -113,7 +94,7 @@ function checkAnnotationSelector(node: ElementNode, medium: ContentMedium): Elem
 
 /**
  * Checks the annotations carried by a Content (an incoming relation from a Content node) for what RAMEN core leaves to
- * the app: their selector on every Content, and on text Contents their range and editor fields. A range finding also
+ * the app: their selector on every Content, and on text Contents their range. A range finding also
  * names the carrier relation, so it counts when only the Content was written (e.g. its text shortened).
  *
  * @param {ModelContext} context - The model context.
@@ -163,46 +144,6 @@ function checkContentAnnotations(context: ModelContext, mapping: InstanceMapping
 
     if (medium === "text") {
       diagnostics.push(...checkRange(node, content.node, relation));
-      diagnostics.push(...checkEditorFields(node));
-    }
-  }
-
-  return diagnostics;
-}
-
-/**
- * Checks the editor fields of an annotation on a text Content: the mandatory ones must be present, and all present ones
- * must have their type, see {@linkcode TEXT_ANNOTATION_EDITOR_FIELDS}.
- *
- * @param {ElementNode} node - The annotation.
- * @returns {ElementDiagnostic[]} The findings.
- */
-function checkEditorFields(node: ElementNode): ElementDiagnostic[] {
-  const diagnostics: ElementDiagnostic[] = [];
-
-  for (const [name, { type: valueType, required }] of Object.entries(TEXT_ANNOTATION_EDITOR_FIELDS)) {
-    const value: unknown = node.properties[name];
-
-    if (value === undefined || value === null) {
-      if (!required) {
-        continue;
-      }
-
-      diagnostics.push({
-        severity: "error",
-        code: ELEMENT_DIAGNOSTIC_CODE.EDITOR_FIELD_REQUIRED,
-        message: `Property '${name}' is required on text annotations.`,
-        uuid: node.properties.uuid,
-        attribute: name,
-      });
-    } else if (!hasValueType(value, valueType)) {
-      diagnostics.push({
-        severity: "error",
-        code: ELEMENT_DIAGNOSTIC_CODE.EDITOR_FIELD_INVALID,
-        message: `Property '${name}' must be of type ${valueType}.`,
-        uuid: node.properties.uuid,
-        attribute: name,
-      });
     }
   }
 
@@ -241,21 +182,6 @@ function checkRange(node: ElementNode, content: ElementNode, relation: ElementRe
       relation: { relationRef: relation.relationRef, type: relation.type, from: relation.from, to: relation.to },
     },
   ];
-}
-
-/**
- * Whether a value has one of the editor fields' value types.
- *
- * @param {unknown} value - The value.
- * @param {EditorFieldType} valueType - The expected type.
- * @returns {boolean} `true` if the value fits.
- */
-function hasValueType(value: unknown, valueType: EditorFieldType): boolean {
-  if (valueType === "String") {
-    return typeof value === "string";
-  } else {
-    return typeof value === "boolean";
-  }
 }
 
 /**
@@ -369,7 +295,7 @@ export function toInstanceGraph(context: ModelContext, elements: ElementGraph): 
     instanceNodes.push({
       id: instanceIdOf(node.properties.uuid),
       typeId: node.classifierRef,
-      properties: toInstanceProperties(context, node),
+      properties: toInstanceProperties(node),
     });
   }
 
@@ -392,20 +318,13 @@ export function toInstanceGraph(context: ModelContext, elements: ElementGraph): 
 }
 
 /**
- * The properties RAMEN core validates: the node's properties without empty values, and for annotations without the editor fields.
+ * The properties RAMEN core validates: the node's properties without empty values.
  *
- * @param {ModelContext} context - The model context.
  * @param {ElementNode} node - The node.
  * @returns {Record<string, unknown>} The properties.
  */
-function toInstanceProperties(context: ModelContext, node: ElementNode): Record<string, unknown> {
-  const annotation: boolean = isAnnotation(context, node);
-
-  return Object.fromEntries(
-    Object.entries(node.properties).filter(
-      ([name, value]) => !isEmptyValue(value) && !(annotation && name in TEXT_ANNOTATION_EDITOR_FIELDS),
-    ),
-  );
+function toInstanceProperties(node: ElementNode): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(node.properties).filter(([, value]) => !isEmptyValue(value)));
 }
 
 /**

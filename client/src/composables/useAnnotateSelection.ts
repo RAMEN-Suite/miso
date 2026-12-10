@@ -100,9 +100,7 @@ export function useAnnotateSelection() {
       // Needs to be captured since modal opening collapses editor selection
       const capturedSelection = { from: selection.from, to: selection.to };
 
-      const textInSelection: string = tiptap.value?.state.doc.textBetween(selection.from, selection.to) ?? "";
-
-      const newAnnotationTemplate: Annotation = createAnnotation({ shape, selectedText: textInSelection });
+      const newAnnotationTemplate: Annotation = createAnnotation({ shape });
 
       if (annotationHasConstraints(shape)) {
         const instance: DynamicDialogInstance = dialog.open(AnnotationDetailsModal, {
@@ -179,9 +177,7 @@ export function useAnnotateSelection() {
       // Needs to be captured since modal opening collapses editor selection
       const capturedSelection = { from: selection.from, to: selection.to };
 
-      const textInSelection: string = tiptap.value?.state.doc.textBetween(capturedSelection.from, capturedSelection.to) ?? "";
-
-      const newAnnotationTemplate: Annotation = createAnnotation({ shape, selectedText: textInSelection });
+      const newAnnotationTemplate: Annotation = createAnnotation({ shape });
 
       // Like inline annotations: with required properties or references, the modal only lets a complete one through
       if (annotationHasConstraints(shape)) {

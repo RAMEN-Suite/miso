@@ -1,4 +1,3 @@
-import { useConfigStore } from "../store/config";
 import { Annotation, AnnotationNode, ModelAnnotationShape, ModelAttribute } from "../models/types";
 import { familyRefOf, getShapeProperties, shapeRefOf } from "../utils/helper/modelHelper";
 import { IAnnotation } from "../models/IAnnotation";
@@ -10,22 +9,20 @@ import { createTextPositionSelector } from "../utils/helper/selector";
  */
 interface UseCreateAnnotationReturnType {
   createCollectionAnnotation: (params: { shape: ModelAnnotationShape }) => AnnotationNode;
-  createTextAnnotation: (params: { selectedText: string; shape: ModelAnnotationShape }) => Annotation;
+  createTextAnnotation: (params: { shape: ModelAnnotationShape }) => Annotation;
 }
 
 /**
  * A composable function that is used to create annotations for collections and texts.
  * It exposes two functions: One for adding annotations to text (mostly used), and one for adding annotations to collections.
  *
- * Since the annotations currently differ a bit (text annotations contain more character-specific data), there must be two functions.
+ * Since the annotations differ a bit (text annotations have a selector), there must be two functions.
  * In the future, the annotation handling should be more generic.
  *
  * @param {('Content' | 'Collection')} scope - The scope for which the annotation is being created. This determines the type of annotation that will be created.
  * @returns {UseCreateAnnotationReturnType} An object containing the functions to create annotations.
  */
 export function useCreateAnnotation(scope: "Content" | "Collection"): UseCreateAnnotationReturnType {
-  const { getAnnotationExtent } = useConfigStore();
-
   /**
    * Creates an annotation object of the given shape: its node (with the properties of the shape, `shapeRef` and its
    * family as `classifierRef`, like on annotations read from the server), no nodes or relations below it yet and the
@@ -82,7 +79,7 @@ export function useCreateAnnotation(scope: "Content" | "Collection"): UseCreateA
 
   /**
    * Creates the properties of an annotation node: the base properties (see {@linkcode createBaseProperties}) and, if
-   * the scope is 'Content', the fields specific to content annotations (`selector` and `text`).
+   * the scope is 'Content', the `selector` of content annotations.
    *
    * @param {ModelAnnotationShape} shape - The annotation shape.
    * @returns {IAnnotation} The properties.
@@ -90,16 +87,9 @@ export function useCreateAnnotation(scope: "Content" | "Collection"): UseCreateA
   function createProperties(shape: ModelAnnotationShape): IAnnotation {
     const properties: IAnnotation = createBaseProperties(shape);
 
-    // Other fields specifically for content annotations
     if (scope === "Content") {
       // Start and end can be 0 since the real values are set from the editor on save
       properties.selector = createTextPositionSelector(0, 0);
-      // Empty string since value is added in createTextAnnotation().
-      properties.text = "";
-
-      if (getAnnotationExtent(shape) === "zeroPoint") {
-        properties.isZeroPoint = true;
-      }
     }
 
     return properties;
@@ -108,16 +98,11 @@ export function useCreateAnnotation(scope: "Content" | "Collection"): UseCreateA
   /**
    * Creates a content annotation of the given shape.
    *
-   * @param {Object} params - The parameters object. Contains the shape and the selected text.
+   * @param {Object} params - The parameters object. Contains the shape, one a Content may carry.
    * @returns {Annotation} - The created content annotation object.
    */
-  function createTextAnnotation(params: { shape: ModelAnnotationShape; selectedText: string }): Annotation {
-    const annotation: Annotation = createAnnotationObject(params.shape);
-
-    // Initial text property from text selection.
-    annotation.node.properties.text = params.selectedText;
-
-    return annotation;
+  function createTextAnnotation(params: { shape: ModelAnnotationShape }): Annotation {
+    return createAnnotationObject(params.shape);
   }
 
   return {

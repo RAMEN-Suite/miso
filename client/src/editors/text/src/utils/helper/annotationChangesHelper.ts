@@ -34,22 +34,15 @@ interface InitialAnnotations {
  * - block classifications in the `_blockClassifications` attribute of the block nodes they wrap.
  *
  * Every collector works the same way: each annotation that is currently in the editor gets its live
- * indices, text and status and is reduced to the properties in the config, and every annotation that was part of the
+ * indices and status and is reduced to the properties in the config, and every annotation that was part of the
  * last saved state but is gone from the editor is added as "deleted". Only clones are returned, so a failed save leaves the editor untouched.
  *
  * @param {EditorState} state - The current editor state.
  * @param {InitialAnnotations} initial - The inline and structural annotations of the last saved state.
  */
 export function createAnnotationChangeCollector(state: EditorState, initial: InitialAnnotations) {
-  const {
-    getAnnotationExtent,
-    getAnnotationNodeProperties,
-    getAnnotationShape,
-    getEditorOwnedProperties,
-    getNativeType,
-    getShapeOfNative,
-    isZeroPoint,
-  } = useConfigStore();
+  const { getAnnotationNodeProperties, getAnnotationShape, getEditorOwnedProperties, getNativeType, getShapeOfNative } =
+    useConfigStore();
 
   /**
    * Collects and returns the properties a structural annotation node is saved with.
@@ -113,12 +106,6 @@ export function createAnnotationChangeCollector(state: EditorState, initial: Ini
     savedProperties.uuid = node.attrs.uuid;
     savedProperties.type = shape.type;
 
-    if (getAnnotationExtent(shape) === "zeroPoint") {
-      savedProperties.isZeroPoint = true;
-    } else {
-      delete savedProperties.isZeroPoint;
-    }
-
     return savedProperties;
   }
 
@@ -156,16 +143,14 @@ export function createAnnotationChangeCollector(state: EditorState, initial: Ini
    *   and the affected structural annotations (structural nodes and block classifications).
    */
   function collectAnnotationChanges(): { annotations: Annotation[]; structureElements: Annotation[] } {
-    const plainText: string = state.doc.textContent;
-
     const { inlineIndexMap, structureIndexMap, blockClassificationIndexMap } = createIndexMapBuilder(state).buildIndexMaps();
-    const docIsEmpty: boolean = plainText === "";
+    const docIsEmpty: boolean = state.doc.textContent === "";
 
     return {
-      annotations: collectInlineChanges(inlineIndexMap, plainText),
+      annotations: collectInlineChanges(inlineIndexMap),
       structureElements: [
-        ...collectStructureChanges(docIsEmpty ? new Map() : structureIndexMap, plainText),
-        ...collectBlockClassificationChanges(docIsEmpty ? new Map() : blockClassificationIndexMap, plainText),
+        ...collectStructureChanges(docIsEmpty ? new Map() : structureIndexMap),
+        ...collectBlockClassificationChanges(docIsEmpty ? new Map() : blockClassificationIndexMap),
       ],
     };
   }
@@ -173,15 +158,14 @@ export function createAnnotationChangeCollector(state: EditorState, initial: Ini
   /**
    * Collects the changed inline annotations (range decorations and zero-points) from the editor state.
    *
-   * An annotation is affected if its range or text differs from the last saved state, if it was created/modified
-   * intentionally by the user, or if a node or relation below it changed (e.g. a reference). The status stored in the
-   * editor only reflects the user's changes: range and text changes are detected here and only set on the returned clones.
+   * An annotation is affected if its range differs from the last saved state, if it was created/modified intentionally
+   * by the user, or if a node or relation below it changed (e.g. a reference). The status stored in the editor only
+   * reflects the user's changes: range changes are detected here and only set on the returned clones.
    *
    * @param {IndexMap} indexMap - The live ranges of all inline annotations in the editor.
-   * @param {string} plainText - The plain text of the whole document.
    * @returns {Annotation[]} The affected annotations, including the deleted ones.
    */
-  function collectInlineChanges(indexMap: IndexMap, plainText: string): Annotation[] {
+  function collectInlineChanges(indexMap: IndexMap): Annotation[] {
     const affected: Annotation[] = [];
 
     const annotations: Map<string, Annotation> = collectInlineAnnotations(state);
@@ -196,33 +180,24 @@ export function createAnnotationChangeCollector(state: EditorState, initial: Ini
       }
 
       const { start, end } = range;
-      const isZeroPointAnno: boolean = isZeroPoint(currentEntry.node);
 
       const hasNewRange: boolean =
         initialEntry?.node.properties.selector?.start !== start || initialEntry?.node.properties.selector?.end !== end;
-      const hasChangedText: boolean = !isZeroPointAnno && initialEntry?.node.properties.text !== plainText.slice(start, end + 1);
       const isEdited: boolean =
         currentEntry.status !== "unchanged" ||
         currentEntry.nodes.some((node) => node.status !== "unchanged") ||
         currentEntry.relations.some((relation) => relation.status !== "unchanged");
 
-      if (!hasNewRange && !hasChangedText && !isEdited) {
+      if (!hasNewRange && !isEdited) {
         return;
       }
 
       const cloned: Annotation = cloneDeep(currentEntry);
 
-      stampSelector(cloned, range, plainText, isZeroPointAnno);
-
-      if (isZeroPointAnno) {
-        cloned.node.properties.isZeroPoint = true;
-      } else {
-        delete cloned.node.properties.isZeroPoint;
-      }
-
+      stampSelector(cloned, range);
       pruneAnnotationData(cloned);
 
-      if (cloned.status !== "created" && (hasNewRange || hasChangedText)) {
+      if (cloned.status !== "created" && hasNewRange) {
         cloned.status = "modified";
       }
 
@@ -236,10 +211,9 @@ export function createAnnotationChangeCollector(state: EditorState, initial: Ini
    * Collects the block classifications from the `_blockClassifications` attributes in the document (the source of truth).
    *
    * @param {IndexMap} indexMap - The live ranges of all block classifications in the editor.
-   * @param {string} plainText - The plain text of the whole document.
    * @returns {Annotation[]} The block classification annotations in the editor and the deleted ones.
    */
-  function collectBlockClassificationChanges(indexMap: IndexMap, plainText: string): Annotation[] {
+  function collectBlockClassificationChanges(indexMap: IndexMap): Annotation[] {
     const affected: Annotation[] = [];
 
     const blockClassifications: Map<string, DocAnnotation> = collectBlockClassifications(state.doc);
@@ -254,7 +228,7 @@ export function createAnnotationChangeCollector(state: EditorState, initial: Ini
       const status: ElementNodeStatus = initial.structuralAnnotations?.has(uuid) ? "modified" : "created";
       const annotation: Annotation = toAnnotation(entry, status);
 
-      stampSelector(annotation, range, plainText);
+      stampSelector(annotation, range);
       pruneAnnotationData(annotation);
 
       affected.push(annotation);
@@ -273,11 +247,10 @@ export function createAnnotationChangeCollector(state: EditorState, initial: Ini
    * Collects the structural nodes (blocks and hardBreaks) from the document.
    *
    * @param {IndexMap} indexMap - The live ranges of all structural nodes in the editor.
-   * @param {string} plainText - The plain text of the whole document.
    * @returns {Annotation[]} The structural annotations in the editor and the deleted ones.
    * @throws {Error} If a node's native type has no annotation shape mapped to it (the config check prevents it).
    */
-  function collectStructureChanges(indexMap: IndexMap, plainText: string): Annotation[] {
+  function collectStructureChanges(indexMap: IndexMap): Annotation[] {
     const affected: Annotation[] = [];
     const docNodes = new Map<string, DocNode>();
 
@@ -326,8 +299,7 @@ export function createAnnotationChangeCollector(state: EditorState, initial: Ini
         relations: stored?.relations ?? [],
       };
 
-      // Structural zero-points (hardBreaks) are treated like any other zero-point annotation
-      stampSelector(annotation, range, plainText, isZeroPoint(annotation.node));
+      stampSelector(annotation, range);
 
       affected.push(annotation);
     });
@@ -383,18 +355,13 @@ export function createAnnotationChangeCollector(state: EditorState, initial: Ini
   }
 
   /**
-   * Writes the live selector and the text it covers onto the annotation.
+   * Writes the live selector onto the annotation.
    *
    * @param {Annotation} annotation - The (cloned) annotation to update.
    * @param {TextRange} range - The live range from the index map.
-   * @param {string} plainText - The plain text of the whole document.
-   * @param {boolean} hasNoText - Whether the annotation covers no text (zero points).
    */
-  function stampSelector(annotation: Annotation, range: TextRange, plainText: string, hasNoText: boolean = false): void {
-    const { start, end } = range;
-
-    annotation.node.properties.selector = createTextPositionSelector(start, end);
-    annotation.node.properties.text = hasNoText ? "" : plainText.slice(start, end + 1);
+  function stampSelector(annotation: Annotation, range: TextRange): void {
+    annotation.node.properties.selector = createTextPositionSelector(range.start, range.end);
   }
 
   return {

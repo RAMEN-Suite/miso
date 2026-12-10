@@ -45,7 +45,6 @@ import {
   shapeRefOf,
 } from "../utils/helper/modelHelper";
 import { toEditorAppearance } from "../utils/helper/appearance";
-import { TEXT_ANNOTATION_EDITOR_FIELDS } from "../config/medium";
 
 /** Group for annotation types without a configured `group`.*/
 const DEFAULT_ANNOTATION_GROUP = "other" as const;
@@ -483,8 +482,7 @@ export function useConfigStore() {
 
   /**
    * Returns the properties an annotation always keeps when its data are pruned to its shape's properties: the attributes
-   * of its annotation node from the model (`uuid`, `type`, `selector` ...) and the text editor's fields (`text`,
-   * `isZeroPoint`), which are not part of the model.
+   * of its annotation node from the model (`uuid`, `type`, `selector` ...).
    *
    * @param {AnnotationNode} annotation - The annotation.
    * @returns {string[]} The property names.
@@ -493,10 +491,7 @@ export function useConfigStore() {
     const context: ModelContext = getModelContext();
     const classifierRef: string = getClassifierRef(context, annotation) ?? BASE_NODE_REF.Annotation;
 
-    return [
-      ...context.model.getAttributes(classifierRef).map((info) => info.name),
-      ...Object.keys(TEXT_ANNOTATION_EDITOR_FIELDS),
-    ];
+    return context.model.getAttributes(classifierRef).map((info) => info.name);
   }
 
   /**
@@ -649,9 +644,7 @@ export function useConfigStore() {
   }
 
   /**
-   * Returns whether an annotation is a zero-point annotation, based on its shape's extent.
-   * Configuration always beats instance data here; if it is configured as zero point, it will be treated
-   * as zero point and it's `isZeroPoint` property will be updated to `true` on the next save.
+   * Returns whether an annotation is a zero-point annotation, from its shape's extent.
    *
    * @param annotation - The annotation to check.
    * @returns {boolean} `true` if the annotation is a zero-point annotation, `false` otherwise (also without a shape).

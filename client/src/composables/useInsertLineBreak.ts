@@ -49,7 +49,7 @@ export function useInsertLineBreak() {
         header: `Add new ${shape.type} annotation`,
       },
       data: {
-        annotation: createTextAnnotation({ shape, selectedText: "" }),
+        annotation: createTextAnnotation({ shape }),
         mode: "create",
       },
       emits: {

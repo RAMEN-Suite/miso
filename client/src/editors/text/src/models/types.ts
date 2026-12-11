@@ -207,6 +207,18 @@ export interface StandoffParseIssue {
   message: string;
 }
 
+/** A structural node (paragraph, line break, ...) whose annotation can't be saved as it is. */
+export interface IncompleteStructuralNode {
+  /** The node's `uuid` attribute. */
+  uuid: string;
+  /** The type of the node's annotation, e.g. `lb`. */
+  type: string;
+  /** The uuid of the block the node belongs to: its own for blocks, the surrounding block's for inline nodes. */
+  blockUuid: string;
+  /** Why the annotation can't be saved, e.g. `missing attribute value for n`. */
+  problems: string[];
+}
+
 /**
  * One block node of the document outline. Items of unchanged ProseMirror nodes are reused across transactions,
  * so they deliberately carry no document position (which shifts with every edit before the node).

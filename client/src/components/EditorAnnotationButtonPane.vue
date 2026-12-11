@@ -6,7 +6,6 @@ import AnnotationButton from "./AnnotationButton.vue";
 import { ModelAnnotationShape } from "../models/types";
 import { shapeRefOf } from "../utils/helper/modelHelper";
 import { useAnnotateSelection } from "../composables/useAnnotateSelection";
-import { useInsertLineBreak } from "../composables/useInsertLineBreak";
 import { useFilterStore } from "../store/filter";
 import { useTiptapStore } from "../store/tiptap";
 import { HEADING_LEVELS } from "../editors/text/src/config/editor";
@@ -32,7 +31,6 @@ const { annotationShapesByGroup, hasAnnotationGroups, structureShapes, getAnnota
 const { selectedOptions } = useFilterStore();
 const { tiptap } = useTiptapStore();
 const { annotateBlock, annotateInline } = useAnnotateSelection();
-const { insertLineBreak } = useInsertLineBreak();
 
 const selectedTab = ref<"annotations" | "structure">("structure");
 
@@ -281,7 +279,7 @@ function openTableMenu(event: Event): void {
           <Button
             v-tooltip.hover.top="{ value: 'line break', showDelay: 50 }"
             v-bind="structureButtonProps"
-            @click="insertLineBreak()"
+            @click="tiptap?.chain().focus().setHardBreak().run()"
           >
             <template #icon><RAMENNodeIcon :spec="nativeTypeIcon('hardBreak')" /></template>
           </Button>

@@ -90,5 +90,26 @@ export function useEditStructuralAnnotation() {
     createModalInstance(instance);
   }
 
-  return { openStructuralAnnotationEditor };
+  /**
+   * Moves the caret to the structural node with the given uuid and scrolls it into view, so it's clear which node is
+   * meant (e.g. which of several line breaks), then opens its annotation in the modal.
+   *
+   * @param {string} uuid - The node's `uuid` attribute.
+   * @returns {void} This function does not return any value.
+   */
+  function revealStructuralAnnotation(uuid: string): void {
+    if (!tiptap.value) {
+      return;
+    }
+
+    const pos: number | null = findNodePosByUuid(tiptap.value.state.doc, uuid);
+
+    if (pos !== null) {
+      tiptap.value.chain().focus().setTextSelection(pos).scrollIntoView().run();
+    }
+
+    openStructuralAnnotationEditor(uuid);
+  }
+
+  return { openStructuralAnnotationEditor, revealStructuralAnnotation };
 }

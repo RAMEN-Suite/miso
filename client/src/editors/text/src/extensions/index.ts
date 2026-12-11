@@ -25,11 +25,6 @@ export interface ExtensionOptions {
   getAppearance: (shapeRef: string) => TextAnnotationAppearance | undefined;
   /** Called with the uuid of a line break whose `¬` formatting mark was clicked, e.g. to edit its properties. */
   onHardBreakMarkerClick?: (uuid: string) => void;
-  /**
-   * Called on the line break shortcuts (Shift+Enter, Mod+Enter) instead of inserting a line break, so the host can ask
-   * for required properties first (and insert with `insertAnnotatedHardBreak`). Without it, the shortcuts insert right away.
-   */
-  onHardBreakShortcut?: () => void;
   /** Annotation shape ref per shortcut in keymap notation, e.g. `{ "Mod-Shift-e": "<modelId>:<shapeId>" }`. */
   annotationShortcuts?: Record<string, string>;
   /** Called with the shape ref of a pressed annotation shortcut, so the host can annotate the selection. */
@@ -43,7 +38,7 @@ export interface ExtensionOptions {
  * @returns {Extensions} The configured extensions.
  */
 export function createExtensions(options: ExtensionOptions): Extensions {
-  const { getAppearance, onHardBreakMarkerClick, onHardBreakShortcut, annotationShortcuts, onAnnotationShortcut } = options;
+  const { getAppearance, onHardBreakMarkerClick, annotationShortcuts, onAnnotationShortcut } = options;
 
   return [
     Document,
@@ -59,7 +54,7 @@ export function createExtensions(options: ExtensionOptions): Extensions {
     BulletList,
     ListItem,
     Gapcursor,
-    AnnotatedHardBreak.configure({ onMarkerClick: onHardBreakMarkerClick, onInsert: onHardBreakShortcut }),
+    AnnotatedHardBreak.configure({ onMarkerClick: onHardBreakMarkerClick }),
     UndoRedo,
     ZeroPointAnnotation.configure({ getAppearance }),
     InvisibleCharacters.configure({

@@ -1,20 +1,29 @@
 <script setup lang="ts">
-import { ref, useTemplateRef } from "vue";
+import { nextTick, ref, useTemplateRef } from "vue";
 import { useTiptapStore } from "../store/tiptap";
 import Panel from "primevue/panel";
-import Menu from "primevue/menu";
-import { MenuItem } from "primevue/menuitem";
-import { type ToCItem, findNodePosByUuid } from "../editors/text/src";
+import Button from "primevue/button";
+import Popover from "primevue/popover";
+import { type IncompleteStructuralNode, type ToCItem, findNodePosByUuid } from "../editors/text/src";
 import { useEditStructuralAnnotation } from "../composables/useEditStructuralAnnotation.ts";
 import EditorToCItem from "./EditorToCItem.vue";
 
-const { tiptap, tableOfContent } = useTiptapStore();
-const { openStructuralAnnotationEditor } = useEditStructuralAnnotation();
+interface ProblemEntry {
+  key: string;
+  label: string;
+  title: string;
+  uuid: string;
+}
+
+const { tiptap, tableOfContent, incompleteStructuralNodes } = useTiptapStore();
+const { openStructuralAnnotationEditor, revealStructuralAnnotation } = useEditStructuralAnnotation();
 
 const expandedKeys = ref<Set<string>>(new Set());
+const isCollapsed = ref<boolean>(false);
 
-const menu = useTemplateRef<InstanceType<typeof Menu>>("menu");
-const menuItems = ref<MenuItem[]>([]);
+const problemsPopover = useTemplateRef<InstanceType<typeof Popover>>("problemsPopover");
+const problemEntries = ref<ProblemEntry[]>([]);
+let problemsAnchor: HTMLElement | null = null;
 
 function handleToggle(key: string): void {
   if (expandedKeys.value.has(key)) {
@@ -47,28 +56,72 @@ function handleNodeClick(node: ToCItem) {
 }
 
 /**
- * Builds the menu for the given item and toggles it open, anchored at the triggering event.
+ * Toggles the problems popover with the problems in the given blocks (including their line breaks), one entry per reason.
+ * Clicking another problems button while it's open moves it there instead of only closing it.
  *
- * @param {Event} event - The click event of the item's menu button, used to position the menu
- * @param {ToCItem} item - The item the menu actions should target
+ * @param {Event} event - The click event of the problems button, the popover's anchor
+ * @param {ReadonlySet<string>} blockKeys - The keys of the blocks whose problems the button shows
  * @returns {void} This function does not return any value.
  */
-function handleOpenMenu(event: Event, item: ToCItem): void {
-  menuItems.value = [
-    {
-      label: "Edit",
-      icon: "icon-pencil",
-      title: "Show and edit details",
-      command: () => openStructuralAnnotationEditor(item.key),
-    },
-  ];
+function handleOpenProblems(event: Event, blockKeys: ReadonlySet<string>): void {
+  const anchor = event.currentTarget as HTMLElement;
 
-  menu.value?.toggle(event);
+  if (problemsAnchor === anchor) {
+    problemsPopover.value?.hide();
+
+    return;
+  }
+
+  const problems: IncompleteStructuralNode[] = incompleteStructuralNodes.value.filter((node) => blockKeys.has(node.blockUuid));
+
+  // Numbered per type (`lb 1`, `lb 2`), so several line breaks of one paragraph can be told apart
+  const entries: ProblemEntry[] = problems.flatMap((node) => {
+    const sameType: IncompleteStructuralNode[] = problems.filter(({ type }) => type === node.type);
+    const label: string = sameType.length > 1 ? `${node.type} ${sameType.indexOf(node) + 1}` : node.type;
+
+    return node.problems.map((reason) => ({
+      key: `${node.uuid}-${reason}`,
+      label: `${label}: ${reason}`,
+      title: `Open ${label} to fix it`,
+      uuid: node.uuid,
+    }));
+  });
+
+  // Closes a popover open at another button first: hiding and showing in the same tick would keep it at the old
+  // anchor, and showing after the hide keeps the hide handler from forgetting the new anchor
+  problemsPopover.value?.hide();
+  void nextTick(() => {
+    problemEntries.value = entries;
+    problemsAnchor = anchor;
+    problemsPopover.value?.show(event, anchor);
+  });
+}
+
+/**
+ * Closes the problems popover, moves the caret to the problem's node, so it's clear which one is meant, and opens its
+ * annotation in the modal.
+ *
+ * @param {string} uuid - The uuid of the problematic node
+ * @returns {void} This function does not return any value.
+ */
+function handleProblemClick(uuid: string): void {
+  problemsPopover.value?.hide();
+  revealStructuralAnnotation(uuid);
+}
+
+/**
+ * Forgets the anchor once the popover closes, however it was closed, so the next click opens it again.
+ *
+ * @returns {void} This function does not return any value.
+ */
+function handleProblemsHide(): void {
+  problemsAnchor = null;
 }
 </script>
 
 <template>
   <Panel
+    v-model:collapsed="isCollapsed"
     class="toc-container mb-4"
     toggleable
     :toggle-button-props="{
@@ -79,7 +132,22 @@ function handleOpenMenu(event: Event, item: ToCItem): void {
     }"
   >
     <template #header>
-      <div class="header font-bold">Table of Contents</div>
+      <div class="header flex items-center gap-2 font-bold">
+        Table of Contents
+        <!-- Only while collapsed, the rows show the problems otherwise -->
+        <Button
+          v-if="isCollapsed && incompleteStructuralNodes.length > 0"
+          icon="icon-circle-exclamation-point"
+          severity="danger"
+          text
+          rounded
+          size="small"
+          aria-haspopup="true"
+          :title="`${incompleteStructuralNodes.length} problem(s) in the text`"
+          :aria-label="`Show ${incompleteStructuralNodes.length} problem(s) in the text`"
+          @click.stop="handleOpenProblems($event, new Set(incompleteStructuralNodes.map((node) => node.blockUuid)))"
+        />
+      </div>
     </template>
     <template #toggleicon="{ collapsed }">
       <i :class="`icon-chevron-${collapsed ? 'down' : 'up'}`"></i>
@@ -101,25 +169,38 @@ function handleOpenMenu(event: Event, item: ToCItem): void {
               :level="1"
               @item-click="handleNodeClick"
               @toggle="handleToggle"
-              @open-menu="handleOpenMenu"
+              @edit="openStructuralAnnotationEditor($event.key)"
+              @open-problems="handleOpenProblems"
             />
           </ul>
         </template>
       </template>
     </div>
   </Panel>
-  <Menu
-    ref="menu"
-    :model="menuItems"
-    popup
-    dismissable
-    close-on-escape
-    :pt="{ item: ({ context }) => ({ title: context.item.title }) }"
-  />
+  <Popover ref="problemsPopover" :pt="{ content: { class: 'p-1!' } }" @hide="handleProblemsHide">
+    <ul class="flex flex-col">
+      <li v-for="entry in problemEntries" :key="entry.key">
+        <button
+          type="button"
+          class="problem-entry flex w-full cursor-pointer items-center gap-2 rounded px-2 py-1 text-left text-sm text-red-600"
+          :title="entry.title"
+          @click="handleProblemClick(entry.uuid)"
+        >
+          <i class="icon-circle-exclamation-point" aria-hidden="true"></i>
+          {{ entry.label }}
+        </button>
+      </li>
+    </ul>
+  </Popover>
 </template>
 
 <style scoped>
 .toc-container {
   outline: 1px solid var(--p-primary-color);
+}
+
+.problem-entry:hover,
+.problem-entry:focus-visible {
+  background: var(--p-content-hover-background);
 }
 </style>

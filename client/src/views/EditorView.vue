@@ -30,8 +30,10 @@ import AppError from "../errors/app.error.ts";
 import {
   PARSE_ISSUE_CODE,
   type ParseIssueCode,
+  type IncompleteStructuralNode,
   type StandoffParseIssue,
   createAnnotationChangeCollector,
+  findNodePosByUuid,
   normalizeAnnotation,
 } from "../editors/text/src";
 import { isNativeType } from "../editors/text/src/config/constants";
@@ -40,7 +42,6 @@ import { stampFingerprints } from "../utils/helper/editGraph.ts";
 import { isVisible, validateValue } from "../utils/helper/modelHelper.ts";
 import { getMediumAttributeName } from "../config/medium.ts";
 import { useEditStructuralAnnotation } from "../composables/useEditStructuralAnnotation.ts";
-import { useInsertLineBreak } from "../composables/useInsertLineBreak.ts";
 import { useAnnotateSelection } from "../composables/useAnnotateSelection.ts";
 import { Editor } from "@tiptap/core";
 
@@ -66,6 +67,7 @@ const {
   tiptap,
   destroyTiptap,
   hasUnsavedChanges,
+  incompleteStructuralNodes,
   initializeTiptap,
   resetToInitialState,
   setNewInitialState,
@@ -73,7 +75,6 @@ const {
 
 const { getContentAttributes, getShapeOfNative, getModelContext } = useConfigStore();
 const { openStructuralAnnotationEditor } = useEditStructuralAnnotation();
-const { insertLineBreak } = useInsertLineBreak();
 const { annotateByShapeRef } = useAnnotateSelection();
 
 onUnmounted(() => destroyTiptap());
@@ -237,6 +238,42 @@ function cleanUpAnnotations(
   return saved;
 }
 
+/**
+ * Checks that no structural annotation (paragraph, line break, ...) lacks required or valid values, since the server
+ * would reject the whole save. Otherwise names them in a toast and moves the caret to the first one.
+ *
+ * @returns {boolean} `true` if all structural annotations can be saved.
+ */
+function checkStructuralAnnotations(): boolean {
+  const incomplete: IncompleteStructuralNode[] = incompleteStructuralNodes.value;
+
+  if (incomplete.length === 0) {
+    return true;
+  }
+
+  console.warn(
+    "Structure elements with missing or invalid values:",
+    incomplete.map(({ type, uuid, problems }) => `${type} ${uuid}: ${problems.join(", ")}`),
+  );
+
+  const types: string = [...new Set(incomplete.map(({ type }) => type))].join(", ");
+
+  addToastMessage({
+    severity: "warn",
+    summary: "Missing values",
+    detail: `${incomplete.length} structure element(s) (${types}) lack required or valid values. Please fill them in before saving.`,
+    life: 5000,
+  });
+
+  const pos: number | null = tiptap.value ? findNodePosByUuid(tiptap.value.state.doc, incomplete[0].uuid) : null;
+
+  if (tiptap.value && pos !== null) {
+    tiptap.value.chain().focus().setTextSelection(pos).scrollIntoView().run();
+  }
+
+  return false;
+}
+
 function getEmptyNodes(): DocNode[] {
   const emptyNodes: DocNode[] = [];
 
@@ -282,7 +319,7 @@ async function handleSaveChanges(): Promise<void> {
     return;
   }
 
-  if (!checkProperties(text.value)) {
+  if (!checkStructuralAnnotations() || !checkProperties(text.value)) {
     return;
   }
 
@@ -552,7 +589,6 @@ watch(
 
       parseIssues = initializeTiptap(text.value, standoffObject, {
         onHardBreakMarkerClick: openStructuralAnnotationEditor,
-        onHardBreakShortcut: insertLineBreak,
         onAnnotationShortcut: annotateByShapeRef,
       });
     } catch (error: unknown) {

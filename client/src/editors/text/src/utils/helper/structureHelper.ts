@@ -71,6 +71,16 @@ export function buildDocStructure(doc: Node, cache: WeakMap<Node, ToCItem>): ToC
 }
 
 /**
+ * Returns the keys of the given item and of all items below it.
+ *
+ * @param {ToCItem} item - The item.
+ * @returns {string[]} The keys, the item's own first.
+ */
+export function getSubtreeKeys(item: ToCItem): string[] {
+  return [item.key, ...item.children.flatMap(getSubtreeKeys)];
+}
+
+/**
  * Collects the document range of every block classification, from the first block it wraps to the last.
  *
  * @param {Node} doc - The ProseMirror document node (`editor.state.doc`).

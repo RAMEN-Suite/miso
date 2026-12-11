@@ -2,25 +2,9 @@ import HardBreak, { type HardBreakOptions } from "@tiptap/extension-hard-break";
 import { Node as PmNode } from "@tiptap/pm/model";
 import { EditorState, Plugin, PluginKey, Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, EditorView } from "@tiptap/pm/view";
-import { Annotation, ModelAnnotationShape, getShapeProperties, useConfigStore } from "../external";
+import { ModelAnnotationShape, getShapeProperties, useConfigStore } from "../external";
 import { isNativeType } from "../config/constants";
 import { DocAnnotation } from "../models/types";
-import { toDocAnnotation } from "../utils/helper/annotationHelper";
-
-declare module "@tiptap/core" {
-  interface Commands<ReturnType> {
-    annotatedHardBreak: {
-      /**
-       * Replaces the given range with a hard break that carries the given annotation in its `_annotation` attribute,
-       * e.g. one whose required properties were filled in before inserting it.
-       *
-       * @param {Annotation} annotation - The annotation of the line break.
-       * @param {{ from: number; to: number }} range - The range to replace, e.g. the selection when insertion was requested.
-       */
-      insertAnnotatedHardBreak: (annotation: Annotation, range: { from: number; to: number }) => ReturnType;
-    };
-  }
-}
 
 /** Inline styles of marker elements, keyed by their camelCase CSS property names. */
 type MarkerElementStyles = Partial<CSSStyleDeclaration>;
@@ -58,12 +42,6 @@ const { getShapeOfNative, getEditorOwnedProperties } = useConfigStore();
 interface AnnotatedHardBreakOptions extends HardBreakOptions {
   /** Called with the hard break's uuid when its `¬` is clicked, e.g. to edit its properties. */
   onMarkerClick?: (uuid: string) => void;
-  /**
-   * Called on the line break shortcuts (Shift+Enter, Mod+Enter) instead of inserting a hard break, so the host can ask
-   * for required properties first (and insert with {@linkcode insertAnnotatedHardBreak}). Without it, the shortcuts
-   * insert a hard break right away.
-   */
-  onInsert?: () => void;
 }
 
 /**
@@ -166,12 +144,9 @@ function buildMarkers(doc: PmNode, nodeName: string): DecorationSet {
 }
 
 /**
- * The hard break (line break) with properties, e.g. TEI `rend`, `n`, `break`:
- * - Shows a `¬` at every hard break while the formatting marks of the invisible characters extension are visible
- *   (replaces that extension's own hard break marker). Hard breaks with set property values are colored, and clicking
- *   a `¬` calls `onMarkerClick`.
- * - The line break shortcuts call `onInsert` if given, and {@linkcode insertAnnotatedHardBreak} inserts a hard break
- *   with its annotation.
+ * The hard break (line break) with properties, e.g. TEI `rend`, `n`, `break`. Shows a `¬` at every hard break while the
+ * formatting marks of the invisible characters extension are visible (replaces that extension's own hard break marker).
+ * Hard breaks with set property values are colored, and clicking a `¬` calls `onMarkerClick`.
  */
 export const AnnotatedHardBreak = HardBreak.extend<AnnotatedHardBreakOptions>({
   addOptions() {
@@ -179,38 +154,6 @@ export const AnnotatedHardBreak = HardBreak.extend<AnnotatedHardBreakOptions>({
       // The fallback is tiptap's default, the parent's options always exist though
       ...(this.parent?.() ?? { keepMarks: true, HTMLAttributes: {} }),
       onMarkerClick: undefined,
-      onInsert: undefined,
-    };
-  },
-
-  addCommands() {
-    return {
-      ...this.parent?.(),
-      insertAnnotatedHardBreak:
-        (annotation: Annotation, range: { from: number; to: number }) =>
-        ({ commands }) =>
-          // With the annotation's uuid, so the references created with it belong to the node
-          commands.insertContentAt(range, {
-            type: this.name,
-            attrs: { uuid: annotation.node.properties.uuid, _annotation: toDocAnnotation(annotation) },
-          }),
-    };
-  },
-
-  addKeyboardShortcuts() {
-    const insert = (): boolean => {
-      if (!this.options.onInsert) {
-        return this.editor.commands.setHardBreak();
-      }
-
-      this.options.onInsert();
-
-      return true;
-    };
-
-    return {
-      "Mod-Enter": insert,
-      "Shift-Enter": insert,
     };
   },
 

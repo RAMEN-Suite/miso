@@ -14,6 +14,7 @@ import { history } from "prosemirror-history";
 import {
   type BlockClassificationRange,
   type ExtensionOptions,
+  type IncompleteStructuralNode,
   type SpecialCharacterGroup,
   type StandoffParseIssue,
   type ToCItem,
@@ -21,6 +22,7 @@ import {
   buildDocStructure,
   collectInlineAnnotations,
   createExtensions,
+  findIncompleteStructuralNodes,
   getBlockClassificationRanges,
   getVisibleDocRange,
   pastedSliceToRawText,
@@ -45,6 +47,8 @@ let resizeObserver: ResizeObserver | null = null;
 const tableOfContent = shallowRef<ToCItem[]>([]);
 // Recreated per editor, so a newly loaded text (or changed config) never reuses stale items
 let tocItemCache = new WeakMap<Node, ToCItem>();
+/** The structural nodes that lack required or valid values, updated with every document change. */
+const incompleteStructuralNodes = shallowRef<IncompleteStructuralNode[]>([]);
 const blockClassificationRanges = ref<BlockClassificationRange[]>([]);
 /** The groups of the special characters picker, from `editors.text.specialCharacters`. Built per editor. */
 const specialCharacterGroups = shallowRef<SpecialCharacterGroup[]>([]);
@@ -131,15 +135,15 @@ function hasUnsavedChanges(): boolean {
  *
  * @param {ContentNode} textNode - The Content node of the opened text.
  * @param {{ text: string; annotations: Annotation[] }} standoffObject - The text and its annotations as fetched from the API.
- * @param {Pick<ExtensionOptions, "onHardBreakMarkerClick" | "onHardBreakShortcut" | "onAnnotationShortcut">} editorHandlers -
- *   What happens on a click on a line break's `¬`, on the line break shortcuts and on the configured annotation
- *   shortcuts. Passed in since they open modals, which needs a component's setup.
+ * @param {Pick<ExtensionOptions, "onHardBreakMarkerClick" | "onAnnotationShortcut">} editorHandlers -
+ *   What happens on a click on a line break's `¬` and on the configured annotation shortcuts. Passed in since they
+ *   open modals, which needs a component's setup.
  * @returns {StandoffParseIssue[]} The problems found while parsing. Empty when the document was parsed cleanly.
  */
 function initializeTiptap(
   textNode: ContentNode,
   standoffObject: { text: string; annotations: Annotation[] },
-  editorHandlers: Pick<ExtensionOptions, "onHardBreakMarkerClick" | "onHardBreakShortcut" | "onAnnotationShortcut"> = {},
+  editorHandlers: Pick<ExtensionOptions, "onHardBreakMarkerClick" | "onAnnotationShortcut"> = {},
 ): StandoffParseIssue[] {
   setEditorContentType(textNode);
 
@@ -187,10 +191,12 @@ function initializeTiptap(
       initializeEventListeners(editor);
 
       updateTableOfContent(editor.state.doc);
+      updateIncompleteStructuralNodes(editor.state.doc);
       computeBlockClassificationRanges(tiptap.value);
     },
-    onUpdate: ({ transaction }) => {
-      updateTableOfContent(transaction.doc);
+    onUpdate: ({ editor }) => {
+      updateTableOfContent(editor.state.doc);
+      updateIncompleteStructuralNodes(editor.state.doc);
       computeBlockClassificationRanges(tiptap.value);
     },
     onDestroy: () => {
@@ -341,6 +347,23 @@ function setAnnotations(data: { structuralAnnotations?: Map<string, Annotation>;
   initialStructuralAnnotations.value = cloneDeep(data.structuralAnnotations);
 }
 
+/**
+ * Recomputes the structural nodes that lack required values. Runs on every document change, alongside the ToC.
+ *
+ * @param {Node} doc - The editor's current document
+ * @returns {void} This function does not return any value.
+ */
+function updateIncompleteStructuralNodes(doc: Node): void {
+  incompleteStructuralNodes.value = findIncompleteStructuralNodes(doc);
+}
+
+/**
+ * Rebuilds the table of contents on every document change. Unchanged nodes reuse their cached items, so their rows
+ * don't re-render.
+ *
+ * @param {Node} doc - The editor's current document
+ * @returns {void} This function does not return any value.
+ */
 function updateTableOfContent(doc: Node): void {
   tableOfContent.value = buildDocStructure(doc, tocItemCache);
 }
@@ -350,6 +373,7 @@ export function useTiptapStore() {
     initialAnnotations,
     initialStructuralAnnotations,
     blockClassificationRanges,
+    incompleteStructuralNodes,
     specialCharacterGroups,
     tiptap,
     tableOfContent,

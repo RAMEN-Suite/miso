@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import Button from "primevue/button";
-import type { ToCItem } from "../editors/text/src";
+import { type ToCItem, getSubtreeKeys } from "../editors/text/src";
 import { ellipsize } from "../utils/helper/helper.ts";
+import { useTiptapStore } from "../store/tiptap";
 
 // Unchanged items keep their identity across transactions (see buildDocChildren), so Vue skips re-rendering
 // them: a row only re-renders when its own item changes or its key is toggled in the reactive `expandedKeys`.
@@ -15,11 +16,22 @@ const props = defineProps<{
 const emit = defineEmits<{
   itemClick: [item: ToCItem];
   toggle: [key: string];
-  openMenu: [event: Event, item: ToCItem];
+  edit: [item: ToCItem];
+  openProblems: [event: Event, blockKeys: ReadonlySet<string>];
 }>();
+
+const { incompleteStructuralNodes } = useTiptapStore();
 
 const hasChildren = computed<boolean>(() => props.item.children.length > 0);
 const isExpanded = computed<boolean>(() => props.expandedKeys.has(props.item.key));
+
+/** The row and the rows below it: a problem anywhere in them is shown on the row, expanded or not. */
+const problemBlockKeys = computed<ReadonlySet<string>>(() => new Set(getSubtreeKeys(props.item)));
+
+// A number, so the row only re-renders when the count changes, not on every document change
+const problemCount = computed<number>(
+  () => incompleteStructuralNodes.value.filter((node) => problemBlockKeys.value.has(node.blockUuid)).length,
+);
 
 const displayedText = computed<string>(() => ellipsize(props.item.data.text, 20));
 const displayedLabel = computed<string>(() => {
@@ -57,7 +69,7 @@ function handleArrowLeft(): void {
 
 <template>
   <li role="treeitem" :aria-level="level" :aria-expanded="hasChildren ? isExpanded : undefined" aria-selected="false">
-    <div class="toc-row flex items-center gap-2">
+    <div class="toc-row flex items-center gap-0">
       <button
         v-if="hasChildren"
         type="button"
@@ -87,16 +99,30 @@ function handleArrowLeft(): void {
         </small>
       </div>
       <Button
-        class="row-action"
-        icon="icon-ellipsis-vertical"
-        severity="secondary"
-        text
+        v-if="problemCount > 0"
+        icon="icon-exclamation-mark"
+        severity="danger"
+        outlined
         rounded
+        text
         size="small"
-        :title="`More options for ${displayedLabel}`"
-        :aria-label="`More options for ${displayedLabel}`"
-        @click.stop="emit('openMenu', $event, props.item)"
+        aria-haspopup="true"
+        :title="`${problemCount} problem(s) in ${displayedLabel}`"
+        :aria-label="`Show ${problemCount} problem(s) in ${displayedLabel}`"
+        @click.stop="emit('openProblems', $event, problemBlockKeys)"
       />
+      <div class="row-actions flex items-center">
+        <Button
+          icon="icon-pencil"
+          severity="secondary"
+          text
+          rounded
+          size="small"
+          :title="`Show and edit details of ${displayedLabel}`"
+          :aria-label="`Show and edit details of ${displayedLabel}`"
+          @click="emit('edit', props.item)"
+        />
+      </div>
     </div>
     <ul v-if="hasChildren && isExpanded" role="group" class="pl-4">
       <EditorToCItem
@@ -107,7 +133,8 @@ function handleArrowLeft(): void {
         :level="level + 1"
         @item-click="emit('itemClick', $event)"
         @toggle="emit('toggle', $event)"
-        @open-menu="(event: Event, child: ToCItem) => emit('openMenu', event, child)"
+        @edit="emit('edit', $event)"
+        @open-problems="(event: Event, blockKeys: ReadonlySet<string>) => emit('openProblems', event, blockKeys)"
       />
     </ul>
   </li>
@@ -131,15 +158,14 @@ button.toggle-button {
   }
 }
 
-/* The menu button stays out of the way until the row is hovered or keyboard-focused */
 .toc-row {
-  .row-action {
+  .row-actions {
     opacity: 0;
     transition: opacity 0.1s;
   }
 
-  &:hover .row-action,
-  &:focus-within .row-action {
+  &:hover .row-actions,
+  &:has(:focus-visible) .row-actions {
     opacity: 1;
   }
 }

@@ -6,9 +6,16 @@
 
 export { useConfigStore } from "../../../store/config";
 export { cloneDeep, pruneUnconfiguredProperties } from "../../../utils/helper/helper";
-export { applySaveResult, findNode } from "../../../utils/helper/editGraph";
+export { applySaveResult, findNode, referencesOf } from "../../../utils/helper/editGraph";
 export { checkSelector, checkTextRange, createTextPositionSelector } from "../../../utils/helper/selector";
-export { familyRefOf, findShape, getShapeProperties, shapeRefOf } from "../../../utils/helper/modelHelper";
+export {
+  familyRefOf,
+  findShape,
+  getShapeProperties,
+  isEmptyValue,
+  shapeRefOf,
+  validateValue,
+} from "../../../utils/helper/modelHelper";
 
 export type { IAnnotation } from "../../../models/IAnnotation";
 export type { TextPositionSelector } from "../../../utils/helper/selector";
@@ -26,6 +33,7 @@ export type {
   MarkerStyle,
   MathTextStyle,
   ModelAnnotationShape,
+  ModelAttribute,
   NativeType,
   TextAnnotationAppearance,
 } from "../../../models/types";

@@ -108,6 +108,19 @@ stay with the right block.
 
 **Consequence:** Unique values (e.g. `xml:id`, `n`) are duplicated by a split; the validation reports them.
 
+### Structural annotations are completed after creation
+
+**Decision:** Paragraphs, line breaks and the other structural nodes are created by typing, without a modal, even if
+their annotation has required properties or references. `findIncompleteStructuralNodes` reports the nodes that lack
+required or valid values, and the host blocks saving until they are filled in.
+
+**Why:** A modal for every line break or paragraph interrupts typing, and splits, joins and type changes can't ask at
+all.
+
+**Consequence:** Finding the incomplete nodes is separate from showing them. The host shows them through the
+`incompleteStructuralNodes` state of its store in the ToC, line breaks on the block around them. There are no markers
+in the text: they cluttered it, and a colored mark alone is hard to spot (e.g. in red text) and not accessible.
+
 ### Inline annotations need text
 
 **Decision:** An inline annotation with a range must cover at least one character; an empty one isn't saved.

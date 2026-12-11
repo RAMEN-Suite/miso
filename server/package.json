@@ -22,7 +22,7 @@
   "author": "Maximilian Michel",
   "license": "MIT",
   "dependencies": {
-    "@ramen-suite/core": "^0.3.0",
+    "@ramen-suite/core": "^0.3.1",
     "cors": "^2.8.6",
     "express": "^5.3.0",
     "morgan": "^1.12.1",

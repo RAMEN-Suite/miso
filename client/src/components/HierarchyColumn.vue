@@ -24,9 +24,10 @@ import { useSmartViewsStore } from "../store/smartViews";
 import { useConfigStore } from "../store/config";
 import FilterableMenu from "./FilterableMenu.vue";
 import FilterPopover from "./FilterPopover.vue";
-import { computed, nextTick, onMounted, useTemplateRef, watch, WritableComputedRef } from "vue";
+import { computed, nextTick, onMounted, ref, useTemplateRef, watch, WritableComputedRef } from "vue";
 import { useAppStore } from "../store/app";
-import { useDebounceFn, useEventListener, useInfiniteScroll } from "@vueuse/core";
+import { until, useDebounceFn, useEventListener, useInfiniteScroll } from "@vueuse/core";
+import { useHotkey } from "@tanstack/vue-hotkeys";
 import { useHierarchyChildren } from "../composables/useHierarchyChildren";
 import { FETCH_DELAY } from "../config/constants";
 import CreateCollectionModal from "./CreateCollectionModal.vue";
@@ -55,7 +56,7 @@ const props = defineProps<{
 
 const dialog: ReturnType<typeof useDialog> = useDialog();
 
-const { addToastMessage, createModalInstance, destroyModalInstance } = useAppStore();
+const { openModals, addToastMessage, createModalInstance, destroyModalInstance } = useAppStore();
 const { getAllCollectionAttributes, getHierarchyClassifierRefs, getNodeTypeOptions, getModelContext } = useConfigStore();
 const { levels, root, multiSelection, path, selectedUuids, clearSelectionFrom, resetQuery, selectItem, selectRange, toggleItem } =
   useHierarchyStore();
@@ -221,6 +222,21 @@ const { hasMore, fetchFirstPage, fetchNextPage, createEntryFromNode } = useHiera
 useEventListener(resizer, "mousedown", startResize);
 useEventListener(window, "mouseup", endResize);
 
+// The keys act like the matching clicks. Not while a modal is open or the listing is stale.
+const navigationHotkeyOptions = {
+  target: scrollPane,
+  enabled: (): boolean => openModals.value.length === 0 && !isReloading.value,
+};
+
+useHotkey("ArrowDown", () => void moveCursor(1, false), navigationHotkeyOptions);
+useHotkey("ArrowUp", () => void moveCursor(-1, false), navigationHotkeyOptions);
+useHotkey("Shift+ArrowDown", () => void moveCursor(1, true), navigationHotkeyOptions);
+useHotkey("Shift+ArrowUp", () => void moveCursor(-1, true), navigationHotkeyOptions);
+useHotkey("ArrowRight", () => enterChildColumn(), navigationHotkeyOptions);
+useHotkey("ArrowLeft", () => returnToParentColumn(), navigationHotkeyOptions);
+useHotkey("Enter", () => selectCursorItem(), navigationHotkeyOptions);
+useHotkey("Space", () => selectCursorItem(), navigationHotkeyOptions);
+
 useInfiniteScroll(scrollPane, fetchNextPage, {
   distance: 25,
   canLoadMore: () => hasMore.value && !isLoading.value,
@@ -261,6 +277,12 @@ const holdsFocusedItem = computed<boolean>(() => !multiSelection.value && path.v
 const focusedUuid = computed<string | null>(() =>
   holdsFocusedItem.value ? (path.value[path.value.length - 1]?.properties.uuid ?? null) : null,
 );
+
+/** The item the keys act on. The list keeps the focus and points to it via `aria-activedescendant`. */
+const cursorUuid = ref<string | null>(null);
+
+/** Whether the user works inside the list. Hides its focus ring, which only marks a list reached by Tab. */
+const isNavigating = ref<boolean>(false);
 
 /**
  * Refetches the listing after a filter, search or sort change. The selection in this column is dropped first
@@ -437,10 +459,76 @@ async function handleSortTargetChange(key: string): Promise<void> {
 }
 
 /**
- * Selects an item, adds it to the selection (Cmd/Ctrl) or selects a range (Shift). A modifier click
- * in a column other than the one holding the multiselection starts over with a plain selection, so a
- * selection never spans several columns. Ignored while the column reloads (the overlay only blocks the mouse,
- * not Enter/Space).
+ * ArrowRight: selects the active item, else the first entry, of the cursor's child column, unless it is still loading.
+ *
+ * @returns {void} This function does not return a value.
+ */
+function enterChildColumn(): void {
+  const childLevel: Level | undefined = levels.value[props.index + 1];
+
+  if (
+    !cursorUuid.value ||
+    childLevel?.parentUuid !== cursorUuid.value ||
+    (childLevel.state.isLoading && childLevel.state.cursor === null)
+  ) {
+    return;
+  }
+
+  const target: HierarchyNode | undefined = childLevel.activeItem ?? childLevel.entries[0]?.node;
+
+  if (!target) {
+    return;
+  }
+
+  selectItem(target, props.index + 1);
+  void focusList(props.index + 1, target.properties.uuid);
+}
+
+/**
+ * Focuses a column's list and scrolls it to an item. Only vertically: `scrollIntoView` would interrupt the view's
+ * horizontal scrolling.
+ *
+ * @param {number} levelIndex - The column.
+ * @param {string} uuid - The item to scroll to.
+ * @returns {Promise<void>} Resolves once the list is focused.
+ */
+async function focusList(levelIndex: number, uuid: string): Promise<void> {
+  await nextTick();
+
+  const pane: HTMLElement | null =
+    column.value?.parentElement?.querySelector<HTMLElement>(`[data-level-index="${levelIndex}"] [role="tree"]`) ?? null;
+  const item: HTMLElement | null = pane?.querySelector<HTMLElement>(`[data-node-uuid="${uuid}"]`) ?? null;
+
+  if (!pane || !item) {
+    return;
+  }
+
+  pane.focus({ preventScroll: true });
+
+  const paneRect: DOMRect = pane.getBoundingClientRect();
+  const itemRect: DOMRect = item.getBoundingClientRect();
+
+  if (itemRect.top < paneRect.top) {
+    pane.scrollTop -= paneRect.top - itemRect.top;
+  } else if (itemRect.bottom > paneRect.bottom) {
+    pane.scrollTop += itemRect.bottom - paneRect.bottom;
+  }
+}
+
+/**
+ * The DOM id of an item for `aria-activedescendant`, unique across columns.
+ *
+ * @param {string} uuid - The item's UUID.
+ * @returns {string} The id.
+ */
+function getItemId(uuid: string): string {
+  return `hierarchy-item-${props.index}-${uuid}`;
+}
+
+/**
+ * Selects an item, adds it to the selection (Cmd/Ctrl) or selects a range (Shift), and makes it the cursor. A modifier
+ * selection in a column other than the one holding the multiselection starts over with a plain selection, so a
+ * selection never spans several columns. Ignored while the column reloads (the overlay only blocks the mouse).
  *
  * @param {string} uuid - The clicked item's UUID.
  * @param {SelectionModifiers} modifiers - The modifier keys held during the click.
@@ -452,6 +540,9 @@ function handleItemSelected(uuid: string, modifiers: SelectionModifiers): void {
   if (!entry || isReloading.value) {
     return;
   }
+
+  cursorUuid.value = uuid;
+  isNavigating.value = true;
 
   const isOtherColumn: boolean = !!multiSelection.value && !hasMultiSelection.value;
 
@@ -483,6 +574,96 @@ function getEntrySelection(entry: HierarchyEntry): "emphasized" | "unemphasized"
   }
 
   return holdsFocusedItem.value ? "emphasized" : "unemphasized";
+}
+
+/**
+ * Places the cursor on the active item, else the previous cursor if still listed, else the first entry. Shows the
+ * focus ring unless the focus comes from another list (Left/Right).
+ *
+ * @param {FocusEvent} event - The focus event.
+ * @returns {void} This function does not return a value.
+ */
+function handleListFocus(event: FocusEvent): void {
+  const previous: string | null = cursorUuid.value;
+  const isPreviousListed: boolean = entries.value.some((e: HierarchyEntry) => e.node.properties.uuid === previous);
+
+  isNavigating.value = (event.relatedTarget as HTMLElement | null)?.getAttribute("role") === "tree";
+  cursorUuid.value =
+    levels.value[props.index]?.activeItem?.properties.uuid ??
+    (isPreviousListed ? previous : null) ??
+    entries.value[0]?.node.properties.uuid ??
+    null;
+}
+
+/**
+ * ArrowUp/ArrowDown: selects the previous/next item (Shift: a range) and moves the cursor there. An unselected cursor
+ * (e.g. after tabbing in) is selected first. At the last loaded entry, waits for the next page.
+ *
+ * @param {1 | -1} step - Down or up.
+ * @param {boolean} extend - Whether to select a range (Shift).
+ * @returns {Promise<void>} Resolves once the cursor has moved or nothing is left to move to.
+ */
+async function moveCursor(step: 1 | -1, extend: boolean): Promise<void> {
+  isNavigating.value = true;
+
+  const uuid: string | null = cursorUuid.value;
+  const cursorEntry: HierarchyEntry | undefined = entries.value.find((e: HierarchyEntry) => e.node.properties.uuid === uuid);
+
+  if (!cursorEntry) {
+    return;
+  }
+
+  if (getEntrySelection(cursorEntry) === null) {
+    selectCursorItem();
+    return;
+  }
+
+  if (step === 1 && entries.value.at(-1) === cursorEntry) {
+    await fetchNextPage();
+    await until(isLoading).toBe(false);
+
+    // The user moved on meanwhile (also drops the repeated presses of a held key)
+    if (cursorUuid.value !== uuid || document.activeElement !== scrollPane.value) {
+      return;
+    }
+  }
+
+  const cursorIndex: number = entries.value.indexOf(cursorEntry);
+  const target: HierarchyEntry | undefined = cursorIndex === -1 ? undefined : entries.value[cursorIndex + step];
+
+  if (!target) {
+    return;
+  }
+
+  handleItemSelected(target.node.properties.uuid, { toggle: false, range: extend });
+  await focusList(props.index, target.node.properties.uuid);
+}
+
+/**
+ * ArrowLeft: selects the parent item in the previous column, like clicking it.
+ *
+ * @returns {void} This function does not return a value.
+ */
+function returnToParentColumn(): void {
+  const parent: HierarchyNode | undefined = path.value[props.index - 1];
+
+  if (!parent) {
+    return;
+  }
+
+  selectItem(parent, props.index - 1);
+  void focusList(props.index - 1, parent.properties.uuid);
+}
+
+/**
+ * Enter/Space: selects the cursor item like a plain click.
+ *
+ * @returns {void} This function does not return a value.
+ */
+function selectCursorItem(): void {
+  if (cursorUuid.value) {
+    handleItemSelected(cursorUuid.value, { toggle: false, range: false });
+  }
 }
 
 function handleResize(event: MouseEvent): void {
@@ -541,9 +722,24 @@ function endResize(): void {
     />
     <div class="content-wrapper">
       <LoadingSpinner v-if="isReloading" :size="20" color="grey" />
-      <div ref="scroll-pane" class="content" role="tree" aria-multiselectable="true" :class="{ 'is-stale': isReloading }">
+      <div
+        ref="scroll-pane"
+        class="content"
+        role="tree"
+        tabindex="0"
+        aria-multiselectable="true"
+        :aria-activedescendant="cursorUuid ? getItemId(cursorUuid) : undefined"
+        :class="{ 'is-stale': isReloading, 'is-navigating': isNavigating }"
+        @focus="handleListFocus"
+        @blur="isNavigating = false"
+      >
         <template v-for="entry in entries" :key="entry.node.properties.uuid">
-          <HierarchyItem :entry="entry" :selection="getEntrySelection(entry)" @item-selected="handleItemSelected"></HierarchyItem>
+          <HierarchyItem
+            :id="getItemId(entry.node.properties.uuid)"
+            :entry="entry"
+            :selection="getEntrySelection(entry)"
+            @item-selected="handleItemSelected"
+          ></HierarchyItem>
         </template>
         <div v-if="isLoading && !isReloading" class="text-center" title="More data are loading...">
           <span class="icon-loader-circle animate-spin"></span>
@@ -618,6 +814,17 @@ function endResize(): void {
   flex-grow: 1;
   scrollbar-width: thin;
   scrollbar-gutter: stable;
+}
+
+.content:focus-visible {
+  outline: var(--p-focus-ring-width) var(--p-focus-ring-style) var(--p-button-secondary-focus-ring-color);
+  outline-offset: calc(-1 * var(--p-focus-ring-width));
+  box-shadow: var(--p-focus-ring-shadow);
+
+  &.is-navigating {
+    outline: none;
+    box-shadow: none;
+  }
 }
 
 /* Stale listing shown behind the column wide spinner while the column refetches */

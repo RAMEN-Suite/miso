@@ -49,12 +49,12 @@ const title = computed<string>(() =>
 );
 
 /**
- * Emits the selection together with the held modifier keys. Used for clicks as well as Enter/Space.
+ * Emits the click together with the held modifier keys. Keys are handled by the column's list.
  *
- * @param {MouseEvent | KeyboardEvent} event - The triggering event.
+ * @param {MouseEvent} event - The click.
  * @returns {void} This function does not return a value.
  */
-function handleItemSelect(event: MouseEvent | KeyboardEvent): void {
+function handleItemSelect(event: MouseEvent): void {
   emit("itemSelected", props.entry.node.properties.uuid, {
     toggle: isMac ? event.metaKey : event.ctrlKey,
     range: event.shiftKey,
@@ -63,11 +63,11 @@ function handleItemSelect(event: MouseEvent | KeyboardEvent): void {
 </script>
 
 <template>
+  <!-- eslint-disable-next-line vuejs-accessibility/interactive-supports-focus, vuejs-accessibility/click-events-have-key-events -- The column's list holds the focus and handles the keys (aria-activedescendant) -->
   <div
     class="hierarchy-item p-1 select-none"
     draggable="true"
     role="treeitem"
-    tabindex="0"
     :class="{
       emphasized: props.selection === 'emphasized',
       unemphasized: props.selection === 'unemphasized',
@@ -78,8 +78,6 @@ function handleItemSelect(event: MouseEvent | KeyboardEvent): void {
     :title="title"
     :aria-selected="props.selection !== null"
     @click="handleItemSelect"
-    @keydown.enter="handleItemSelect"
-    @keydown.space.prevent="handleItemSelect"
   >
     <div class="body flex items-center gap-2">
       <RAMENNodeIcon :spec="icon" class="node-icon shrink-0" />

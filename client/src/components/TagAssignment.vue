@@ -8,17 +8,14 @@ import { HierarchyNode, Tag } from "../models/types";
 import { useTagsStore } from "../store/tags";
 import { NEW_TAG_COLOR, normalizeTagColor } from "../config/tags";
 
-/** How many of the nodes carry a tag. */
-type AssignmentState = "all" | "some" | "none";
-
 interface TagOption {
   tag: DeepReadonly<Tag>;
-  state: AssignmentState;
+  assigned: boolean;
 }
 
 const props = defineProps<{
-  /** The nodes to tag. Several nodes are tagged and untagged together. */
-  nodes: HierarchyNode[];
+  /** The node to tag. */
+  node: HierarchyNode;
 }>();
 
 const { tags, getTagsForItem, createTag, addItemsToTag, removeItemsFromTag } = useTagsStore();
@@ -28,14 +25,14 @@ const searchInputRef = useTemplateRef<InstanceType<typeof InputText> & { $el: HT
 
 const searchInput = ref<string>("");
 
-const nodeUuids = computed<string[]>(() => props.nodes.map((node: HierarchyNode) => node.properties.uuid));
+const tagOptions = computed<TagOption[]>(() => {
+  const assignedUuids: string[] = getTagsForItem(props.node.properties.uuid);
 
-const tagOptions = computed<TagOption[]>(() =>
-  tags.value.map((tag: DeepReadonly<Tag>) => ({ tag, state: getAssignmentState(tag.uuid) })),
-);
+  return tags.value.map((tag: DeepReadonly<Tag>) => ({ tag, assigned: assignedUuids.includes(tag.uuid) }));
+});
 
-/** Tags carried by at least one of the nodes, in the order of the tag list. */
-const assignedOptions = computed<TagOption[]>(() => tagOptions.value.filter((option: TagOption) => option.state !== "none"));
+/** Tags carried by the node, in the order of the tag list. */
+const assignedOptions = computed<TagOption[]>(() => tagOptions.value.filter((option: TagOption) => option.assigned));
 
 const normalizedSearchInput = computed<string>(() => searchInput.value.trim());
 
@@ -51,11 +48,11 @@ const filteredOptions = computed<TagOption[]>(() => {
 });
 
 /**
- * Creating a tag is offered if nothing matches the search, or every tag is already on all nodes
+ * Creating a tag is offered if nothing matches the search, or every tag is already on the node
  * (which includes having no tags at all).
  */
 const showCreateOption = computed<boolean>(
-  () => filteredOptions.value.length === 0 || tagOptions.value.every((option: TagOption) => option.state === "all"),
+  () => filteredOptions.value.length === 0 || tagOptions.value.every((option: TagOption) => option.assigned),
 );
 
 const hasDuplicateLabel = computed<boolean>(() => {
@@ -66,40 +63,12 @@ const hasDuplicateLabel = computed<boolean>(() => {
 
 const canCreate = computed<boolean>(() => normalizedSearchInput.value !== "" && !hasDuplicateLabel.value);
 
-/**
- * Determines how many of the nodes carry a tag.
- *
- * @param {string} tagUuid - The tag UUID.
- * @returns {AssignmentState} `all`, `some` (shown as indeterminate checkbox / hollow dot) or `none`.
- */
-function getAssignmentState(tagUuid: string): AssignmentState {
-  const taggedCount: number = nodeUuids.value.filter((uuid: string) => getTagsForItem(uuid).includes(tagUuid)).length;
-
-  if (taggedCount === 0) {
-    return "none";
-  } else if (taggedCount === nodeUuids.value.length) {
-    return "all";
-  } else {
-    return "some";
-  }
-}
-
-/**
- * Builds the title of an assigned tag's pill.
- *
- * @param {TagOption} option - The assigned tag option.
- * @returns {string} The label, with a hint if only some of the nodes carry the tag.
- */
-function getAssignedTagTitle(option: TagOption): string {
-  return option.state === "some" ? `${option.tag.label} (only on some of the selected items)` : option.tag.label;
-}
-
 function togglePopover(event: MouseEvent): void {
   popover.value?.toggle(event);
 }
 
 /**
- * Creates a tag from the search input with {@link NEW_TAG_COLOR}, assigns it to all nodes and closes the popover.
+ * Creates a tag from the search input with {@link NEW_TAG_COLOR}, assigns it to the node and closes the popover.
  *
  * @returns {void} This function does not return any value.
  */
@@ -113,7 +82,7 @@ function handleCreate(): void {
     appearance: { color: NEW_TAG_COLOR },
   });
 
-  addItemsToTag({ tagUuid: newTag.uuid, itemUuids: nodeUuids.value });
+  addItemsToTag({ tagUuid: newTag.uuid, itemUuids: [props.node.properties.uuid] });
 
   popover.value?.hide();
 }
@@ -154,20 +123,20 @@ async function handleShow(): Promise<void> {
 }
 
 function handleTagRemove(option: TagOption): void {
-  removeItemsFromTag({ tagUuid: option.tag.uuid, itemUuids: nodeUuids.value });
+  removeItemsFromTag({ tagUuid: option.tag.uuid, itemUuids: [props.node.properties.uuid] });
 }
 
 /**
- * Removes the tag if all nodes carry it, otherwise adds it to all of them.
+ * Removes the tag if the node carries it, otherwise adds it.
  *
  * @param {TagOption} option - The clicked tag option.
  * @returns {void} This function does not return any value.
  */
 function handleTagToggle(option: TagOption): void {
-  if (option.state === "all") {
+  if (option.assigned) {
     handleTagRemove(option);
   } else {
-    addItemsToTag({ tagUuid: option.tag.uuid, itemUuids: nodeUuids.value });
+    addItemsToTag({ tagUuid: option.tag.uuid, itemUuids: [props.node.properties.uuid] });
   }
 }
 </script>
@@ -178,11 +147,10 @@ function handleTagToggle(option: TagOption): void {
       v-for="option in assignedOptions"
       :key="option.tag.uuid"
       class="tag-pill"
-      :class="{ partial: option.state === 'some' }"
       :style="{ '--tag-color': normalizeTagColor(option.tag.appearance?.color) }"
     >
       <span class="tag-dot shrink-0" />
-      <span class="tag-pill-label" :title="getAssignedTagTitle(option)">{{ option.tag.label }}</span>
+      <span class="tag-pill-label" :title="option.tag.label">{{ option.tag.label }}</span>
       <button
         type="button"
         class="tag-pill-remove"
@@ -252,8 +220,7 @@ function handleTagToggle(option: TagOption): void {
         <!-- eslint-disable vuejs-accessibility/label-has-for -- Eslint config does not recognize PrimeVue's component -->
         <label :for="`tag-${option.tag.uuid}`" class="tag-item flex items-center gap-2 px-2 py-1 rounded-md cursor-pointer">
           <Checkbox
-            :model-value="option.state === 'all'"
-            :indeterminate="option.state === 'some'"
+            :model-value="option.assigned"
             binary
             :input-id="`tag-${option.tag.uuid}`"
             @update:model-value="handleTagToggle(option)"
@@ -321,11 +288,6 @@ function handleTagToggle(option: TagOption): void {
     height: 7px;
     background-color: var(--tag-color);
   }
-
-  &.partial {
-    border-style: dashed;
-    border-color: color-mix(in srgb, var(--tag-color) 50%, white);
-  }
 }
 
 .tag-pill-label {
@@ -362,11 +324,6 @@ function handleTagToggle(option: TagOption): void {
 .tag-pill:hover .tag-pill-remove,
 .tag-pill-remove:focus-visible {
   opacity: 1;
-}
-
-.partial .tag-dot {
-  background-color: transparent;
-  box-shadow: inset 0 0 0 1.5px var(--tag-color);
 }
 
 .create-tag.with-separator {

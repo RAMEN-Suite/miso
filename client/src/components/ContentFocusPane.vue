@@ -100,7 +100,7 @@ function withAllProperties(content: ContentNode): ContentNode {
     <div class="main grow flex flex-col w-full">
       <div class="buttons flex justify-between gap-1">
         <div class="buttons-start flex flex-wrap justify-start gap-1 min-w-0">
-          <TagAssignment :nodes="[contentNode]" />
+          <TagAssignment :node="contentNode" />
         </div>
         <div class="buttons-end flex justify-end gap-1"></div>
       </div>

@@ -3,7 +3,6 @@ import Button from "primevue/button";
 import { MultiSelection } from "../models/types";
 import { useHierarchyStore } from "../store/hierarchy";
 import { useDeleteHierarchySelection } from "../composables/useDeleteHierarchySelection";
-import TagAssignment from "./TagAssignment.vue";
 
 const props = defineProps<{
   selection: MultiSelection;
@@ -15,10 +14,6 @@ const { deleteSelection } = useDeleteHierarchySelection();
 
 <template>
   <div class="multi-selection-focus-pane h-full flex flex-col p-2">
-    <div class="buttons flex flex-wrap justify-start gap-1 min-w-0">
-      <TagAssignment :nodes="props.selection.items" />
-    </div>
-
     <div class="grow flex flex-col items-center justify-center gap-2 text-center">
       <i class="icon-layers text-3xl" />
       <h3 class="m-0">{{ props.selection.items.length }} items selected</h3>

@@ -440,7 +440,7 @@ function validateLabel(value: unknown): string | null {
     <div class="main grow flex flex-col gap-1 w-full">
       <div class="buttons flex justify-between items-center gap-1">
         <div class="buttons-start flex flex-wrap justify-start gap-1 min-w-0">
-          <TagAssignment :nodes="[temporaryWorkData.collection]" />
+          <TagAssignment :node="temporaryWorkData.collection" />
         </div>
         <div class="buttons-end flex justify-end gap-1">
           <Button

@@ -60,8 +60,8 @@ function createStore() {
     const isFetchingFocus = ref<boolean>(false);
 
     /**
-     * Several items selected in one column. `path` stays untouched as long as its item in that column is part of the
-     * selection, so the nested columns remain. Cleared by {@linkcode updatePath}.
+     * Several items selected in one column. `path` ends at the column's parent, so no column right of it is shown.
+     * Cleared by {@linkcode updatePath}.
      */
     const multiSelection = ref<MultiSelection | null>(null);
 
@@ -77,7 +77,8 @@ function createStore() {
 
     /**
      * Applies a column's selection: none -> focus on the parent, one -> single selection, more -> multiselection.
-     * The path (and with it the nested columns) is kept while its item in this column stays selected.
+     * A multiselection closes the columns right of it, like Finder; a single item that is already in the path keeps
+     * its columns.
      *
      * @param {number} depth - The level index.
      * @param {HierarchyNode[]} items - The selected items.
@@ -93,18 +94,15 @@ function createStore() {
     ): void {
       const parentPath: HierarchyPath = path.value.slice(0, depth);
       const pathItemUuid: string | undefined = path.value[depth]?.properties.uuid;
-      const keepsPath: boolean = items.some((item: HierarchyNode) => item.properties.uuid === pathItemUuid);
 
       let newPath: HierarchyPath;
 
-      if (items.length === 0) {
+      if (items.length !== 1) {
         newPath = parentPath;
-      } else if (keepsPath) {
+      } else if (items[0].properties.uuid === pathItemUuid) {
         newPath = path.value;
-      } else if (items.length === 1) {
-        newPath = [...parentPath, items[0]];
       } else {
-        newPath = parentPath;
+        newPath = [...parentPath, items[0]];
       }
 
       if (items.length > 1 && anchor) {
@@ -122,17 +120,12 @@ function createStore() {
     }
 
     /**
-     * Ends the multiselection and returns to the unchanged path: its columns stay, its last item is focused again.
+     * Ends the multiselection; nothing is selected in its column and the column's parent is focused.
      *
-     * @param {number} [depth] - Only clear if the multiselection is in this level.
      * @returns {void} This function does not return a value.
      */
-    function clearMultiSelection(depth?: number): void {
+    function clearMultiSelection(): void {
       if (!multiSelection.value) {
-        return;
-      }
-
-      if (depth !== undefined && depth !== multiSelection.value.depth) {
         return;
       }
 
@@ -152,23 +145,17 @@ function createStore() {
 
     /**
      * Unselects everything in a column and closes the columns right of it; the focus moves to the column's parent.
-     * A multiselection in a column further left is kept.
      *
      * @param {number} depth - The level index to clear from.
      * @returns {void} This function does not return a value.
      */
     function clearSelectionFrom(depth: number): void {
-      const multiSelectionDepth: number | undefined = multiSelection.value?.depth;
-
-      if (path.value.length <= depth && multiSelectionDepth !== depth) {
+      // A multiselection is always in the last column, where the path has no item
+      if (path.value.length <= depth && !multiSelection.value) {
         return;
       }
 
-      if (multiSelectionDepth !== undefined && multiSelectionDepth < depth) {
-        path.value = path.value.slice(0, depth);
-      } else {
-        updatePath(path.value.slice(0, depth));
-      }
+      updatePath(path.value.slice(0, depth));
     }
 
     /**

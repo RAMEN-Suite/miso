@@ -22,6 +22,18 @@
   scrollbar-width: thin;
 }
 
+/* Scrollbar only while hovered or scrolling (`is-scrolling` is set from JS); the gutter keeps its space so nothing shifts */
+.scrollbar-on-demand {
+  scrollbar-gutter: stable;
+  scrollbar-color: transparent transparent;
+  transition: scrollbar-color 0.2s ease;
+
+  &:hover,
+  &.is-scrolling {
+    scrollbar-color: rgb(0 0 0 / 0.3) transparent;
+  }
+}
+
 a {
   text-decoration: none;
 }

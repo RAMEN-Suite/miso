@@ -27,6 +27,7 @@ import FilterPopover from "./FilterPopover.vue";
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch, WritableComputedRef } from "vue";
 import { useAppStore } from "../store/app";
 import { until, useDebounceFn, useEventListener, useInfiniteScroll } from "@vueuse/core";
+import { useIsScrolling } from "../composables/useIsScrolling";
 import { useHotkey } from "@tanstack/vue-hotkeys";
 import { useHierarchyChildren } from "../composables/useHierarchyChildren";
 import { FETCH_DELAY } from "../config/constants";
@@ -241,6 +242,8 @@ useInfiniteScroll(scrollPane, fetchNextPage, {
   distance: 25,
   canLoadMore: () => hasMore.value && !isLoading.value,
 });
+
+const isScrolling = useIsScrolling(scrollPane);
 
 // A changed first-column listing (e.g. tag removed under a tag root) clears the selection like a filter change.
 // Not on the initial run (remount keeps the selection), not for deeper columns (their scope changes by navigation).
@@ -724,12 +727,12 @@ function endResize(): void {
       <LoadingSpinner v-if="isReloading" :size="20" color="grey" />
       <div
         ref="scroll-pane"
-        class="content"
+        class="content scrollbar-on-demand"
         role="tree"
         tabindex="0"
         aria-multiselectable="true"
         :aria-activedescendant="cursorUuid ? getItemId(cursorUuid) : undefined"
-        :class="{ 'is-stale': isReloading, 'is-navigating': isNavigating }"
+        :class="{ 'is-stale': isReloading, 'is-navigating': isNavigating, 'is-scrolling': isScrolling }"
         @focus="handleListFocus"
         @blur="isNavigating = false"
       >
@@ -812,8 +815,6 @@ function endResize(): void {
   overflow-y: auto;
   overflow-x: hidden;
   flex-grow: 1;
-  scrollbar-width: thin;
-  scrollbar-gutter: stable;
 }
 
 .content:focus-visible {

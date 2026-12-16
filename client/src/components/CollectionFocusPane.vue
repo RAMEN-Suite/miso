@@ -45,6 +45,7 @@ import CollectionLabelInput from "./CollectionLabelInput.vue";
 import RAMENNodeIcon from "./RAMENNodeIcon.vue";
 import { resolveNodeIcon } from "../config/icons";
 import CollectionAnnotationNote from "./CollectionAnnotationNote.vue";
+import { useIsScrolling } from "../composables/useIsScrolling";
 
 const props = defineProps<{
   focus: CollectionFocus;
@@ -55,6 +56,9 @@ const { api, addToastMessage, createModalInstance, destroyModalInstance } = useA
 const dialog: ReturnType<typeof useDialog> = useDialog();
 const confirm: ReturnType<typeof useConfirm> = useConfirm();
 const pane = useTemplateRef<HTMLDivElement>("pane");
+const content = useTemplateRef<HTMLDivElement>("content");
+
+const isScrolling = useIsScrolling(content);
 
 const {
   isInitialized: isConfigInitialized,
@@ -484,7 +488,7 @@ function validateLabel(value: unknown): string | null {
           </span>
         </h3>
       </div>
-      <div class="content">
+      <div ref="content" class="content scrollbar-on-demand" :class="{ 'is-scrolling': isScrolling }">
         <div class="annotations-pane flex flex-wrap items-center gap-1 mb-6">
           <CollectionAnnotationNote
             v-for="annotation in annotations"
@@ -605,7 +609,6 @@ function validateLabel(value: unknown): string | null {
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  scrollbar-gutter: stable;
 }
 
 .field-status {

@@ -8,6 +8,7 @@ import { useFilterStore } from "../store/filter.ts";
 import { Annotation } from "../models/types.ts";
 import { useTiptapStore } from "../store/tiptap.ts";
 import { collectInlineAnnotations } from "../editors/text/src";
+import { useIsScrolling } from "../composables/useIsScrolling";
 
 type CardCollapseMode = "collapsed" | "expanded";
 
@@ -63,6 +64,8 @@ useInfiniteScroll(
   },
 );
 
+const isScrolling = useIsScrolling(annotationListRef);
+
 watch(
   () => [tiptap.value?.state.selection.from, tiptap.value?.state.selection.to],
   () => {
@@ -113,7 +116,11 @@ function setCardCollapsed(uuid: string, value: boolean): void {
         </template>
       </SelectButton>
     </div>
-    <div ref="annotationListRef" class="annotation-list grow min-h-0 overflow-y-auto p-1">
+    <div
+      ref="annotationListRef"
+      class="grow min-h-0 overflow-y-auto p-1 scrollbar-on-demand"
+      :class="{ 'is-scrolling': isScrolling }"
+    >
       <div
         v-if="filteredAnnotations.length === 0"
         class="empty-state h-full flex flex-col items-center justify-center gap-2 text-center text-sm"
@@ -134,10 +141,6 @@ function setCardCollapsed(uuid: string, value: boolean): void {
 </template>
 
 <style scoped>
-.annotation-list {
-  scrollbar-gutter: stable;
-}
-
 .empty-state {
   color: var(--p-text-muted-color);
 }

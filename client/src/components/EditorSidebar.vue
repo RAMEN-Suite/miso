@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, useTemplateRef } from "vue";
+import { useIsScrolling } from "../composables/useIsScrolling";
 
 const props = defineProps<{ position: string; isCollapsed: boolean; width: number }>();
 
@@ -7,13 +8,18 @@ const position: string = props.position;
 
 const isCollapsed = computed(() => props.isCollapsed);
 const sidebarWidth = computed(() => props.width);
+
+const sidebar = useTemplateRef<HTMLElement>("sidebar");
+
+const isScrolling = useIsScrolling(sidebar);
 </script>
 
 <template>
   <section
+    ref="sidebar"
     :sidebar-id="position"
-    :class="['sidebar', 'sidebar-' + position, isCollapsed ? 'collapsed' : '']"
-    class="p-4 flex flex-col overflow-y-auto"
+    :class="['sidebar', 'sidebar-' + position, isCollapsed ? 'collapsed' : '', { 'is-scrolling': isScrolling }]"
+    class="p-4 flex flex-col overflow-y-auto scrollbar-on-demand"
     :style="{ width: sidebarWidth + 'px', background: '#e9e9e9' }"
   >
     <slot></slot>

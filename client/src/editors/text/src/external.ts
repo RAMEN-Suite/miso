@@ -11,6 +11,8 @@ export { checkSelector, checkTextRange, createTextPositionSelector } from "../..
 export {
   familyRefOf,
   findShape,
+  getAttributeConfig,
+  getNodeAttributes,
   getShapeProperties,
   isEmptyValue,
   shapeRefOf,

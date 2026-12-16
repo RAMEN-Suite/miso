@@ -46,8 +46,8 @@ the whole save is aborted.
 
 ### Text without a block becomes a synthetic paragraph
 
-**Decision:** Text that no structural annotation covers is shown in synthetic paragraphs. They get no annotation of
-their own.
+**Decision:** Text that no structural annotation covers is shown in synthetic paragraphs. Whether they are saved is
+decided on save, see "Paragraphs that only hold text in a cell or list item aren't saved".
 
 **Why:** The editor needs every character in a block; imported texts don't always cover the whole text with blocks.
 
@@ -120,6 +120,21 @@ all.
 **Consequence:** Finding the incomplete nodes is separate from showing them. The host shows them through the
 `incompleteStructuralNodes` state of its store in the ToC, line breaks on the block around them. There are no markers
 in the text: they cluttered it, and a colored mark alone is hard to spot (e.g. in red text) and not accessible.
+
+### Paragraphs that only hold text in a cell or list item aren't saved
+
+**Decision:** A paragraph is not saved if it is the only block in a table cell or list item and has no data of its
+own: no property value, no references and no block classification. If it was saved before, it is deleted. Every other
+paragraph is saved, also on the top level.
+
+**Why:** The editor can only hold text in a cell or list item inside a paragraph, but the source may not have one (in
+TEI, `cell` and `item` hold text directly). Without this rule, every load and save would add paragraphs to the data.
+
+**Consequence:** A split inside a cell (Enter) saves both paragraphs, since the boundary between them can't be
+recovered otherwise. Adding data (e.g. a block classification) makes a paragraph in a cell saved, with its required
+properties; removing all data deletes it again. A stored paragraph without data that is alone in its cell or list
+item (e.g. from an import) is deleted on the next save. These paragraphs aren't checked for missing values as long as
+they aren't saved.
 
 ### Inline annotations need text
 

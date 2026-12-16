@@ -12,11 +12,13 @@ import {
 } from "../../external";
 import { isNativeType } from "../../config/constants";
 import { annotationToGraph } from "./annotationHelper";
+import { isContainerParagraph } from "./containerParagraph";
 
 const { getEditorOwnedProperties, getMissingAnnotationReferences, getModelContext, getShapeOfNative } = useConfigStore();
 
 /**
- * Finds the structural nodes whose annotation can't be saved as it is, see {@linkcode getProblems}.
+ * Finds the structural nodes whose annotation can't be saved as it is, see {@linkcode getProblems}. Container
+ * paragraphs aren't saved, so they are left out (see {@linkcode isContainerParagraph}).
  *
  * @param {Node} doc - The document.
  * @returns {IncompleteStructuralNode[]} The incomplete nodes in document order.
@@ -25,6 +27,10 @@ export function findIncompleteStructuralNodes(doc: Node): IncompleteStructuralNo
   const result: IncompleteStructuralNode[] = [];
 
   doc.descendants((node: Node, _pos: number, parent: Node | null) => {
+    if (isContainerParagraph(node, parent)) {
+      return;
+    }
+
     const problems: string[] = getProblems(node);
 
     if (problems.length === 0 || !node.attrs.uuid) {

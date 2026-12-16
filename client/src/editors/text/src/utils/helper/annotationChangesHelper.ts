@@ -17,6 +17,7 @@ import {
 } from "../../external";
 import { collectInlineAnnotations, collectBlockClassifications, stampUuid, toAnnotation } from "./annotationHelper";
 import { createIndexMapBuilder } from "./indexMapHelper";
+import { isContainerParagraph } from "./containerParagraph";
 
 /** The annotations of the last saved state, keyed by uuid. */
 interface InitialAnnotations {
@@ -244,7 +245,8 @@ export function createAnnotationChangeCollector(state: EditorState, initial: Ini
   }
 
   /**
-   * Collects the structural nodes (blocks and hardBreaks) from the document.
+   * Collects the structural nodes (blocks and hardBreaks) from the document. Container paragraphs (see
+   * {@linkcode isContainerParagraph}) are left out, and deleted if they were saved before.
    *
    * @param {IndexMap} indexMap - The live ranges of all structural nodes in the editor.
    * @returns {Annotation[]} The structural annotations in the editor and the deleted ones.
@@ -253,14 +255,21 @@ export function createAnnotationChangeCollector(state: EditorState, initial: Ini
   function collectStructureChanges(indexMap: IndexMap): Annotation[] {
     const affected: Annotation[] = [];
     const docNodes = new Map<string, DocNode>();
+    const containerUuids = new Set<string>();
 
-    state.doc.descendants((node: DocNode) => {
-      if (isStructureElement(node)) {
+    state.doc.descendants((node: DocNode, _pos: number, parent: DocNode | null) => {
+      if (isContainerParagraph(node, parent)) {
+        containerUuids.add(node.attrs.uuid);
+      } else if (isStructureElement(node)) {
         docNodes.set(node.attrs.uuid, node);
       }
     });
 
     indexMap.forEach((range, uuid) => {
+      if (containerUuids.has(uuid)) {
+        return;
+      }
+
       const docNode: DocNode | undefined = docNodes.get(uuid);
 
       if (!docNode) {
@@ -306,7 +315,7 @@ export function createAnnotationChangeCollector(state: EditorState, initial: Ini
 
     const deleted: Annotation[] = collectDeleted(
       initial.structuralAnnotations,
-      new Set<string>(indexMap.keys()),
+      new Set<string>([...indexMap.keys()].filter((uuid: string) => !containerUuids.has(uuid))),
       (annotation: Annotation) => isMappedToNativeType(annotation),
     );
 

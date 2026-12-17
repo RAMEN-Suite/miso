@@ -44,6 +44,7 @@ function isSelectable(change: ElementChange): boolean {
         :key="change.ref"
         class="text-sm rounded px-2 py-1 bg-slate-50"
         :class="{ 'cursor-pointer hover:bg-slate-100': isSelectable(change) }"
+        :title="isSelectable(change) ? 'Show this element' : undefined"
         @click="isSelectable(change) && emit('select', change)"
       >
         <div class="flex items-center gap-2">

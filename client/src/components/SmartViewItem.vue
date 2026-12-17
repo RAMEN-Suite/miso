@@ -46,6 +46,7 @@ function handleOpenMenu(event: Event): void {
         role="button"
         tabindex="0"
         class="text-sm grow min-w-0 text-ellipsis overflow-hidden whitespace-nowrap select-none"
+        :title="`Show everything matching ${props.view.label}. Double-click to edit`"
         @dblclick="emit('edit')"
         @keydown.enter="emit('edit')"
         @keydown.space="emit('edit')"

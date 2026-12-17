@@ -427,6 +427,8 @@ useEventListener(window, "resize", () => void schedule());
           width: `${LINE_WIDTH}px`,
         }"
         role="button"
+        :title="`Show options for ${line.type}`"
+        :aria-label="`Show options for ${line.type}`"
         @mouseenter="handleLineHover(line)"
         @keydown.enter.prevent="handleLineClick($event, line)"
         @keydown.space.prevent="handleLineClick($event, line)"

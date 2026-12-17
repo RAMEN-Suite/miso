@@ -44,6 +44,7 @@ const emit = defineEmits<{
           v-if="row.children.length > 0"
           type="button"
           class="w-5 h-5 shrink-0 flex items-center justify-center rounded cursor-pointer text-slate-500 hover:bg-slate-200"
+          :title="isCollapsed(row.key) ? `Expand ${row.label}` : `Collapse ${row.label}`"
           :aria-label="isCollapsed(row.key) ? `Expand ${row.label}` : `Collapse ${row.label}`"
           :aria-expanded="!isCollapsed(row.key)"
           @click="emit('toggle', row.key)"

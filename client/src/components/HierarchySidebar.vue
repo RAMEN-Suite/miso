@@ -297,6 +297,8 @@ useEventListener(window, "mouseup", () => {
       :class="{ active: isResizing }"
       role="button"
       tabindex="0"
+      title="Hold down mouse and drag to resize sidebar"
+      aria-label="Hold down mouse and drag to resize sidebar"
       @mousedown.prevent="isResizing = true"
     ></div>
 

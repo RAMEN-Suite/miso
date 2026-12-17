@@ -56,6 +56,7 @@ const SEVERITY_CLASSES: Record<ConfigFinding["severity"], { normal: string; high
         { 'cursor-pointer hover:brightness-95': selectable },
       ]"
       :data-highlighted="isSameFinding(finding, highlighted) || undefined"
+      :title="selectable ? 'Show this element' : undefined"
       @click="selectable && emit('select', finding)"
     >
       <span class="font-medium">{{ finding.severity === "problem" ? "Problem" : "Warning" }}:</span>

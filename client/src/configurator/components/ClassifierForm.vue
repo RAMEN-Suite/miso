@@ -227,6 +227,7 @@ function setSystem(row: AttributeRow, system: SystemAttribute | undefined): void
       <SectionHeading class="font-medium gap-1.5">Medium <TermHint term="medium" /></SectionHeading>
       <div class="flex items-center gap-3">
         <SelectButton
+          aria-label="Medium"
           :model-value="shownMedium"
           :allow-empty="canUnselectMedium"
           :options="mediumOptions"

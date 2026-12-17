@@ -78,6 +78,7 @@ watch(
       <div class="flex items-center gap-4">
         <InputText
           id="uuid"
+          aria-label="Text UUID"
           :disabled="true"
           :value="props.contentUuid"
           class="flex-auto w-full"

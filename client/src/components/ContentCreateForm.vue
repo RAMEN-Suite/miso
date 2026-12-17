@@ -86,6 +86,7 @@ function handleSubmit(): void {
         class="text-input w-full"
         rows="6"
         placeholder="Add some text"
+        aria-label="Text"
         :disabled="loading"
       />
     </div>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ComputedRef } from "vue";
 import { useConfigStore } from "../store/config";
+import { camelCaseToTitleCase } from "../utils/helper/helper";
 import { getOptions, getValueType, isEditable, isRequired, validateValue } from "../utils/helper/modelHelper";
 import type { ModelAttribute, ModelContext } from "../models/types";
 import type { AttributeValueType } from "../config/ramen";
@@ -39,6 +40,8 @@ const props = defineProps<{
 const context: ModelContext = useConfigStore().getModelContext();
 
 const name: string = props.attribute.attribute.name;
+/** Names the input for screen readers, since the visible label is not connected to it */
+const inputLabel: string = camelCaseToTitleCase(name);
 const valueType: AttributeValueType = getValueType(context, props.attribute);
 const options: string[] | number[] | undefined = getOptions(context, props.attribute);
 const isDisabled = computed<boolean>(() => props.disabled || !isEditable(props.attribute) || props.mode === "view");
@@ -115,6 +118,7 @@ const textValue = computed<string | null | undefined>({
   <Select
     v-if="options && isPrimitive"
     v-model="modelValue"
+    :aria-label="inputLabel"
     :disabled="isDisabled"
     :required="required"
     :invalid="isInvalid"
@@ -129,6 +133,7 @@ const textValue = computed<string | null | undefined>({
   <InputText
     v-else-if="isString(valueType)"
     v-model="textValue"
+    :aria-label="inputLabel"
     :disabled="isDisabled"
     :required="required"
     :invalid="isInvalid"
@@ -139,6 +144,7 @@ const textValue = computed<string | null | undefined>({
   <InputNumber
     v-else-if="isInteger(valueType)"
     v-model="modelValue"
+    :aria-label="inputLabel"
     :disabled="isDisabled"
     :required="required"
     :invalid="isInvalid"
@@ -151,6 +157,7 @@ const textValue = computed<string | null | undefined>({
   <InputNumber
     v-else-if="isFloat(valueType)"
     v-model="modelValue"
+    :aria-label="inputLabel"
     :disabled="isDisabled"
     :required="required"
     :invalid="isInvalid"
@@ -164,6 +171,7 @@ const textValue = computed<string | null | undefined>({
     v-else-if="isTemporal(valueType)"
     v-model="temporalValue"
     :type="temporalInputType"
+    :aria-label="inputLabel"
     :disabled="isDisabled"
     :required="required"
     :invalid="isInvalid"
@@ -177,11 +185,12 @@ const textValue = computed<string | null | undefined>({
     :class="{ 'opacity-50': hasNoValue }"
     :title="hasNoValue ? 'No value' : undefined"
   >
-    <Checkbox v-model="modelValue" :name="name" :disabled="isDisabled" binary />
+    <Checkbox v-model="modelValue" :name="name" :aria-label="inputLabel" :disabled="isDisabled" binary />
   </div>
   <JsonInput
     v-else-if="isObject(valueType)"
     v-model="modelValue"
+    :aria-label="inputLabel"
     :disabled="isDisabled"
     :required="required"
     :invalid="isInvalid"

@@ -81,13 +81,21 @@ function mountMarker(element: Element | ComponentPublicInstance | null, properti
     </p>
     <template v-else>
       <div class="flex gap-2">
-        <InputText v-if="extent === 'range'" v-model="annotatedText" size="small" class="flex-1" placeholder="Annotated text" />
+        <InputText
+          v-if="extent === 'range'"
+          v-model="annotatedText"
+          size="small"
+          class="flex-1"
+          placeholder="Annotated text"
+          aria-label="Annotated text"
+        />
         <InputText
           v-if="mathProperties.length > 0"
           v-model="sampleFormula"
           size="small"
           class="flex-1 font-mono"
           placeholder="Sample LaTeX"
+          aria-label="Sample LaTeX"
         />
       </div>
       <div class="tiptap-editor-pane rounded border border-slate-200 px-4 py-1">

@@ -79,6 +79,7 @@ function handleInput(event: Event): void {
     :class="{ 'is-subtle': subtle, 'is-disabled': disabled }"
     :contenteditable="disabled ? 'false' : 'true'"
     role="textbox"
+    aria-label="Label"
     :tabindex="disabled ? -1 : 0"
     aria-multiline="false"
     :aria-disabled="disabled"

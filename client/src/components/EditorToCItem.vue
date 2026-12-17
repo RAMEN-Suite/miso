@@ -87,6 +87,7 @@ function handleArrowLeft(): void {
         class="type-container ml-1 flex items-center gap-4 grow"
         tabindex="0"
         role="button"
+        :title="`Go to ${displayedLabel}`"
         @click="handleNodeSelect"
         @keydown.enter="handleNodeSelect"
         @keydown.space.prevent="handleNodeSelect"
@@ -94,7 +95,7 @@ function handleArrowLeft(): void {
         @keydown.left.prevent="handleArrowLeft"
       >
         <span> {{ displayedLabel }} </span>
-        <small :title="props.item.data.text" class="italic">
+        <small class="italic">
           {{ displayedText }}
         </small>
       </div>

@@ -315,6 +315,7 @@ function setTextStyle<K extends keyof TextAnnotationAppearance>(key: K, value: T
         <div class="flex flex-col gap-1">
           <SelectButton
             :model-value="mapping ? extent : entry?.editors?.text?.extent"
+            aria-label="Extent"
             :options="ANNOTATION_EXTENTS"
             :disabled="!!mapping"
             size="small"

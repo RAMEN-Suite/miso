@@ -18,7 +18,7 @@ const isNotFound = computed<boolean>(() => props.error instanceof ApiError && pr
     <div v-if="isNotFound" class="text">A text with UUID {{ uuid }} does not exist :/</div>
     <div v-else class="text">The text could not be loaded: {{ getErrorMessage(error, "unknown error") }}</div>
     <RouterLink to="/">
-      <Button aria-label="Home">Go to overview</Button>
+      <Button>Go to overview</Button>
     </RouterLink>
   </div>
 </template>

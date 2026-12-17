@@ -151,6 +151,7 @@ defineExpose({ toggle });
           option-label="label"
           option-value="id"
           aria-label="Group"
+          title="Choose a character group"
           size="small"
           append-to="self"
           class="flex-1"

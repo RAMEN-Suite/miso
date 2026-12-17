@@ -21,7 +21,7 @@ function handleClick(): void {
 <template>
   <Button
     icon="icon-undo-2"
-    aria-label="Home"
+    :aria-label="title"
     severity="secondary"
     :class="`w-8! h-8! btn-${props.action}`"
     :title="title"

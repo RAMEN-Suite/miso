@@ -165,6 +165,7 @@ function addValue(index: number, variant: AppearanceVariant): void {
           v-model="newValues[index]"
           size="small"
           placeholder="Value"
+          aria-label="Value"
           class="flex-1"
           @keydown.enter="addValue(index, variant)"
         />

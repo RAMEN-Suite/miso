@@ -132,6 +132,7 @@ function toggle(event: Event): void {
           class="w-full"
           spellcheck="false"
           placeholder="Search..."
+          aria-label="Search"
           :style="{
             borderTop: 'none',
             borderLeft: 'none',

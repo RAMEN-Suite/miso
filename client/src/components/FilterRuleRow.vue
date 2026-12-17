@@ -148,34 +148,33 @@ const defaultProps = {
 
 <template>
   <!-- eslint-disable vuejs-accessibility/form-control-has-label -- Eslint config does not recognize PrimeVue's component -->
-  <!-- eslint-disable vuejs-accessibility/label-has-for -- Eslint config does not recognize PrimeVue's component -->
   <div class="rule flex items-center gap-1">
     <Select
       :model-value="selectedTarget"
       :options="targetOptions"
-      :label-id="`target-${row.id}`"
       option-label="label"
       option-value="value"
       placeholder="Field"
+      title="Field to filter by"
+      aria-label="Field to filter by"
       size="small"
       class="target"
       append-to="self"
       @update:model-value="handleTargetChange"
     />
-    <label :for="`target-${row.id}`" class="sr-only"></label>
     <Select
       :model-value="row.comparator"
       :options="comparatorOptions"
-      :label-id="`comparator-${row.id}`"
       option-label="label"
       option-value="value"
       placeholder="Condition"
+      title="Condition"
+      aria-label="Condition"
       size="small"
       class="comparator"
       append-to="self"
       @update:model-value="handleComparatorChange"
     />
-    <label :for="`comparator-${row.id}`" class="sr-only"></label>
     <div class="value flex gap-1">
       <template v-if="needsValue">
         <template v-if="isRange">
@@ -184,6 +183,7 @@ const defaultProps = {
             v-bind="defaultProps"
             :type="temporalInputType"
             step="1"
+            title="From"
             :model-value="toTemporalInputValue(boundAt(0) as string | null, valueType)"
             @update:model-value="setBound(0, toStoredTemporal($event, valueType))"
           />
@@ -192,6 +192,7 @@ const defaultProps = {
             v-bind="defaultProps"
             :type="temporalInputType"
             step="1"
+            title="To"
             :model-value="toTemporalInputValue(boundAt(1) as string | null, valueType)"
             @update:model-value="setBound(1, toStoredTemporal($event, valueType))"
           />
@@ -200,12 +201,14 @@ const defaultProps = {
               :model-value="boundAt(0) as number"
               v-bind="defaultProps"
               placeholder="From"
+              title="From"
               @update:model-value="setBound(0, $event)"
             />
             <InputNumber
               :model-value="boundAt(1) as number"
               v-bind="defaultProps"
               placeholder="To"
+              title="To"
               @update:model-value="setBound(1, $event)"
             />
           </template>

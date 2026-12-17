@@ -157,6 +157,7 @@ function handleRenameKeydown(event: KeyboardEvent): void {
         tabindex="0"
         class="text-sm grow min-w-0 text-ellipsis overflow-hidden whitespace-nowrap select-none"
         :style="{ color: props.isActive ? color : 'inherit' }"
+        :title="`Show everything tagged ${props.tag.label}. Double-click to rename`"
         @dblclick="startRename"
         @keydown.enter="startRename"
         @keydown.space="startRename"

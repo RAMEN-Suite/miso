@@ -264,7 +264,7 @@ function isSelected(row: TreeRow): boolean {
   <nav ref="tree" class="text-sm">
     <div class="sticky top-0 z-30 flex items-center px-3 bg-white" :style="{ height: `${FILTER_HEIGHT_REM}rem` }">
       <IconField class="w-full">
-        <InputText v-model="filter" size="small" placeholder="Filter by name" class="w-full" />
+        <InputText v-model="filter" size="small" placeholder="Filter by name" aria-label="Filter by name" class="w-full" />
         <InputIcon
           v-if="filter"
           class="icon-delete cursor-pointer"

@@ -28,6 +28,7 @@ function handleClick(): void {
     :style="{ height: '35px', width: '35px' }"
     :class="hasIcon ? '' : 'button-empty'"
     :disabled="disabled"
+    :aria-label="props.shape.type"
     :data-annotation-type="props.shape.type"
     @click="handleClick"
   >

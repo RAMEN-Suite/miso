@@ -254,6 +254,8 @@ function openTableMenu(event: Event): void {
             option-label="label"
             option-value="value"
             placeholder="Block type"
+            title="Change block type"
+            aria-label="Change block type"
           >
             <template #option="{ option }">
               <span :style="option.style">{{ option.label }}</span>
@@ -262,6 +264,7 @@ function openTableMenu(event: Event): void {
           <Button
             v-tooltip.hover.top="{ value: 'list', showDelay: 50 }"
             v-bind="structureButtonProps"
+            aria-label="List"
             :class="{ 'is-active': tiptap?.isActive('bulletList') }"
             @click="tiptap?.chain().focus().toggleBulletList().run()"
           >
@@ -270,6 +273,7 @@ function openTableMenu(event: Event): void {
           <Button
             v-tooltip.hover.top="{ value: 'table', showDelay: 50 }"
             v-bind="structureButtonProps"
+            aria-label="Table"
             aria-haspopup="true"
             :class="{ 'is-active': tiptap?.isActive('table') }"
             @click="openTableMenu($event)"
@@ -279,6 +283,7 @@ function openTableMenu(event: Event): void {
           <Button
             v-tooltip.hover.top="{ value: 'line break', showDelay: 50 }"
             v-bind="structureButtonProps"
+            aria-label="Line break"
             @click="tiptap?.chain().focus().setHardBreak().run()"
           >
             <template #icon><RAMENNodeIcon :spec="nativeTypeIcon('hardBreak')" /></template>

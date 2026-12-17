@@ -80,11 +80,12 @@ function handleArrowLeft(): void {
       >
         <i :class="`icon-chevron-${isExpanded ? 'down' : 'right'}`" aria-hidden="true"></i>
       </button>
-      <span v-else class="toggle-button flex items-center justify-center">
+      <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -- Only extends the click area of the focusable button next to it -->
+      <span v-else class="toggle-button flex items-center justify-center" @click="handleNodeSelect">
         <i class="icon-minus" aria-hidden="true"></i>
       </span>
       <div
-        class="type-container ml-1 flex items-center gap-4 grow"
+        class="pl-1 flex items-center gap-4 grow"
         tabindex="0"
         role="button"
         :title="`Go to ${displayedLabel}`"
@@ -95,7 +96,7 @@ function handleArrowLeft(): void {
         @keydown.left.prevent="handleArrowLeft"
       >
         <span> {{ displayedLabel }} </span>
-        <small class="italic">
+        <small class="preview-text italic">
           {{ displayedText }}
         </small>
       </div>
@@ -155,29 +156,32 @@ button.toggle-button {
   transition: background-color 0.15s;
 
   &:hover {
-    background: var(--p-content-hover-background);
+    background: var(--row-button-hover-background);
   }
 }
 
 .toc-row {
-  .row-actions {
-    opacity: 0;
-    transition: opacity 0.1s;
-  }
+  /* Translucent, so the buttons stand out on the hovered row */
+  --row-button-hover-background: color-mix(in srgb, currentColor 12%, transparent);
+  --p-button-text-secondary-hover-background: var(--row-button-hover-background);
 
-  &:hover .row-actions,
-  &:has(:focus-visible) .row-actions {
-    opacity: 1;
-  }
-}
-
-.type-container {
   cursor: pointer;
   border-radius: var(--p-content-border-radius);
   transition: background-color 0.15s;
 
   &:hover {
     background: var(--p-content-hover-background);
+  }
+
+  .preview-text,
+  .row-actions {
+    opacity: 0;
+    transition: opacity 0.1s;
+  }
+
+  &:hover :is(.preview-text, .row-actions),
+  &:has(:focus-visible) :is(.preview-text, .row-actions) {
+    opacity: 1;
   }
 }
 </style>

@@ -15,7 +15,7 @@ permissions: {}
 jobs:
   actions-lint:
     name: Actions lint
-    uses: RAMEN-Suite/ramen-workflows/.github/workflows/actions-lint.yml@76f970ba6d65cb2fe80fc405240c414743784369 # v0.2.13
+    uses: RAMEN-Suite/ramen-workflows/.github/workflows/actions-lint.yml@56f797e2603ea7bd33bf5c6be708fd57a5092e2b # v0.2.14
     permissions:
       security-events: write # required for uploading zizmor results to code scanning
       contents: read # required for actions/checkout to fetch repo contents if this repo is private

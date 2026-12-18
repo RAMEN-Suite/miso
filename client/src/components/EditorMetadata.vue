@@ -61,7 +61,6 @@ watch(
 
 <template>
   <Panel
-    header="Metadata"
     class="metadata-container mb-4"
     toggleable
     collapsed
@@ -72,6 +71,12 @@ watch(
       text: true,
     }"
   >
+    <template #header>
+      <div class="header flex items-center gap-2">
+        <i class="icon-info" aria-hidden="true"></i>
+        Metadata
+      </div>
+    </template>
     <template #toggleicon="{ collapsed }">
       <i :class="`icon-chevron-${collapsed ? 'down' : 'up'}`"></i>
     </template>
@@ -117,5 +122,9 @@ watch(
 <style scoped>
 .metadata-container {
   outline: 1px solid var(--p-primary-color);
+}
+
+.header {
+  font-weight: var(--p-panel-title-font-weight);
 }
 </style>

@@ -24,6 +24,7 @@ import {
   createExtensions,
   findIncompleteStructuralNodes,
   getBlockClassificationRanges,
+  getBlockKeysBetween,
   getVisibleDocRange,
   pastedSliceToRawText,
   resolveSpecialCharacterGroups,
@@ -45,6 +46,8 @@ let resizeObserver: ResizeObserver | null = null;
 
 // Shallow: items are frozen and reused across transactions, so only the array reference needs to be reactive
 const tableOfContent = shallowRef<ToCItem[]>([]);
+/** The ToC keys of the blocks the selection touches. */
+const activeBlockKeys = shallowRef<ReadonlySet<string>>(new Set());
 // Recreated per editor, so a newly loaded text (or changed config) never reuses stale items
 let tocItemCache = new WeakMap<Node, ToCItem>();
 /** The structural nodes that lack required or valid values, updated with every document change. */
@@ -191,13 +194,19 @@ function initializeTiptap(
       initializeEventListeners(editor);
 
       updateTableOfContent(editor.state.doc);
+      updateActiveBlockKeys(editor);
       updateIncompleteStructuralNodes(editor.state.doc);
       computeBlockClassificationRanges(tiptap.value);
     },
     onUpdate: ({ editor }) => {
       updateTableOfContent(editor.state.doc);
+      // Splits and merges change the blocks around an unmoved cursor
+      updateActiveBlockKeys(editor);
       updateIncompleteStructuralNodes(editor.state.doc);
       computeBlockClassificationRanges(tiptap.value);
+    },
+    onSelectionUpdate: ({ editor }) => {
+      updateActiveBlockKeys(editor);
     },
     onDestroy: () => {
       resizeObserver?.disconnect();
@@ -348,6 +357,23 @@ function setAnnotations(data: { structuralAnnotations?: Map<string, Annotation>;
 }
 
 /**
+ * Sets the ToC keys of the blocks the selection touches. Assigns only if they changed, so moving within a block
+ * doesn't re-render the ToC.
+ *
+ * @param {TiptapEditor} editor - The editor
+ * @returns {void} This function does not return any value.
+ */
+function updateActiveBlockKeys(editor: TiptapEditor): void {
+  const { $from, $to } = editor.state.selection;
+  const keys: Set<string> = getBlockKeysBetween($from, $to);
+  const current: ReadonlySet<string> = activeBlockKeys.value;
+
+  if (keys.size !== current.size || [...keys].some((key) => !current.has(key))) {
+    activeBlockKeys.value = keys;
+  }
+}
+
+/**
  * Recomputes the structural nodes that lack required values. Runs on every document change, alongside the ToC.
  *
  * @param {Node} doc - The editor's current document
@@ -370,6 +396,7 @@ function updateTableOfContent(doc: Node): void {
 
 export function useTiptapStore() {
   return {
+    activeBlockKeys,
     initialAnnotations,
     initialStructuralAnnotations,
     blockClassificationRanges,

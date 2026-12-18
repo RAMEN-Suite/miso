@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref, useTemplateRef } from "vue";
+import { nextTick, ref, useTemplateRef, watch } from "vue";
 import { useTiptapStore } from "../store/tiptap";
 import Panel from "primevue/panel";
 import Button from "primevue/button";
@@ -15,7 +15,7 @@ interface ProblemEntry {
   uuid: string;
 }
 
-const { tiptap, tableOfContent, incompleteStructuralNodes } = useTiptapStore();
+const { activeBlockKeys, tiptap, tableOfContent, incompleteStructuralNodes } = useTiptapStore();
 const { openStructuralAnnotationEditor, revealStructuralAnnotation } = useEditStructuralAnnotation();
 
 const expandedKeys = ref<Set<string>>(new Set());
@@ -24,6 +24,31 @@ const isCollapsed = ref<boolean>(false);
 const problemsPopover = useTemplateRef<InstanceType<typeof Popover>>("problemsPopover");
 const problemEntries = ref<ProblemEntry[]>([]);
 let problemsAnchor: HTMLElement | null = null;
+
+// Only on selection changes, so a row collapsed by hand stays collapsed until the cursor moves to another block
+watch(activeBlockKeys, (keys: ReadonlySet<string>) => expandAroundActiveBlocks(tableOfContent.value, keys), {
+  immediate: true,
+});
+
+/**
+ * Expands the rows that contain a block the selection touches, e.g. the table and row around a cell with the cursor.
+ * Never collapses rows.
+ *
+ * @param {ToCItem[]} items - The rows to check, then their children
+ * @param {ReadonlySet<string>} activeKeys - The keys of the blocks the selection touches
+ * @returns {void} This function does not return any value.
+ */
+function expandAroundActiveBlocks(items: ToCItem[], activeKeys: ReadonlySet<string>): void {
+  items
+    .filter((item) => activeKeys.has(item.key))
+    .forEach((item) => {
+      if (item.children.some((child) => activeKeys.has(child.key))) {
+        expandedKeys.value.add(item.key);
+      }
+
+      expandAroundActiveBlocks(item.children, activeKeys);
+    });
+}
 
 function handleToggle(key: string): void {
   if (expandedKeys.value.has(key)) {
@@ -132,7 +157,8 @@ function handleProblemsHide(): void {
     }"
   >
     <template #header>
-      <div class="header flex items-center gap-2 font-bold">
+      <div class="header flex items-center gap-2">
+        <i class="icon-table-of-contents" aria-hidden="true"></i>
         Table of Contents
         <!-- Only while collapsed, the rows show the problems otherwise -->
         <Button
@@ -160,7 +186,7 @@ function handleProblemsHide(): void {
           </div>
         </template>
         <template v-else>
-          <ul role="tree" aria-label="Table of Contents" class="w-full">
+          <ul role="tree" aria-label="Table of Contents" class="w-full text-sm">
             <EditorToCItem
               v-for="item in tableOfContent"
               :key="item.key"
@@ -197,6 +223,11 @@ function handleProblemsHide(): void {
 <style scoped>
 .toc-container {
   outline: 1px solid var(--p-primary-color);
+}
+
+/* A custom header, so it takes the weight of a plain panel title (e.g. Metadata) from the theme */
+.header {
+  font-weight: var(--p-panel-title-font-weight);
 }
 
 .problem-entry:hover,

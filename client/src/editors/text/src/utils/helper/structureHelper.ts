@@ -1,4 +1,4 @@
-import { Node } from "@tiptap/pm/model";
+import { Node, ResolvedPos } from "@tiptap/pm/model";
 import { BlockClassificationRange, DocAnnotation, ToCItem } from "../../models/types";
 import { useConfigStore } from "../../external";
 import { isNativeType } from "../../config/constants";
@@ -71,16 +71,6 @@ export function buildDocStructure(doc: Node, cache: WeakMap<Node, ToCItem>): ToC
 }
 
 /**
- * Returns the keys of the given item and of all items below it.
- *
- * @param {ToCItem} item - The item.
- * @returns {string[]} The keys, the item's own first.
- */
-export function getSubtreeKeys(item: ToCItem): string[] {
-  return [item.key, ...item.children.flatMap(getSubtreeKeys)];
-}
-
-/**
  * Collects the document range of every block classification, from the first block it wraps to the last.
  *
  * @param {Node} doc - The ProseMirror document node (`editor.state.doc`).
@@ -106,4 +96,48 @@ export function getBlockClassificationRanges(doc: Node): BlockClassificationRang
   });
 
   return [...uuidMap.values()];
+}
+
+/**
+ * Returns the ToC keys of the blocks a range touches, including the blocks around it (e.g. table, row, cell). Keys
+ * follow {@link buildDocChildren}: the uuid, else the position before the block.
+ *
+ * A range starting between blocks (e.g. set by navigating to a block) also counts the block right after it.
+ *
+ * @param {ResolvedPos} $from - The start of the range, e.g. the selection's `$from`
+ * @param {ResolvedPos} $to - The end of the range, the same as `$from` for a cursor
+ * @returns {Set<string>} The keys of the blocks.
+ */
+export function getBlockKeysBetween($from: ResolvedPos, $to: ResolvedPos): Set<string> {
+  const keys = new Set<string>();
+
+  for (let depth = 1; depth <= $from.depth; depth++) {
+    keys.add($from.node(depth).attrs.uuid ?? $from.before(depth).toString());
+  }
+
+  const nodeAfter: Node | null = $from.nodeAfter;
+
+  if (!$from.parent.isTextblock && nodeAfter?.isBlock) {
+    keys.add(nodeAfter.attrs.uuid ?? $from.pos.toString());
+  }
+
+  $from.doc.nodesBetween($from.pos, $to.pos, (node: Node, pos: number) => {
+    if (!node.isBlock) {
+      return false;
+    }
+
+    keys.add(node.attrs.uuid ?? pos.toString());
+  });
+
+  return keys;
+}
+
+/**
+ * Returns the keys of the given item and of all items below it.
+ *
+ * @param {ToCItem} item - The item.
+ * @returns {string[]} The keys, the item's own first.
+ */
+export function getSubtreeKeys(item: ToCItem): string[] {
+  return [item.key, ...item.children.flatMap(getSubtreeKeys)];
 }

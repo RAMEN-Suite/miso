@@ -6,7 +6,7 @@ import { Node } from "@tiptap/pm/model";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { AddAnnotationStep } from "../steps/addAnnotationStep";
 import { Annotation, TextAnnotationAppearance, cloneDeep, useConfigStore } from "../external";
-import { getHighlightStyle } from "../rendering/highlight";
+import { getHighlightStyle, toInlineStyle } from "../rendering/highlight";
 import { RemoveAnnotationStep } from "../steps/removeAnnotationStep";
 import { UpdateAnnotationStep } from "../steps/updateAnnotationStep";
 import { indexToPosition, trimRangeToText } from "../utils/helper/positionHelper";
@@ -19,6 +19,9 @@ const { isZeroPoint } = useConfigStore();
  * inserted at their start or end (and the text typed after it).
  */
 const ALLOW_ANNOTATION_OVERFLOW = false as const;
+
+/** Style of zero-point annotations outside the filter. Dimmed, not hidden, so they can't be deleted unnoticed. */
+const DIMMED_ZERO_POINT_STYLE: Partial<CSSStyleDeclaration> = { opacity: "0.25" };
 
 export const ANNOTATION_DECORATION_KEY = new PluginKey<AnnotationDecorationState>("annotationDecoration");
 
@@ -64,6 +67,11 @@ declare module "@tiptap/core" {
        *   a decoration (e.g. zero-point annotations) are ignored.
        */
       applySavedAnnotations: (annotations: Map<string, Annotation>) => ReturnType;
+      /**
+       * Shows only the annotations of the given shapes. Zero-point annotations of other shapes are dimmed.
+       *
+       * @param {string[]} selectedShapeRefs - The refs of the shapes to show.
+       */
       applyFilterUpdates: (selectedShapeRefs: string[]) => ReturnType;
       applyViewportUpdates: (docRange: { from: number; to: number }) => ReturnType;
     };
@@ -131,6 +139,15 @@ function findDecorationsByUuid(decorationSet: DecorationSet, uuid: string): Deco
   return decorationSet.find(undefined, undefined, (spec: AnnotationDecorationSpec) => spec._uuid === uuid);
 }
 
+/**
+ * Creates the decorations to render: the range decorations of the selected shapes in the viewport, and decorations
+ * that dim the zero-points of the other shapes in the whole document.
+ *
+ * @param {DecorationSet} decorationSet - All range decorations.
+ * @param filters - The selected shapes and the viewport.
+ * @param {Transaction} tr - The transaction whose document the decorations belong to.
+ * @returns {DecorationSet} The decorations to render.
+ */
 function createFilteredDecorations(
   decorationSet: DecorationSet,
   filters: {
@@ -146,6 +163,14 @@ function createFilteredDecorations(
   const filteredDecorations: Decoration[] = decorationSet.find(visibleFrom, visibleTo, (spec: AnnotationDecorationSpec) =>
     selectedShapeRefs.includes(spec._shapeRef),
   );
+
+  doc.descendants((node: Node, pos: number) => {
+    const shapeRef: string = (node.attrs._annotation as Annotation | null)?.node.shapeRef ?? "";
+
+    if (node.type.name === "zeroPointAnnotation" && !selectedShapeRefs.includes(shapeRef)) {
+      filteredDecorations.push(Decoration.node(pos, pos + node.nodeSize, { style: toInlineStyle(DIMMED_ZERO_POINT_STYLE) }));
+    }
+  });
 
   return DecorationSet.create(doc, filteredDecorations);
 }

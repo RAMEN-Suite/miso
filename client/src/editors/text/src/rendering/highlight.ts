@@ -73,8 +73,28 @@ function highlightToDeclarations(style: HighlightTextStyle | undefined): string 
     return "";
   }
 
+  const { kind: _kind, ...declarations } = style;
+
+  return toInlineStyle(declarations);
+}
+
+/**
+ * Converts a typed style object into the value of a `style` attribute, e.g. for decorations, which only take strings.
+ * Entries without a string value are skipped.
+ *
+ * @param {object} style The style with camelCase CSS property names, e.g. `Partial<CSSStyleDeclaration>`.
+ * @returns {string} The CSS declarations.
+ *
+ * @example
+ * toInlineStyle({ fontWeight: "bold", opacity: "0.25" });
+ *
+ * // Returns
+ *
+ * "font-weight: bold; opacity: 0.25"
+ */
+export function toInlineStyle(style: object): string {
   return Object.entries(style)
-    .filter(([key, value]) => key !== "kind" && typeof value === "string")
+    .filter((entry): entry is [string, string] => typeof entry[1] === "string")
     .map(([key, value]) => `${toKebabCase(key)}: ${value}`)
     .join("; ");
 }

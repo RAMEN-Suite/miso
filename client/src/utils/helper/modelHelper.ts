@@ -20,6 +20,8 @@ import {
   AttributeValueType,
   FormatValueType,
 } from "../../config/ramen";
+import { MEDIUM_ATTRIBUTES } from "../../config/medium";
+import type { SystemAttribute } from "../../config/systemAttributes";
 import type {
   AnnotationShapeConfig,
   AttributeConfig,
@@ -413,6 +415,26 @@ export function getMappedAttributeNames(context: ModelContext, mapping: ConfigMa
 }
 
 /**
+ * The name of the attribute holding the body of a Content (e.g. `text`), from its medium, see
+ * {@linkcode MEDIUM_ATTRIBUTES}.
+ *
+ * Kept here rather than next to the constant, unlike other config accessors, since
+ * `config/medium.ts` importing this module would create an import cycle.
+ *
+ * @param {ModelContext} context - The model context.
+ * @param {DataNode<BaseNodeProperties>} content - The Content.
+ * @returns {string | undefined} The attribute name, `undefined` if the Content's medium has no body attribute.
+ */
+export function getMediumAttributeName(context: ModelContext, content: DataNode<BaseNodeProperties>): string | undefined {
+  const medium: ContentMedium | undefined = getContentMedium(
+    context,
+    getClassifierRef(context, content) ?? BASE_NODE_REF.Content,
+  );
+
+  return medium ? MEDIUM_ATTRIBUTES[medium] : undefined;
+}
+
+/**
  * The `REFERS_TO` rules of an annotation shape whose lower bound isn't reached yet, e.g. a required Person.
  *
  * @param {ModelContext} context - The model context.
@@ -609,6 +631,45 @@ export function getShapesForNode(context: ModelContext, nodeRef: string): ModelA
 }
 
 /**
+ * The attributes of a node type mapped to system attributes (inherited ones included), by system attribute.
+ *
+ * @param {ModelContext} context - The model context.
+ * @param {string} nodeRef - Qualified ref of the node type.
+ * @returns {Partial<Record<SystemAttribute, ModelAttribute>>} The mapped attributes.
+ */
+export function getSystemAttributes(context: ModelContext, nodeRef: string): Partial<Record<SystemAttribute, ModelAttribute>> {
+  const result: Partial<Record<SystemAttribute, ModelAttribute>> = {};
+
+  for (const entry of getNodeAttributes(context, nodeRef)) {
+    const role: SystemAttribute | undefined = getAttributeConfig(context, entry)?.system;
+
+    if (role) {
+      result[role] = entry;
+    }
+  }
+
+  return result;
+}
+
+/**
+ * The attribute lists in which each system attribute may be mapped at most once: those of every node type (inherited
+ * ones included) and of every annotation shape (with its family node's, as the server stamps them).
+ *
+ * @param {ModelContext} context - The model context.
+ * @returns {ModelAttribute[][]} The lists; inherited attributes are in several.
+ */
+export function getSystemAttributeScopes(context: ModelContext): ModelAttribute[][] {
+  const { model } = context.config;
+
+  return [
+    ...model.classifiers
+      .filter((classifier) => classifier.kind === "Node")
+      .map((classifier) => getNodeAttributes(context, `${classifier.modelId}:${classifier.id}`)),
+    ...model.annotations.map((shape) => [...getNodeAttributes(context, familyRefOf(shape)), ...getShapeProperties(shape)]),
+  ];
+}
+
+/**
  * The annotation shapes text Content types may carry, each once. Shapes only carried by image Content are left out.
  *
  * @param {ModelContext} context - The model context.
@@ -708,11 +769,12 @@ export function isAllowedTarget(context: ModelContext, nodeRef: string, targetRe
 /**
  * Whether the user can edit an attribute.
  *
+ * @param {ModelContext} context - The model context.
  * @param {ModelAttribute} entry - The attribute.
- * @returns {boolean} `false` if it is read-only in the model, otherwise `true`.
+ * @returns {boolean} `false` if it is read-only in the model or a system attribute, otherwise `true`.
  */
-export function isEditable(entry: ModelAttribute): boolean {
-  return entry.attribute.isReadOnly !== true;
+export function isEditable(context: ModelContext, entry: ModelAttribute): boolean {
+  return entry.attribute.isReadOnly !== true && !isSystemAttribute(context, entry);
 }
 
 /**
@@ -744,6 +806,30 @@ export function isList(entry: ModelAttribute): boolean {
 }
 
 /**
+ * Whether an attribute is one the software relies on, so it can't be mapped to a system attribute: declared by a RAMEN
+ * base node (e.g. `label`, `type`, `selector`), or the body of a Content refinement (see {@linkcode MEDIUM_ATTRIBUTES}).
+ * The same name declared elsewhere (e.g. `label` of an annotation shape) is not protected.
+ *
+ * @param {ModelContext} context - The model context.
+ * @param {ModelAttribute} entry - The attribute.
+ * @returns {boolean} `true` if it is protected.
+ */
+export function isProtectedAttribute(context: ModelContext, entry: ModelAttribute): boolean {
+  if (BASE_NODE_REFS.includes(entry.ownerRef)) {
+    return true;
+  }
+
+  // Annotation shapes have no medium (and no lineage)
+  if (!context.model.getNode(entry.ownerRef)) {
+    return false;
+  }
+
+  const medium: ContentMedium | undefined = getContentMedium(context, entry.ownerRef);
+
+  return medium !== undefined && MEDIUM_ATTRIBUTES[medium] === entry.attribute.name;
+}
+
+/**
  * Whether an attribute must have a value, from the lower bound of its cardinality.
  *
  * @param {ModelAttribute} entry - The attribute.
@@ -751,6 +837,17 @@ export function isList(entry: ModelAttribute): boolean {
  */
 export function isRequired(entry: ModelAttribute): boolean {
   return entry.attribute.bounds.lowerBound >= 1;
+}
+
+/**
+ * Whether an attribute is mapped to a system attribute (`attributes[<ref>].system`), which only the server sets.
+ *
+ * @param {ModelContext} context - The model context.
+ * @param {ModelAttribute} entry - The attribute.
+ * @returns {boolean} `true` if it is mapped.
+ */
+export function isSystemAttribute(context: ModelContext, entry: ModelAttribute): boolean {
+  return getAttributeConfig(context, entry)?.system !== undefined;
 }
 
 /**
@@ -1032,7 +1129,8 @@ export function shapeRefOf(shape: ModelAnnotationShape): string {
 
 /**
  * Validates a value of an attribute with RAMEN core: cardinality, data type, literals and the model's constraints.
- * Missing values (see {@linkcode isEmptyValue}) are only an error for required attributes.
+ * Missing values (see {@linkcode isEmptyValue}) are only an error for required attributes. System attributes are
+ * always valid: the server sets them, so the user can't fix them and they must not block forms or saves.
  *
  * @param {ModelContext} context - The model context.
  * @param {ModelAttribute} entry - The attribute (of a node, or of an annotation shape).
@@ -1041,6 +1139,10 @@ export function shapeRefOf(shape: ModelAnnotationShape): string {
  * @throws {ConfigValidationError} If RAMEN core doesn't know the attribute on the node or shape (a broken config).
  */
 export function validateValue(context: ModelContext, entry: ModelAttribute, value: unknown): string[] {
+  if (isSystemAttribute(context, entry)) {
+    return [];
+  }
+
   return valueErrorsOf(context, entry, isEmptyValue(value) ? undefined : value).map((diagnostic) => diagnostic.message);
 }
 

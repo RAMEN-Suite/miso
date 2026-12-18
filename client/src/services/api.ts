@@ -378,7 +378,8 @@ export default class ApiService {
    *
    * @param {EditGraph} graph - The graph; its elements that aren't `unchanged` are sent.
    * @param {AbortSignal} [signal] - Aborts the request, e.g. after a timeout.
-   * @returns {Promise<WriteResponse>} The findings of the server's validation and the deleted orphans.
+   * @returns {Promise<WriteResponse>} The findings of the server's validation, the deleted orphans, the new fingerprints
+   *   and the time of the write.
    */
   public async saveGraph(graph: EditGraph, signal?: AbortSignal): Promise<WriteResponse> {
     const url: string = `${this.baseUrl}/elements`;

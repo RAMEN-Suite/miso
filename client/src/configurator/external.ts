@@ -26,6 +26,7 @@ export {
 export { collectConfigWarnings } from "../utils/helper/configChecks";
 export { getErrorMessage } from "../utils/helper/error";
 export {
+  attributeRefOf,
   createModelContext,
   findAttribute,
   findShape,
@@ -36,12 +37,16 @@ export {
   getOptions,
   getShapeProperties,
   getShapesForNode,
+  getSystemAttributeScopes,
   getTypeRef,
+  getValueType,
+  isList,
+  isProtectedAttribute,
   shapeRefOf,
 } from "../utils/helper/modelHelper";
 export { textAppearanceOf, toEditorAppearance } from "../utils/helper/appearance";
 export { BASE_NODE_REF, BASE_NODE_REFS } from "../config/ramen";
-export { SYSTEM_ATTRIBUTES, type SystemAttribute } from "../config/systemAttributes";
+export { SYSTEM_ATTRIBUTE_TYPES, SYSTEM_ATTRIBUTES, type SystemAttribute } from "../config/systemAttributes";
 export { NATIVE_TYPES, getNativeTypeConfig, nativeTypeIcon } from "../editors/text/src/config/constants";
 export { getHighlightStyle } from "../editors/text/src/rendering/highlight";
 export { renderMarker } from "../editors/text/src/rendering/marker";
@@ -58,6 +63,7 @@ export type {
   IconSpecInput,
   MarkerStyle,
   ModelAnnotationShape,
+  ModelAttribute,
   ModelContext,
   NativeType,
   TextAnnotationAppearance,

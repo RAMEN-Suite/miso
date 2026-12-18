@@ -19,9 +19,16 @@ import { cloneDeep } from "../utils/helper/helper";
 import { addRelation, annotationsOf, applySavedChanges, createNode, deleteNode, toGraphNode } from "../utils/helper/editGraph";
 import { relationRefOf } from "../utils/helper/writePayload";
 import { BASE_NODE_REF } from "../config/ramen";
-import { canAddCarriedAnnotation, canDeleteCarriedAnnotation, getClassifierRef, isVisible } from "../utils/helper/modelHelper";
+import {
+  canAddCarriedAnnotation,
+  canDeleteCarriedAnnotation,
+  getClassifierRef,
+  isSystemAttribute,
+  isVisible,
+} from "../utils/helper/modelHelper";
 import { filterBaseNodeLabels } from "../config/ramen";
 import InlinePropertiesTable from "./InlinePropertiesTable.vue";
+import NodeHistoryLine from "./NodeHistoryLine.vue";
 import { useDialog } from "primevue";
 import { DynamicDialogInstance } from "primevue/dynamicdialogoptions";
 import { ANNOTATION_MODAL_PROPS } from "../config/modals";
@@ -97,7 +104,9 @@ const annotationCreationRunning = ref<boolean>(false);
 
 const collectionFields: ComputedRef<ModelAttribute[]> = computed(() => {
   return isConfigInitialized.value
-    ? getCollectionAttributes(temporaryWorkData.value.collection).filter((field) => isVisible(getModelContext(), field))
+    ? getCollectionAttributes(temporaryWorkData.value.collection).filter(
+        (field) => isVisible(getModelContext(), field) && !isSystemAttribute(getModelContext(), field),
+      )
     : [];
 });
 
@@ -555,6 +564,8 @@ function validateLabel(value: unknown): string | null {
         </div>
       </div>
     </div>
+
+    <NodeHistoryLine :node="initialTemporaryWorkData.collection" />
 
     <div class="buttons flex justify-center gap-2 mt-2">
       <Button

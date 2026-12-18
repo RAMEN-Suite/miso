@@ -16,6 +16,8 @@ import {
   LevelState,
   NodeTypeOption,
   SelectionModifiers,
+  ModelContext,
+  ModelAttribute,
 } from "../models/types";
 import { targetKey } from "../config/filters";
 import { BASE_NODE_REF } from "../config/ramen";
@@ -37,7 +39,8 @@ import { resolveNodeIcon } from "../config/icons.ts";
 import RAMENNodeIcon from "./RAMENNodeIcon.vue";
 import { FIXED_FOOTER_MODAL_PROPS } from "../config/modals.ts";
 import LoadingSpinner from "./LoadingSpinner.vue";
-import { getClassifierRef, isList, requiresParent } from "../utils/helper/modelHelper";
+import { getAttributeConfig, getClassifierRef, isList, requiresParent } from "../utils/helper/modelHelper";
+import { SYSTEM_ATTRIBUTE_DISPLAY, SYSTEM_ATTRIBUTES } from "../config/systemAttributes";
 
 /**
  * Extends the PrimeVue `MenuItem` interface to allow for more flexible icon specifications.
@@ -420,26 +423,53 @@ async function handleChangeSortOrderClick(): Promise<void> {
   await refetchAfterQueryChange();
 }
 
-const sortTargetOptions = computed<{ label: string; value: string }[]>(() => [
-  { label: "Alphabetically", value: "distinct" },
-  // Each name once, only of the types allowed under the parent, see getAllCollectionAttributes. Lists have no order
-  ...getAllCollectionAttributes(parentClassifierRef.value)
-    .filter((property) => !isList(property))
+/** A sort option; the main ones (alphabetically and the system attributes) have an icon */
+interface SortTargetOption {
+  label: string;
+  value: string;
+  icon?: string;
+}
+
+/**
+ * The sort options: alphabetically and the mapped system attributes first, then the other properties by name. Each
+ * name once, only of the types allowed under the parent, see getAllCollectionAttributes. Lists have no order.
+ */
+const sortTargetOptions = computed<{ main: SortTargetOption[]; others: SortTargetOption[] }>(() => {
+  const context: ModelContext = getModelContext();
+  const properties: ModelAttribute[] = getAllCollectionAttributes(parentClassifierRef.value).filter(
+    (property) => !isList(property),
+  );
+  const systemOptions: SortTargetOption[] = SYSTEM_ATTRIBUTES.flatMap((role) =>
+    properties
+      .filter((property) => getAttributeConfig(context, property)?.system === role)
+      .map((property) => ({ ...SYSTEM_ATTRIBUTE_DISPLAY[role], value: property.attribute.name })),
+  );
+  const others: SortTargetOption[] = properties
     .map((property) => property.attribute.name)
+    .filter((name) => !systemOptions.some((option) => option.value === name))
     .toSorted((a: string, b: string) => a.localeCompare(b))
-    .map((name: string) => ({ label: name, value: name })),
-]);
+    .map((name: string) => ({ label: name, value: name }));
+
+  return {
+    main: [{ label: "Alphabetically", value: "distinct", icon: "icon-arrow-down-a-z" }, ...systemOptions],
+    others,
+  };
+});
 
 const sortTargetKey = computed<string>(() => targetKey(levels.value[props.index]?.query.sort.target ?? { kind: "distinct" }));
 
-const sortMenuItems = computed<MenuItem[]>(() =>
-  sortTargetOptions.value.map((option) => ({
+const sortMenuItems = computed<MenuItem[]>(() => {
+  const toItem = (option: SortTargetOption): MenuItem => ({
     label: option.label,
-    icon: sortTargetKey.value === option.value ? "icon-check" : undefined,
+    leadingIcon: option.icon,
+    selected: sortTargetKey.value === option.value,
     title: option.value === "distinct" ? "Sort alphabetically" : `Sort by ${option.label}`,
-    command: () => handleSortTargetChange(option.value),
-  })),
-);
+    command: () => void handleSortTargetChange(option.value),
+  });
+  const { main, others } = sortTargetOptions.value;
+
+  return [...main.map(toItem), ...(others.length > 0 ? [{ separator: true }, ...others.map(toItem)] : [])];
+});
 
 /**
  * Switches what this column is sorted by and refetches the first page.
@@ -712,9 +742,16 @@ function endResize(): void {
         class="shrink-0"
         :button-props="{ title: 'Change sort direction' }"
         :menu-button-props="{ title: 'Choose what to sort by' }"
-        :pt="{ pcMenu: { itemLink: ({ context }) => ({ title: context.item.title }) } }"
         @click="handleChangeSortOrderClick"
-      />
+      >
+        <template #item="{ item, props: itemProps }">
+          <a v-bind="itemProps.action" :title="item.title">
+            <i v-if="item.leadingIcon" v-bind="itemProps.icon" :class="item.leadingIcon" aria-hidden="true"></i>
+            <span v-bind="itemProps.label">{{ item.label }}</span>
+            <i v-if="item.selected" v-bind="itemProps.icon" class="icon-check ml-auto" aria-label="Selected"></i>
+          </a>
+        </template>
+      </SplitButton>
     </div>
     <FilterPopover
       ref="filter-popover"

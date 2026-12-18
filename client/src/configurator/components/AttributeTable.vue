@@ -16,9 +16,12 @@ defineProps<{
 
 const emit = defineEmits<{ "update:system": [row: AttributeRow, system: SystemAttribute | undefined] }>();
 
-const SYSTEM_OPTIONS: SelectEntry<SystemAttribute>[] = withEmptyEntry(
-  SYSTEM_ATTRIBUTES.map((value) => ({ label: value, value })),
-);
+/** The system attributes to choose from; those of the wrong type or taken in the node type or shape are disabled */
+function systemOptionsOf(row: AttributeRow): SelectEntry<SystemAttribute>[] {
+  return withEmptyEntry<SystemAttribute>(
+    SYSTEM_ATTRIBUTES.map((value) => ({ label: value, value, disabled: row.unavailableSystems.includes(value) })),
+  );
+}
 
 const FLAG_ICONS: Record<FlagKind, string> = { required: "icon-asterisk", list: "icon-list", readOnly: "icon-eye-off" };
 
@@ -78,8 +81,11 @@ function flagsOf(row: AttributeRow): { kind: FlagKind; icon: string; title: stri
         <td class="py-1">
           <Select
             :aria-label="`System attribute of ${row.name}`"
+            :disabled="row.isProtected"
+            :title="row.isProtected ? 'Miso relies on this attribute (RAMEN base attribute or body of a Content)' : undefined"
             :model-value="row.system"
-            :options="SYSTEM_OPTIONS"
+            :options="systemOptionsOf(row)"
+            option-disabled="disabled"
             option-label="label"
             option-value="value"
             :pt="EMPTY_ENTRY_PT"

@@ -23,6 +23,7 @@ import {
   getTextShapes,
   isEditable,
   isRequired,
+  isSystemAttribute,
   isVisible,
   shapeRefOf,
 } from "./modelHelper";
@@ -214,11 +215,13 @@ function checkVariants(context: ModelContext): ConfigFinding[] {
   return findings;
 }
 
-/** Why the user can't fill in a property: `hidden`, `not editable`, or `undefined` if they can */
+/** Why the user can't fill in a property: `hidden`, `not editable`, or `undefined` if they can or Miso fills it in */
 function unreachableReasonOf(context: ModelContext, entry: ModelAttribute): string | undefined {
-  if (!isVisible(context, entry)) {
+  if (isSystemAttribute(context, entry)) {
+    return undefined;
+  } else if (!isVisible(context, entry)) {
     return "hidden";
-  } else if (!isEditable(entry)) {
+  } else if (!isEditable(context, entry)) {
     return "not editable";
   }
 

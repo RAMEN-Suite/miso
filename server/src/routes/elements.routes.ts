@@ -3,6 +3,7 @@ import ElementService from "../services/element.service.js";
 import { ElementResponse, WriteResponse } from "../models/types.js";
 import { parseRequest, propertiesPatchSchema, uuidParamsSchema } from "../schemas/request.schema.js";
 import { WritePayload, writePayloadSchema } from "../schemas/requestFormats.schema.js";
+import { createSystemStamp } from "../utils/systemAttributes.js";
 
 const router: Router = express.Router();
 
@@ -13,7 +14,7 @@ const elementService: ElementService = new ElementService();
  */
 router.post("/", async (req: Request, res: Response) => {
   const payload: WritePayload = parseRequest(writePayloadSchema, req.body ?? {});
-  const result: WriteResponse = await elementService.write(payload);
+  const result: WriteResponse = await elementService.write(payload, createSystemStamp(req));
 
   res.status(200).json(result);
 });
@@ -25,7 +26,7 @@ router.patch("/:uuid", async (req: Request, res: Response) => {
   const { uuid } = parseRequest(uuidParamsSchema, req.params);
   const { properties } = parseRequest(propertiesPatchSchema, req.body ?? {});
 
-  const updatedNode: ElementResponse = await elementService.patchNodeProperties(uuid, properties);
+  const updatedNode: ElementResponse = await elementService.patchNodeProperties(uuid, properties, createSystemStamp(req));
 
   res.status(200).json(updatedNode);
 });

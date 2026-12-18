@@ -7,12 +7,12 @@ import RAMENNodeIcon from "./RAMENNodeIcon.vue";
 import TagAssignment from "./TagAssignment.vue";
 import { useHierarchyStore } from "../store/hierarchy.ts";
 import { useDeleteHierarchySelection } from "../composables/useDeleteHierarchySelection.ts";
-import { getTypeLabelText, isVisible } from "../utils/helper/modelHelper.ts";
-import { getMediumAttributeName } from "../config/medium.ts";
+import { getMediumAttributeName, getTypeLabelText, isSystemAttribute, isVisible } from "../utils/helper/modelHelper.ts";
 import { useConfigStore } from "../store/config.ts";
 import { filterBaseNodeLabels } from "../config/ramen.ts";
 import TextPreview from "./TextPreview.vue";
 import InlinePropertiesTable from "./InlinePropertiesTable.vue";
+import NodeHistoryLine from "./NodeHistoryLine.vue";
 import { cloneDeep } from "../utils/helper/helper.ts";
 import { fillMissingProperties, useInlinePropertySave } from "../composables/useInlinePropertySave.ts";
 
@@ -30,12 +30,13 @@ const pane = useTemplateRef<HTMLDivElement>("pane");
 const contentNode = ref<ContentNode>(withAllProperties(props.focus.content));
 const savedContent = ref<ContentNode>(cloneDeep(props.focus.content));
 
-/** The Content's visible properties. The text body is shown in the preview. */
+/** The Content's visible properties. The text body is shown in the preview, system attributes below the pane. */
 const contentFields = computed<ModelAttribute[]>(() =>
   getContentAttributes(contentNode.value).filter(
     (field) =>
       field.attribute.name !== getMediumAttributeName(getModelContext(), contentNode.value) &&
-      isVisible(getModelContext(), field),
+      isVisible(getModelContext(), field) &&
+      !isSystemAttribute(getModelContext(), field),
   ),
 );
 
@@ -131,6 +132,8 @@ function withAllProperties(content: ContentNode): ContentNode {
         <TextPreview :text="contentNode.properties.text" :annotations="focus.annotations" />
       </div>
     </div>
+
+    <NodeHistoryLine :node="savedContent" />
 
     <div class="buttons flex justify-center gap-2 pt-2">
       <Button

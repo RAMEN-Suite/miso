@@ -6,9 +6,10 @@ import Panel from "primevue/panel";
 import { ref, watch } from "vue";
 import { useAppStore } from "../store/app.ts";
 import { getErrorMessage } from "../utils/helper/error.ts";
-import { ModelAttribute, NodeAncestry } from "../models/types.ts";
+import { ContentNode, ModelAttribute, NodeAncestry } from "../models/types.ts";
 import HierarchyBreadcrumbs from "./HierarchyBreadcrumbs.vue";
 import FormPropertiesSection from "./FormPropertiesSection.vue";
+import NodeHistoryLine from "./NodeHistoryLine.vue";
 
 const { api, addToastMessage } = useAppStore();
 
@@ -19,6 +20,8 @@ const props = defineProps<{
   contentUuid: string;
   /** The Content's properties to edit, without the text body */
   fields: ModelAttribute[];
+  /** The Content as last saved, for its created and modified times */
+  savedContent: ContentNode;
 }>();
 
 const paths = ref<NodeAncestry[]>([]);
@@ -106,6 +109,8 @@ watch(
         <HierarchyBreadcrumbs v-for="(path, index) in paths" :key="index" :path="path" />
       </div>
     </Fieldset>
+
+    <NodeHistoryLine :node="savedContent" class="mb-4" />
   </Panel>
 </template>
 

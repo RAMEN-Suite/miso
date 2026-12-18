@@ -99,6 +99,8 @@ export interface WriteResponse {
   deletedOrphans: string[];
   /** The new fingerprints of the touched nodes that still exist, by uuid */
   fingerprints: Record<string, Fingerprint>;
+  /** The time of the write (ISO 8601, UTC), as stamped into MODIFIED_AT and CREATED_AT */
+  stampedAt: string;
 }
 
 /** The status of a node: what a write does with it, or `unchanged`. Unlinking is a status of the relation. */
@@ -251,7 +253,8 @@ export type ContentNode = Node<IText>;
 /** The changes of a write, grouped by operation, as the write query takes them (see `buildSubgraphUpdateQuery`) */
 export interface NodeUpdateObject {
   create: Node<object>[];
-  update: Node<object>[];
+  /** `keep`: the CREATED_AT and CREATED_BY attributes, kept from the stored node */
+  update: (Node<object> & { keep: string[] })[];
   delete: Node<object>[];
   /** Relationships by the name of their relation definition */
   remove: { type: string; startUuid: string; endUuid: string }[];

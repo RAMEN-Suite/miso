@@ -19,13 +19,14 @@ import {
   findAttribute,
   findShape,
   getAttributeConfig,
-  getNodeAttributes,
   getNodeConfig,
   getRefinements,
-  getShapeProperties,
   getShapesForNode,
+  getSystemAttributeScopes,
   getValueType,
   isList,
+  isProtectedAttribute,
+  isRequired,
   shapeRefOf,
 } from "../utils/helper/modelHelper";
 import { SYSTEM_ATTRIBUTE_TYPES, type SystemAttribute } from "../config/systemAttributes";
@@ -448,13 +449,16 @@ function checkContentMedia(context: ModelContext, mappings: ConfigMapping[]): Co
  * Mirrored in `server/src/schemas/configBlocks.schema.ts`.
  * - The attribute must be single-valued and of the value type the system attribute needs, see
  *   {@linkcode SYSTEM_ATTRIBUTE_TYPES}.
- * - A node type or annotation shape has each system attribute at most once, inherited attributes included.
+ * - A node type or annotation shape has each system attribute at most once, inherited attributes and a shape's family
+ *   node included.
+ * - RAMEN base attributes and Content bodies can't be mapped, see `isProtectedAttribute`.
+ * - A required CREATED_BY attribute is a warning: there is no user source yet.
  *
  * @param {ModelContext} context - The model context.
- * @returns {ConfigFinding[]} The problems, each with the attribute it belongs to.
+ * @returns {ConfigFinding[]} The problems and warnings, each with the attribute it belongs to.
  */
 function checkSystemAttributes(context: ModelContext): ConfigFinding[] {
-  const { model, elements } = context.config;
+  const { elements } = context.config;
   const entries = [...Object.values(elements.classifiers), ...Object.values(elements.annotations)];
 
   if (!entries.some((entry) => Object.values(entry.attributes ?? {}).some((attribute) => attribute.system !== undefined))) {
@@ -463,14 +467,8 @@ function checkSystemAttributes(context: ModelContext): ConfigFinding[] {
 
   // Inherited attributes are in the list of every subtype, so the findings are keyed to report each once
   const findings = new Map<string, ConfigFinding>();
-  const attributeLists: ModelAttribute[][] = [
-    ...model.classifiers
-      .filter((classifier) => classifier.kind === "Node")
-      .map((classifier) => getNodeAttributes(context, `${classifier.modelId}:${classifier.id}`)),
-    ...model.annotations.map(getShapeProperties),
-  ];
 
-  for (const attributes of attributeLists) {
+  for (const attributes of getSystemAttributeScopes(context)) {
     const firstByRole = new Map<SystemAttribute, ModelAttribute>();
 
     for (const entry of attributes) {
@@ -488,6 +486,14 @@ function checkSystemAttributes(context: ModelContext): ConfigFinding[] {
         ref: entry.ownerRef,
         attributeRef,
       };
+      if (isProtectedAttribute(context, entry)) {
+        findings.set(attributeRef, {
+          ...finding,
+          message: `"${entry.attribute.name}" can't be mapped to ${role}: it is a RAMEN base attribute or the body of a Content, which Miso relies on`,
+        });
+        continue;
+      }
+
       const expected: AttributeValueType = SYSTEM_ATTRIBUTE_TYPES[role];
       const valueType: AttributeValueType = getValueType(context, entry);
       const list: boolean = isList(entry);
@@ -497,6 +503,14 @@ function checkSystemAttributes(context: ModelContext): ConfigFinding[] {
         findings.set(attributeRef, {
           ...finding,
           message: `${role} needs a single ${expected} attribute, "${entry.attribute.name}" is ${list ? `a list of ${valueType}` : valueType}`,
+        });
+      }
+
+      if (role === "CREATED_BY" && isRequired(entry)) {
+        findings.set(`${attributeRef} required`, {
+          ...finding,
+          severity: "warning",
+          message: `"${entry.attribute.name}" is required, but Miso has no user for CREATED_BY yet, so new entries fail to save; make it optional in the model`,
         });
       }
 

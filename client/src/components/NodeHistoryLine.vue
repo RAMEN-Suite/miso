@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { SYSTEM_ATTRIBUTE_DISPLAY, type SystemAttribute } from "../config/systemAttributes";
+import { SYSTEM_ATTRIBUTE_DISPLAY, SYSTEM_ATTRIBUTE_TYPES, type SystemAttribute } from "../config/systemAttributes";
 import type { BaseNodeProperties, Node } from "../models/types";
 import { useConfigStore } from "../store/config";
 import { formatPropertyValue } from "../utils/helper/helper";
@@ -30,7 +30,13 @@ const stamps = computed<Partial<Record<SystemAttribute, string>>>(() => {
   Object.entries(classifierRef ? getSystemAttributes(context, classifierRef) : {}).forEach(([role, entry]) => {
     const value: unknown = properties[entry.attribute.name];
 
-    if (!isEmptyValue(value)) {
+    if (isEmptyValue(value)) {
+      return;
+    }
+
+    if (typeof value === "string" && SYSTEM_ATTRIBUTE_TYPES[role as SystemAttribute] === "DateTime") {
+      result[role as SystemAttribute] = formatLocalDateTime(value);
+    } else {
       result[role as SystemAttribute] = formatPropertyValue(value, context, entry);
     }
   });
@@ -53,6 +59,23 @@ const parts = computed<HistoryPart[]>(() => {
 
   return result;
 });
+
+/**
+ * Formats a stamped date-time in the browser's locale and time zone: a stamp is a real point in time, unlike entered
+ * date-times, which are shown as entered (in UTC).
+ *
+ * @param {string} stored - The stored ISO value.
+ * @returns {string} The formatted value, or the stored one if it isn't a valid date.
+ */
+function formatLocalDateTime(stored: string): string {
+  const date: Date = new Date(stored);
+
+  if (Number.isNaN(date.getTime())) {
+    return stored;
+  }
+
+  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(date);
+}
 </script>
 
 <template>

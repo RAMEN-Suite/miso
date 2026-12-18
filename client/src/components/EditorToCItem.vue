@@ -75,18 +75,6 @@ onMounted(() => {
   }
 });
 
-function handleArrowLeft(): void {
-  if (isExpanded.value) {
-    handleToggle();
-  }
-}
-
-function handleArrowRight(): void {
-  if (hasChildren.value && !isExpanded.value) {
-    handleToggle();
-  }
-}
-
 function handleNodeSelect(): void {
   emit("itemClick", props.item);
 }
@@ -151,8 +139,6 @@ function scrollRowIntoView(): void {
         @click="handleNodeSelect"
         @keydown.enter="handleNodeSelect"
         @keydown.space.prevent="handleNodeSelect"
-        @keydown.right.prevent="handleArrowRight"
-        @keydown.left.prevent="handleArrowLeft"
       >
         <span> {{ displayedLabel }} </span>
         <small class="preview-text italic">

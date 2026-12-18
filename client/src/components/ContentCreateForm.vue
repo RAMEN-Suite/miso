@@ -6,8 +6,7 @@ import { ContentNode, ModelAttribute, NodeTypeOption } from "../models/types";
 import FormPropertiesSection from "./FormPropertiesSection.vue";
 import { useConfigStore } from "../store/config";
 import { createContentNode } from "../config/ramen";
-import { validateValue } from "../utils/helper/modelHelper";
-import { getMediumAttributeName } from "../config/medium";
+import { getMediumAttributeName, validateValue } from "../utils/helper/modelHelper";
 
 const props = defineProps<{
   /** The type of the new Content */

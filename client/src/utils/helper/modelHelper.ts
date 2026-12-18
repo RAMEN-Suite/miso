@@ -414,6 +414,26 @@ export function getMappedAttributeNames(context: ModelContext, mapping: ConfigMa
 }
 
 /**
+ * The name of the attribute holding the body of a Content (e.g. `text`), from its medium, see
+ * {@linkcode MEDIUM_ATTRIBUTES}.
+ *
+ * Kept here rather than next to the constant, unlike other config accessors, since
+ * `config/medium.ts` importing this module would create an import cycle.
+ *
+ * @param {ModelContext} context - The model context.
+ * @param {DataNode<BaseNodeProperties>} content - The Content.
+ * @returns {string | undefined} The attribute name, `undefined` if the Content's medium has no body attribute.
+ */
+export function getMediumAttributeName(context: ModelContext, content: DataNode<BaseNodeProperties>): string | undefined {
+  const medium: ContentMedium | undefined = getContentMedium(
+    context,
+    getClassifierRef(context, content) ?? BASE_NODE_REF.Content,
+  );
+
+  return medium ? MEDIUM_ATTRIBUTES[medium] : undefined;
+}
+
+/**
  * The `REFERS_TO` rules of an annotation shape whose lower bound isn't reached yet, e.g. a required Person.
  *
  * @param {ModelContext} context - The model context.

@@ -39,8 +39,7 @@ import {
 import { isNativeType } from "../editors/text/src/config/constants";
 import { toContentSaveGraph } from "../utils/helper/writePayload.ts";
 import { stampFingerprints } from "../utils/helper/editGraph.ts";
-import { isVisible, validateValue } from "../utils/helper/modelHelper.ts";
-import { getMediumAttributeName } from "../config/medium.ts";
+import { getMediumAttributeName, isVisible, validateValue } from "../utils/helper/modelHelper.ts";
 import { useEditStructuralAnnotation } from "../composables/useEditStructuralAnnotation.ts";
 import { useAnnotateSelection } from "../composables/useAnnotateSelection.ts";
 import { Editor } from "@tiptap/core";

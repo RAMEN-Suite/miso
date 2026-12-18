@@ -6,7 +6,11 @@ import {
   getShapeProperties,
   getSystemAttributeScopes,
   getTypeRef,
+  getValueType,
+  isList,
   isProtectedAttribute,
+  SYSTEM_ATTRIBUTE_TYPES,
+  SYSTEM_ATTRIBUTES,
   type AttributeOwner,
   type ModelAnnotationShape,
   type ModelAttribute,
@@ -35,8 +39,11 @@ export interface AttributeRow {
   isProtected: boolean;
   /** The system attribute it is mapped to in the config */
   system?: SystemAttribute;
-  /** System attributes already mapped to another attribute of a node type or shape it belongs to */
-  takenSystems: SystemAttribute[];
+  /**
+   * System attributes that can't be mapped to it: of another value type, or already mapped in a node type or shape it
+   * belongs to
+   */
+  unavailableSystems: SystemAttribute[];
 }
 
 /**
@@ -72,7 +79,7 @@ export function attributeRowsOf(context: ModelContext, owner: AttributeOwner): A
         isReadOnly: attribute.isReadOnly === true,
         isProtected: isProtectedAttribute(context, { attribute, ownerRef }),
         system: getAttributeConfig(context, { attribute, ownerRef })?.system,
-        takenSystems: takenSystemsOf(context, scopes, attributeRef),
+        unavailableSystems: unavailableSystemsOf(context, scopes, { attribute, ownerRef }),
       };
     });
 }
@@ -93,6 +100,24 @@ function takenSystemsOf(context: ModelContext, scopes: ModelAttribute[][], attri
     .filter((entry) => attributeRefOf(entry) !== attributeRef)
     .map((entry) => getAttributeConfig(context, entry)?.system)
     .filter((system): system is SystemAttribute => system !== undefined);
+}
+
+/**
+ * The system attributes that can't be mapped to an attribute: those whose value type it doesn't have (all of them for a
+ * list, see `SYSTEM_ATTRIBUTE_TYPES`) and those already taken in its scopes.
+ *
+ * @param {ModelContext} context - The model context.
+ * @param {ModelAttribute[][]} scopes - The scopes of the model.
+ * @param {ModelAttribute} entry - The attribute.
+ * @returns {SystemAttribute[]} The unavailable system attributes.
+ */
+function unavailableSystemsOf(context: ModelContext, scopes: ModelAttribute[][], entry: ModelAttribute): SystemAttribute[] {
+  const valueType = getValueType(context, entry);
+  const wrongType: SystemAttribute[] = SYSTEM_ATTRIBUTES.filter(
+    (system) => isList(entry) || SYSTEM_ATTRIBUTE_TYPES[system] !== valueType,
+  );
+
+  return [...new Set([...wrongType, ...takenSystemsOf(context, scopes, attributeRefOf(entry))])];
 }
 
 /** A property of an annotation shape, as variants and math markers refer to it */

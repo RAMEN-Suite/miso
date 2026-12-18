@@ -16,10 +16,10 @@ defineProps<{
 
 const emit = defineEmits<{ "update:system": [row: AttributeRow, system: SystemAttribute | undefined] }>();
 
-/** The system attributes to choose from; those taken elsewhere in the node type or shape are disabled */
+/** The system attributes to choose from; those of the wrong type or taken in the node type or shape are disabled */
 function systemOptionsOf(row: AttributeRow): SelectEntry<SystemAttribute>[] {
   return withEmptyEntry<SystemAttribute>(
-    SYSTEM_ATTRIBUTES.map((value) => ({ label: value, value, disabled: row.takenSystems.includes(value) })),
+    SYSTEM_ATTRIBUTES.map((value) => ({ label: value, value, disabled: row.unavailableSystems.includes(value) })),
   );
 }
 

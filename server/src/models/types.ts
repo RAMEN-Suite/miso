@@ -251,7 +251,8 @@ export type ContentNode = Node<IText>;
 /** The changes of a write, grouped by operation, as the write query takes them (see `buildSubgraphUpdateQuery`) */
 export interface NodeUpdateObject {
   create: Node<object>[];
-  update: Node<object>[];
+  /** `keep`: the CREATED_AT and CREATED_BY attributes, kept from the stored node */
+  update: (Node<object> & { keep: string[] })[];
   delete: Node<object>[];
   /** Relationships by the name of their relation definition */
   remove: { type: string; startUuid: string; endUuid: string }[];

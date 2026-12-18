@@ -2,7 +2,7 @@
 import { computed, ComputedRef } from "vue";
 import { camelCaseToTitleCase, formatPropertyValue } from "../utils/helper/helper";
 import { useConfigStore } from "../store/config";
-import { isList, isVisible, validateValue } from "../utils/helper/modelHelper";
+import { isList, isSystemAttribute, isVisible, validateValue } from "../utils/helper/modelHelper";
 import { getFieldStatusIcon } from "../composables/useInlinePropertySave";
 import type { ModelAttribute, ModelContext } from "../models/types";
 import DataInputComponent from "../components/DataInputComponent.vue";
@@ -23,7 +23,10 @@ const context: ModelContext = useConfigStore().getModelContext();
 
 const isViewMode: ComputedRef<boolean> = computed(() => props.mode === "view");
 
-const visibleFields: ComputedRef<ModelAttribute[]> = computed(() => props.fields.filter((field) => isVisible(context, field)));
+// System attributes are set by the server, so they are no inputs
+const visibleFields: ComputedRef<ModelAttribute[]> = computed(() =>
+  props.fields.filter((field) => isVisible(context, field) && (isViewMode.value || !isSystemAttribute(context, field))),
+);
 
 /**
  * Formats a property for read-only display in the properties table.

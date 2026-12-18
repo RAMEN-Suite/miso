@@ -14,6 +14,7 @@ import { toNeo4jTypes, toStoredSelector } from "./helper.js";
 import { findShape, getBaseNodeRef, getNodeAttributes, getShapeProperties } from "./modelHelper.js";
 import { BASE_NODE_REF, baseNodePattern, isRelationType, RelationType } from "./ramen.js";
 import { HAS_ANNOTATION } from "./storedGraph.js";
+import { getSystemAttributeNames, stampSystemAttributes, SystemAttributeNames, SystemStamp } from "./systemAttributes.js";
 
 /** The relation from an owner down to the nodes it owns */
 interface Ownership {
@@ -66,6 +67,23 @@ function nodeLabelsOf(context: ModelContext, node: ElementNode): string[] {
 }
 
 /**
+ * The system attributes of a payload node: those of its classifier and, for annotations, of its shape.
+ *
+ * @param {ModelContext} context - The model context.
+ * @param {ElementNode} node - The node of the payload, with a known classifier.
+ * @returns {SystemAttributeNames} The mapped property names.
+ */
+function systemAttributeNamesOf(context: ModelContext, node: ElementNode): SystemAttributeNames {
+  const shape: ModelAnnotationShape | undefined = node.shapeRef ? findShape(context, node.shapeRef) : undefined;
+  const attributes: ModelAttribute[] = [
+    ...(node.classifierRef ? getNodeAttributes(context, node.classifierRef) : []),
+    ...(shape ? getShapeProperties(shape) : []),
+  ];
+
+  return getSystemAttributeNames(context, attributes);
+}
+
+/**
  * The relationship of a payload relation as the write query takes it: its type is the name of its relation definition.
  * A removed relation without one (stored data that doesn't match the model) is removed by its stored `type`.
  *
@@ -95,15 +113,17 @@ function toEdge(context: ModelContext, relation: ElementRelation): NodeUpdateObj
  * Converts a write payload into the changes of the write, as {@link buildSubgraphUpdateQuery} takes them. The labels of
  * created and updated nodes come from their `classifierRef`, their values are converted to Neo4j types (see
  * `convertNodeToNeo4jFormat`), the relationship types come from the `relationRef`s; the client sends no labels.
+ * System attributes are stamped by the server, see `stampSystemAttributes`.
  *
  * @param {ModelContext} context - The model context.
  * @param {WritePayload} payload - The nodes (`created`, `modified`, `deleted`) and relations (`added`, `removed`), as
  *   parsed by `writePayloadSchema`.
+ * @param {SystemStamp} stamp - The time and user of the write.
  * @returns {NodeUpdateObject} The changes, grouped by operation.
  * @throws {ValidationError} If a node or relation references unknown model elements, a value can't be converted, or a
  *   modified or deleted node has no fingerprint.
  */
-export function toNodeChanges(context: ModelContext, payload: WritePayload): NodeUpdateObject {
+export function toNodeChanges(context: ModelContext, payload: WritePayload, stamp: SystemStamp): NodeUpdateObject {
   const changes: NodeUpdateObject = { create: [], update: [], delete: [], remove: [], attach: [], fingerprints: new Map() };
 
   for (const node of payload.nodes) {
@@ -125,7 +145,16 @@ export function toNodeChanges(context: ModelContext, payload: WritePayload): Nod
         properties: node.properties,
       };
 
-      (node.status === "created" ? changes.create : changes.update).push(convertNodeToNeo4jFormat(stored, context));
+      const converted: Node<object> = convertNodeToNeo4jFormat(stored, context);
+      const properties = converted.properties as Record<string, unknown>;
+      const names: SystemAttributeNames = systemAttributeNamesOf(context, node);
+      const stamped: Node<object> = { ...converted, properties: stampSystemAttributes(properties, names, node.status, stamp) };
+
+      if (node.status === "created") {
+        changes.create.push(stamped);
+      } else {
+        changes.update.push({ ...stamped, keep: [names.CREATED_AT, names.CREATED_BY].filter((name) => name !== undefined) });
+      }
     }
   }
 
@@ -254,12 +283,14 @@ export function buildSubgraphUpdateQuery(): string {
       RETURN collect(n.uuid) AS reclassified
   }
 
-  // Update properties of existing nodes
+  // Update properties of existing nodes. CREATED_AT and CREATED_BY are the server's, so the stored ones are put back.
   CALL () {
       UNWIND $update AS nodeToUpdate
 
       MATCH ${baseNodePattern("n", "uuid: nodeToUpdate.properties.uuid")}
+      WITH n, nodeToUpdate, properties(n) AS stored
       SET n = nodeToUpdate.properties
+      FOREACH (name IN nodeToUpdate.keep | SET n[name] = stored[name])
 
       RETURN count(n) AS updated
   }

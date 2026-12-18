@@ -35,6 +35,7 @@ import {
   getShapesForNode,
   getTextShapes,
   isRequired,
+  isSystemAttribute,
   getMissingReferences,
   getReferenceTargetRefs,
   isAllowedTarget,
@@ -189,8 +190,8 @@ function sortByType(shapes: ModelAnnotationShape[]): ModelAnnotationShape[] {
  */
 export function useConfigStore() {
   /**
-   * Checks if an annotation type has constraints such as required properties, required references, or references to
-   * entities.
+   * Checks if an annotation type has constraints such as required properties (system attributes aside, the server sets
+   * them), required references, or references to entities.
    *
    * Used when the user clicks on an annotation button: with constraints, the annotation is created through the modal,
    * which only lets it through once it fulfils them.
@@ -199,7 +200,7 @@ export function useConfigStore() {
    * @returns {boolean} True if the annotation type has constraints.
    */
   function annotationHasConstraints(shape: ModelAnnotationShape): boolean {
-    if (getShapeProperties(shape).some(isRequired)) {
+    if (getShapeProperties(shape).some((entry) => isRequired(entry) && !isSystemAttribute(getModelContext(), entry))) {
       return true;
     }
 

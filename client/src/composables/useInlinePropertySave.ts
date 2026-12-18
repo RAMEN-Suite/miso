@@ -8,12 +8,15 @@ import { useHierarchyStore } from "../store/hierarchy";
 import { getErrorMessage } from "../utils/helper/error";
 import { cloneDeep, isSameValue } from "../utils/helper/helper";
 import {
+  getClassifierRef,
+  getNodeAttributes,
   getOptions,
   getValueType,
   isEditable,
   isEmptyValue,
   isList,
   isRequired,
+  isSystemAttribute,
   validateValue,
 } from "../utils/helper/modelHelper";
 
@@ -118,7 +121,7 @@ export function useInlinePropertySave<T extends PatchableNode>(draft: () => T, s
    * @returns {void} This function does not return any value.
    */
   function commitField(field: ModelAttribute, row: HTMLElement | null, options: CommitOptions = {}): void {
-    if (!isEditable(field)) {
+    if (!isEditable(getModelContext(), field)) {
       return;
     }
 
@@ -178,6 +181,7 @@ export function useInlinePropertySave<T extends PatchableNode>(draft: () => T, s
 
       const updated: T = await request;
 
+      takeSystemValues(savedNode, updated);
       onSaved?.(updated);
 
       // A newer value of the same property might be on its way already. Compared by content: objects and lists are read
@@ -276,6 +280,30 @@ export function useInlinePropertySave<T extends PatchableNode>(draft: () => T, s
       // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- Safe to delete
       delete fieldStates.value[name];
     }
+  }
+
+  /**
+   * Takes the system attributes the server stamped on a save (e.g. MODIFIED_AT) into the saved node, and into the shown
+   * one if it is still the same node.
+   *
+   * @param {T} savedNode - The saved state of the node the save was for.
+   * @param {T} updated - The node as the server returned it.
+   * @returns {void} This function does not return any value.
+   */
+  function takeSystemValues(savedNode: T, updated: T): void {
+    const context = getModelContext();
+    const classifierRef: string | null = getClassifierRef(context, updated);
+    const names: string[] = (classifierRef ? getNodeAttributes(context, classifierRef) : [])
+      .filter((entry) => isSystemAttribute(context, entry))
+      .map((entry) => entry.attribute.name);
+    const nodes: T[] = draft().properties.uuid === savedNode.properties.uuid ? [savedNode, draft()] : [savedNode];
+    const values = updated.properties as unknown as Record<string, unknown>;
+
+    nodes.forEach((node) => {
+      names.forEach((name) => {
+        (node.properties as unknown as Record<string, unknown>)[name] = values[name] ?? null;
+      });
+    });
   }
 
   /**

@@ -9,6 +9,7 @@ import {
   AttributeValueType,
   FormatValueType,
 } from "./ramen.js";
+import { MEDIUM_ATTRIBUTES } from "../constants.js";
 import { IMisoConfig } from "../models/IMisoConfig.js";
 import type {
   AttributeOwner,
@@ -349,6 +350,24 @@ export function getShapesForNode(context: ModelContext, nodeRef: string): ModelA
 }
 
 /**
+ * The attribute lists in which each system attribute may be mapped at most once: those of every node type (inherited
+ * ones included) and of every annotation shape (with its family node's, as the server stamps them).
+ *
+ * @param {ModelContext} context - The model context.
+ * @returns {ModelAttribute[][]} The lists; inherited attributes are in several.
+ */
+export function getSystemAttributeScopes(context: ModelContext): ModelAttribute[][] {
+  const { model } = context.config;
+
+  return [
+    ...model.classifiers
+      .filter((classifier) => classifier.kind === "Node")
+      .map((classifier) => getNodeAttributes(context, `${classifier.modelId}:${classifier.id}`)),
+    ...model.annotations.map((shape) => [...getNodeAttributes(context, familyRefOf(shape)), ...getShapeProperties(shape)]),
+  ];
+}
+
+/**
  * The annotation shapes text Content types may carry, each once. Shapes only carried by image Content are left out.
  *
  * @param {ModelContext} context - The model context.
@@ -413,11 +432,12 @@ export function getValueType(context: ModelContext, entry: ModelAttribute): Attr
 /**
  * Whether the user can edit an attribute.
  *
+ * @param {ModelContext} context - The model context.
  * @param {ModelAttribute} entry - The attribute.
- * @returns {boolean} `false` if it is read-only in the model, otherwise `true`.
+ * @returns {boolean} `false` if it is read-only in the model or a system attribute, otherwise `true`.
  */
-export function isEditable(entry: ModelAttribute): boolean {
-  return entry.attribute.isReadOnly !== true;
+export function isEditable(context: ModelContext, entry: ModelAttribute): boolean {
+  return entry.attribute.isReadOnly !== true && !isSystemAttribute(context, entry);
 }
 
 /**
@@ -449,6 +469,30 @@ export function isList(entry: ModelAttribute): boolean {
 }
 
 /**
+ * Whether an attribute is one the software relies on, so it can't be mapped to a system attribute: declared by a RAMEN
+ * base node (e.g. `label`, `type`, `selector`), or the body of a Content refinement (see {@linkcode MEDIUM_ATTRIBUTES}).
+ * The same name declared elsewhere (e.g. `label` of an annotation shape) is not protected.
+ *
+ * @param {ModelContext} context - The model context.
+ * @param {ModelAttribute} entry - The attribute.
+ * @returns {boolean} `true` if it is protected.
+ */
+export function isProtectedAttribute(context: ModelContext, entry: ModelAttribute): boolean {
+  if (BASE_NODE_REFS.includes(entry.ownerRef)) {
+    return true;
+  }
+
+  // Annotation shapes have no medium (and no lineage)
+  if (!context.model.getNode(entry.ownerRef)) {
+    return false;
+  }
+
+  const medium: ContentMedium | undefined = getContentMedium(context, entry.ownerRef);
+
+  return medium !== undefined && MEDIUM_ATTRIBUTES[medium] === entry.attribute.name;
+}
+
+/**
  * Whether an attribute must have a value, from the lower bound of its cardinality.
  *
  * @param {ModelAttribute} entry - The attribute.
@@ -456,6 +500,17 @@ export function isList(entry: ModelAttribute): boolean {
  */
 export function isRequired(entry: ModelAttribute): boolean {
   return entry.attribute.bounds.lowerBound >= 1;
+}
+
+/**
+ * Whether an attribute is mapped to a system attribute (`attributes[<ref>].system`), which only the server sets.
+ *
+ * @param {ModelContext} context - The model context.
+ * @param {ModelAttribute} entry - The attribute.
+ * @returns {boolean} `true` if it is mapped.
+ */
+export function isSystemAttribute(context: ModelContext, entry: ModelAttribute): boolean {
+  return getAttributeConfig(context, entry)?.system !== undefined;
 }
 
 /**

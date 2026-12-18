@@ -17,6 +17,7 @@ import { getContentMedium, getNodeAttributes, isEditable, resolveClassifierRef, 
 import { MEDIUM_ATTRIBUTES } from "../constants.js";
 import { toNodeChanges } from "../utils/nodeUpdate.js";
 import { StoredNodeRecord, toElementResponse } from "../utils/storedGraph.js";
+import { getSystemAttributeNames, stampSystemAttributes, SystemStamp } from "../utils/systemAttributes.js";
 import ConfigService from "./config.service.js";
 import WriteValidationService from "./writeValidation.service.js";
 
@@ -26,16 +27,21 @@ export default class ElementService {
   /**
    * Updates only the given properties of a Collection or Content node (JSON Merge Patch semantics: `null` removes a
    * property). The properties are validated with RAMEN core against the attributes of the node's type, resolved from
-   * its labels in the same transaction as the write.
+   * its labels in the same transaction as the write. A mapped MODIFIED_AT attribute gets the time of the write.
    *
    * @param {string} uuid - UUID of the node.
    * @param {Record<string, unknown>} properties - The changed properties.
+   * @param {SystemStamp} stamp - The time and user of the write.
    * @throws {NotFoundError} If no Collection or Content with the given UUID exists.
-   * @throws {ValidationError} If the node's type can't be resolved, or a property is no attribute of it, not editable,
-   *   the body of a Content (e.g. its `text`) or its value is invalid.
+   * @throws {ValidationError} If the node's type can't be resolved, or a property is no attribute of it, a system
+   *   attribute, not editable, the body of a Content (e.g. its `text`) or its value is invalid.
    * @returns {Promise<ElementResponse>} The updated node as the only node.
    */
-  public async patchNodeProperties(uuid: string, properties: Record<string, unknown>): Promise<ElementResponse> {
+  public async patchNodeProperties(
+    uuid: string,
+    properties: Record<string, unknown>,
+    stamp: SystemStamp,
+  ): Promise<ElementResponse> {
     const context: ModelContext = await ConfigService.getModelContext();
 
     const labelsQuery: string = `
@@ -81,7 +87,12 @@ export default class ElementService {
 
       const result: QueryResult = await tx.run(updateQuery, {
         uuid,
-        properties: toNeo4jTypes(context, properties, fields),
+        properties: stampSystemAttributes(
+          toNeo4jTypes(context, properties, fields),
+          getSystemAttributeNames(context, fields),
+          "modified",
+          stamp,
+        ),
       });
 
       const node: StoredNodeRecord = result.records[0]?.get("node");
@@ -96,13 +107,14 @@ export default class ElementService {
    * Writes the changed nodes and relations of a graph, validated with the model in the same transaction.
    *
    * @param {WritePayload} payload - The changed nodes (`created`, `modified`, `deleted`) and relations (`added`, `removed`).
+   * @param {SystemStamp} stamp - The time and user of the write, for the system attributes.
    * @throws {ValidationError} If the payload references unknown model elements, or the write doesn't match the model.
    * @throws {NotFoundError} If a modified node or the end of an added relation doesn't exist (rolled back).
    * @returns {Promise<WriteResponse>} The warnings of the validation and the annotations deleted as orphans.
    */
-  public async write(payload: WritePayload): Promise<WriteResponse> {
+  public async write(payload: WritePayload, stamp: SystemStamp): Promise<WriteResponse> {
     const context: ModelContext = await ConfigService.getModelContext();
-    const changes: NodeUpdateObject = toNodeChanges(context, payload);
+    const changes: NodeUpdateObject = toNodeChanges(context, payload, stamp);
 
     return new WriteValidationService().write(context, changes);
   }
@@ -113,7 +125,8 @@ export default class ElementService {
    * @param {ModelContext} context - The model context.
    * @param {Record<string, unknown>} properties - The changed properties.
    * @param {ModelAttribute[]} fields - The patchable attributes of the node.
-   * @throws {ValidationError} If a property is no patchable attribute of the node, not editable or its value is invalid.
+   * @throws {ValidationError} If a property is no patchable attribute of the node, not editable (e.g. a system
+   *   attribute) or its value is invalid.
    */
   private validateProperties(context: ModelContext, properties: Record<string, unknown>, fields: ModelAttribute[]): void {
     Object.entries(properties).forEach(([name, value]: [string, unknown]) => {
@@ -123,7 +136,7 @@ export default class ElementService {
         throw new ValidationError(`"${name}" is not a property of this entry.`);
       }
 
-      if (!isEditable(entry)) {
+      if (!isEditable(context, entry)) {
         throw new ValidationError(`"${name}" can not be edited.`);
       }
 

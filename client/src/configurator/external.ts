@@ -26,6 +26,7 @@ export {
 export { collectConfigWarnings } from "../utils/helper/configChecks";
 export { getErrorMessage } from "../utils/helper/error";
 export {
+  attributeRefOf,
   createModelContext,
   findAttribute,
   findShape,
@@ -36,7 +37,9 @@ export {
   getOptions,
   getShapeProperties,
   getShapesForNode,
+  getSystemAttributeScopes,
   getTypeRef,
+  isProtectedAttribute,
   shapeRefOf,
 } from "../utils/helper/modelHelper";
 export { textAppearanceOf, toEditorAppearance } from "../utils/helper/appearance";
@@ -58,6 +61,7 @@ export type {
   IconSpecInput,
   MarkerStyle,
   ModelAnnotationShape,
+  ModelAttribute,
   ModelContext,
   NativeType,
   TextAnnotationAppearance,

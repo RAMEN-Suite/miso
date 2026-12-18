@@ -158,6 +158,7 @@ function handleProblemsHide(): void {
   >
     <template #header>
       <div class="header flex items-center gap-2">
+        <i class="icon-table-of-contents" aria-hidden="true"></i>
         Table of Contents
         <!-- Only while collapsed, the rows show the problems otherwise -->
         <Button

@@ -157,7 +157,7 @@ function handleProblemsHide(): void {
     }"
   >
     <template #header>
-      <div class="header flex items-center gap-2 font-bold">
+      <div class="header flex items-center gap-2">
         Table of Contents
         <!-- Only while collapsed, the rows show the problems otherwise -->
         <Button
@@ -185,7 +185,7 @@ function handleProblemsHide(): void {
           </div>
         </template>
         <template v-else>
-          <ul role="tree" aria-label="Table of Contents" class="w-full">
+          <ul role="tree" aria-label="Table of Contents" class="w-full text-sm">
             <EditorToCItem
               v-for="item in tableOfContent"
               :key="item.key"
@@ -222,6 +222,11 @@ function handleProblemsHide(): void {
 <style scoped>
 .toc-container {
   outline: 1px solid var(--p-primary-color);
+}
+
+/* A custom header, so it takes the weight of a plain panel title (e.g. Metadata) from the theme */
+.header {
+  font-weight: var(--p-panel-title-font-weight);
 }
 
 .problem-entry:hover,

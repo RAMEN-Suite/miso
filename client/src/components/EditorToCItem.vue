@@ -203,8 +203,8 @@ function scrollRowIntoView(): void {
 
 <style scoped>
 .toggle-button {
-  width: 1.75rem;
-  height: 1.75rem;
+  width: 1.5rem;
+  height: 1.5rem;
   flex-shrink: 0;
   border-radius: 50%;
   color: var(--p-text-muted-color);
@@ -223,6 +223,8 @@ button.toggle-button {
   /* Translucent, so the buttons stand out on the hovered row */
   --row-button-hover-background: color-mix(in srgb, currentColor 12%, transparent);
   --p-button-text-secondary-hover-background: var(--row-button-hover-background);
+  /* The small buttons set the row height, so they shrink with the toggle */
+  --p-button-sm-icon-only-width: 1.5rem;
 
   cursor: pointer;
   border-radius: var(--p-content-border-radius);

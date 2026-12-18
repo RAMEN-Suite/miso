@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { SYSTEM_ATTRIBUTE_DISPLAY, type SystemAttribute } from "../config/systemAttributes";
-import type { BaseNodeProperties, ModelAttribute, Node } from "../models/types";
+import type { BaseNodeProperties, Node } from "../models/types";
 import { useConfigStore } from "../store/config";
 import { formatPropertyValue } from "../utils/helper/helper";
-import { getAttributeConfig, getClassifierRef, getNodeAttributes, isEmptyValue } from "../utils/helper/modelHelper";
+import { getClassifierRef, getSystemAttributes, isEmptyValue } from "../utils/helper/modelHelper";
 
 /** One shown stamp: an icon with its meaning as tooltip and for screen readers */
 interface HistoryPart {
@@ -27,12 +27,11 @@ const stamps = computed<Partial<Record<SystemAttribute, string>>>(() => {
   const properties = props.node.properties as unknown as Record<string, unknown>;
   const result: Partial<Record<SystemAttribute, string>> = {};
 
-  (classifierRef ? getNodeAttributes(context, classifierRef) : []).forEach((entry: ModelAttribute) => {
-    const role = getAttributeConfig(context, entry)?.system;
+  Object.entries(classifierRef ? getSystemAttributes(context, classifierRef) : {}).forEach(([role, entry]) => {
     const value: unknown = properties[entry.attribute.name];
 
-    if (role && !isEmptyValue(value)) {
-      result[role] = formatPropertyValue(value, context, entry);
+    if (!isEmptyValue(value)) {
+      result[role as SystemAttribute] = formatPropertyValue(value, context, entry);
     }
   });
 

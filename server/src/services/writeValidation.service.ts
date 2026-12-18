@@ -46,13 +46,13 @@ export default class WriteValidationService {
    *
    * @param {ModelContext} context - The model context.
    * @param {NodeUpdateObject} changes - The changes of the write, as `toNodeChanges` returns them.
-   * @returns {Promise<WriteResponse>} The warnings, the deleted orphans and the new fingerprints of the touched nodes.
+   * @returns {Promise<Omit<WriteResponse, "stampedAt">>} The warnings, the deleted orphans and the new fingerprints of the touched nodes.
    * @throws {NotFoundError} If a modified node or the end of an added relation doesn't exist (rolled back).
    * @throws {ConflictError} If a modified or deleted node changed since it was read, or would get another classifier or
    *   shape, or an added `PART_OF` would put a node below itself (rolled back).
    * @throws {ValidationError} If the touched nodes have errors (rolled back).
    */
-  public async write(context: ModelContext, changes: NodeUpdateObject): Promise<WriteResponse> {
+  public async write(context: ModelContext, changes: NodeUpdateObject): Promise<Omit<WriteResponse, "stampedAt">> {
     // Returning from the callback commits the transaction, throwing rolls it back
     return Neo4jDriver.commitOrRollback(async (tx) => {
       await this.checkFingerprints(tx, changes.fingerprints);

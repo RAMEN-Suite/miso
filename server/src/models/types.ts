@@ -99,6 +99,8 @@ export interface WriteResponse {
   deletedOrphans: string[];
   /** The new fingerprints of the touched nodes that still exist, by uuid */
   fingerprints: Record<string, Fingerprint>;
+  /** The time of the write (ISO 8601, UTC), as stamped into MODIFIED_AT and CREATED_AT */
+  stampedAt: string;
 }
 
 /** The status of a node: what a write does with it, or `unchanged`. Unlinking is a status of the relation. */

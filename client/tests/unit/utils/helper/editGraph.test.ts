@@ -272,7 +272,12 @@ describe("applySavedChanges", () => {
       to: "a3",
     });
 
-    applySavedChanges(target, copy, { diagnostics: [], deletedOrphans: [], fingerprints: { a1: "new-a1", t1: "new-t1" } });
+    applySavedChanges(target, copy, {
+      diagnostics: [],
+      deletedOrphans: [],
+      fingerprints: { a1: "new-a1", t1: "new-t1" },
+      stampedAt: "2026-01-01T00:00:00.000Z",
+    });
 
     expect(findNode(target, "a1")?.properties).toEqual({ uuid: "a1", type: "persName", note: "Edited" });
     expect(target.nodes.map((entry) => entry.fingerprint)).toEqual(["new-t1", "new-a1", undefined, undefined, undefined]);
@@ -305,7 +310,12 @@ describe("applySavedChanges", () => {
     const copy: EditGraph = structuredClone(target);
 
     deleteNode(copy, "a1");
-    applySavedChanges(target, copy, { diagnostics: [], deletedOrphans: ["s1"], fingerprints: {} });
+    applySavedChanges(target, copy, {
+      diagnostics: [],
+      deletedOrphans: ["s1"],
+      fingerprints: {},
+      stampedAt: "2026-01-01T00:00:00.000Z",
+    });
 
     expect(target.nodes.map((entry) => entry.properties.uuid)).toEqual(["t1", "p1"]);
     expect(target.relations).toEqual([]);

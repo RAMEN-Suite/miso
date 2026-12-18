@@ -110,13 +110,14 @@ export default class ElementService {
    * @param {SystemStamp} stamp - The time and user of the write, for the system attributes.
    * @throws {ValidationError} If the payload references unknown model elements, or the write doesn't match the model.
    * @throws {NotFoundError} If a modified node or the end of an added relation doesn't exist (rolled back).
-   * @returns {Promise<WriteResponse>} The warnings of the validation and the annotations deleted as orphans.
+   * @returns {Promise<WriteResponse>} The warnings of the validation, the annotations deleted as orphans, the new
+   *   fingerprints and the time of the write.
    */
   public async write(payload: WritePayload, stamp: SystemStamp): Promise<WriteResponse> {
     const context: ModelContext = await ConfigService.getModelContext();
     const changes: NodeUpdateObject = toNodeChanges(context, payload, stamp);
 
-    return new WriteValidationService().write(context, changes);
+    return { ...(await new WriteValidationService().write(context, changes)), stampedAt: stamp.now };
   }
 
   /**

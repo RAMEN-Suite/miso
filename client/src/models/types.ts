@@ -164,6 +164,8 @@ export interface WriteResponse {
   deletedOrphans: string[];
   /** The new fingerprints of the touched nodes that still exist, by uuid */
   fingerprints: Record<string, Fingerprint>;
+  /** The time of the write (ISO 8601, UTC), as stamped into MODIFIED_AT and CREATED_AT */
+  stampedAt: string;
 }
 
 /** A node of an {@linkcode EditGraph}, always with a status and its labels */

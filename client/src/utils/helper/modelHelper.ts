@@ -21,6 +21,7 @@ import {
   FormatValueType,
 } from "../../config/ramen";
 import { MEDIUM_ATTRIBUTES } from "../../config/medium";
+import type { SystemAttribute } from "../../config/systemAttributes";
 import type {
   AnnotationShapeConfig,
   AttributeConfig,
@@ -627,6 +628,27 @@ export function getShapesForNode(context: ModelContext, nodeRef: string): ModelA
     .suggestAnnotationShapesForNode(nodeRef)
     .map((suggestion) => findShape(context, `${suggestion.modelId}:${suggestion.annotationId}`))
     .filter((shape): shape is ModelAnnotationShape => shape !== undefined);
+}
+
+/**
+ * The attributes of a node type mapped to system attributes (inherited ones included), by system attribute.
+ *
+ * @param {ModelContext} context - The model context.
+ * @param {string} nodeRef - Qualified ref of the node type.
+ * @returns {Partial<Record<SystemAttribute, ModelAttribute>>} The mapped attributes.
+ */
+export function getSystemAttributes(context: ModelContext, nodeRef: string): Partial<Record<SystemAttribute, ModelAttribute>> {
+  const result: Partial<Record<SystemAttribute, ModelAttribute>> = {};
+
+  for (const entry of getNodeAttributes(context, nodeRef)) {
+    const role: SystemAttribute | undefined = getAttributeConfig(context, entry)?.system;
+
+    if (role) {
+      result[role] = entry;
+    }
+  }
+
+  return result;
 }
 
 /**

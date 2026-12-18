@@ -9,14 +9,13 @@ import { getErrorMessage } from "../utils/helper/error";
 import { cloneDeep, isSameValue } from "../utils/helper/helper";
 import {
   getClassifierRef,
-  getNodeAttributes,
   getOptions,
+  getSystemAttributes,
   getValueType,
   isEditable,
   isEmptyValue,
   isList,
   isRequired,
-  isSystemAttribute,
   validateValue,
 } from "../utils/helper/modelHelper";
 
@@ -293,9 +292,9 @@ export function useInlinePropertySave<T extends PatchableNode>(draft: () => T, s
   function takeSystemValues(savedNode: T, updated: T): void {
     const context = getModelContext();
     const classifierRef: string | null = getClassifierRef(context, updated);
-    const names: string[] = (classifierRef ? getNodeAttributes(context, classifierRef) : [])
-      .filter((entry) => isSystemAttribute(context, entry))
-      .map((entry) => entry.attribute.name);
+    const names: string[] = Object.values(classifierRef ? getSystemAttributes(context, classifierRef) : {}).map(
+      (entry) => entry.attribute.name,
+    );
     const nodes: T[] = draft().properties.uuid === savedNode.properties.uuid ? [savedNode, draft()] : [savedNode];
     const values = updated.properties as unknown as Record<string, unknown>;
 

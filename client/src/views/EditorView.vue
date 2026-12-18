@@ -39,7 +39,13 @@ import {
 import { isNativeType } from "../editors/text/src/config/constants";
 import { toContentSaveGraph } from "../utils/helper/writePayload.ts";
 import { stampFingerprints } from "../utils/helper/editGraph.ts";
-import { getMediumAttributeName, isVisible, validateValue } from "../utils/helper/modelHelper.ts";
+import {
+  getClassifierRef,
+  getMediumAttributeName,
+  getSystemAttributes,
+  isVisible,
+  validateValue,
+} from "../utils/helper/modelHelper.ts";
 import { useEditStructuralAnnotation } from "../composables/useEditStructuralAnnotation.ts";
 import { useAnnotateSelection } from "../composables/useAnnotateSelection.ts";
 import { Editor } from "@tiptap/core";
@@ -175,6 +181,26 @@ const saveBlockedReason = computed<string | undefined>(() => {
 const parseErrorConsequences = computed<string[]>(() =>
   [...new Set(parseErrors.value.map((e) => e.code))].map((code) => PARSE_ISSUE_CONSEQUENCES[code]),
 );
+
+/**
+ * Sets the Content's MODIFIED_AT attribute to the time the server stamped on the save, which the write response only
+ * carries as `stampedAt`.
+ *
+ * @param {ContentNode} content - The Content.
+ * @param {string} stampedAt - The time of the save.
+ * @returns {void} This function does not return any value.
+ */
+function takeModifiedAt(content: ContentNode, stampedAt: string): void {
+  const context = getModelContext();
+  const classifierRef: string | null = getClassifierRef(context, content);
+  const name: string | undefined = classifierRef
+    ? getSystemAttributes(context, classifierRef).MODIFIED_AT?.attribute.name
+    : undefined;
+
+  if (name) {
+    (content.properties as unknown as Record<string, unknown>)[name] = stampedAt;
+  }
+}
 
 function cleanUpAfterSave(
   updatedText: ContentNode,
@@ -355,6 +381,11 @@ async function handleSaveChanges(): Promise<void> {
     const result: WriteResponse = await api.saveGraph(graph);
 
     Object.entries(result.fingerprints).forEach(([uuid, fingerprint]) => fingerprints.set(uuid, fingerprint));
+    takeModifiedAt(savedContent, result.stampedAt);
+
+    if (text.value) {
+      takeModifiedAt(text.value, result.stampedAt);
+    }
 
     // Update all initial values: Annotations, structuralAnnotations and text
     cleanUpAfterSave(savedContent, affectedAnnotations, result.deletedOrphans);
@@ -651,7 +682,13 @@ watch(
     </ConfirmDialog>
 
     <EditorSidebar position="left" :is-collapsed="sidebars['left'].isCollapsed === true" :width="sidebars['left'].width">
-      <EditorMetadata v-if="text" v-model:properties="text.properties" :content-uuid="textUuid" :fields="propertyFields" />
+      <EditorMetadata
+        v-if="text && initialText"
+        v-model:properties="text.properties"
+        :content-uuid="textUuid"
+        :fields="propertyFields"
+        :saved-content="initialText"
+      />
       <EditorToC />
     </EditorSidebar>
     <EditorResizer

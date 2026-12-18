@@ -34,7 +34,12 @@ export {
 export { validateSelection } from "./utils/helper/selectionHelper";
 export { resolveSpecialCharacterGroups } from "./utils/helper/specialCharacterHelper";
 export { findIncompleteStructuralNodes } from "./utils/helper/structuralCompleteness";
-export { buildDocStructure, getBlockClassificationRanges, getSubtreeKeys } from "./utils/helper/structureHelper";
+export {
+  buildDocStructure,
+  getBlockClassificationRanges,
+  getBlockKeysBetween,
+  getSubtreeKeys,
+} from "./utils/helper/structureHelper";
 
 export { PARSE_ISSUE_CODE, type ParseIssueCode } from "./config/constants";
 export type {

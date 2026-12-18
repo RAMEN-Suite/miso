@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, onMounted, useTemplateRef, watch } from "vue";
 import Button from "primevue/button";
 import { type ToCItem, getSubtreeKeys } from "../editors/text/src";
 import { ellipsize } from "../utils/helper/helper.ts";
@@ -20,10 +20,22 @@ const emit = defineEmits<{
   openProblems: [event: Event, blockKeys: ReadonlySet<string>];
 }>();
 
-const { incompleteStructuralNodes } = useTiptapStore();
+const { activeBlockKeys, incompleteStructuralNodes } = useTiptapStore();
+
+const row = useTemplateRef<HTMLDivElement>("row");
 
 const hasChildren = computed<boolean>(() => props.item.children.length > 0);
 const isExpanded = computed<boolean>(() => props.expandedKeys.has(props.item.key));
+
+/**
+ * Whether the selection touches this row's block and no visible row below it: the innermost blocks, or the closest
+ * collapsed ones above them.
+ */
+const isActive = computed<boolean>(
+  () =>
+    activeBlockKeys.value.has(props.item.key) &&
+    (!isExpanded.value || !props.item.children.some((child) => activeBlockKeys.value.has(child.key))),
+);
 
 /** The row and the rows below it: a problem anywhere in them is shown on the row, expanded or not. */
 const problemBlockKeys = computed<ReadonlySet<string>>(() => new Set(getSubtreeKeys(props.item)));
@@ -46,12 +58,27 @@ const displayedLabel = computed<string>(() => {
   }
 });
 
-function handleNodeSelect(): void {
-  emit("itemClick", props.item);
-}
+watch(
+  isActive,
+  (active: boolean) => {
+    if (active) {
+      scrollRowIntoView();
+    }
+  },
+  { flush: "post" },
+);
 
-function handleToggle(): void {
-  emit("toggle", props.item.key);
+// An active row also appears by expanding the row around it. Not `immediate` on the watch: that runs before mounting.
+onMounted(() => {
+  if (isActive.value) {
+    scrollRowIntoView();
+  }
+});
+
+function handleArrowLeft(): void {
+  if (isExpanded.value) {
+    handleToggle();
+  }
 }
 
 function handleArrowRight(): void {
@@ -60,16 +87,48 @@ function handleArrowRight(): void {
   }
 }
 
-function handleArrowLeft(): void {
-  if (isExpanded.value) {
-    handleToggle();
+function handleNodeSelect(): void {
+  emit("itemClick", props.item);
+}
+
+function handleToggle(): void {
+  emit("toggle", props.item.key);
+}
+
+/**
+ * Centers the row in the closest scrollable container if it is out of view, so the rows around it show as well. Not
+ * `scrollIntoView({ block: "center" })`: that also scrolls the containers around it and stops a smooth scroll running
+ * in the editor, e.g. after a click on a row.
+ *
+ * @returns {void} This function does not return any value.
+ */
+function scrollRowIntoView(): void {
+  if (!row.value) {
+    return;
+  }
+
+  let container: HTMLElement | null = row.value.parentElement;
+
+  while (container && !["auto", "scroll"].includes(getComputedStyle(container).overflowY)) {
+    container = container.parentElement;
+  }
+
+  if (!container) {
+    return;
+  }
+
+  const containerRect: DOMRect = container.getBoundingClientRect();
+  const rowRect: DOMRect = row.value.getBoundingClientRect();
+
+  if (rowRect.top < containerRect.top || rowRect.bottom > containerRect.bottom) {
+    container.scrollTop += rowRect.top + rowRect.height / 2 - (containerRect.top + containerRect.height / 2);
   }
 }
 </script>
 
 <template>
-  <li role="treeitem" :aria-level="level" :aria-expanded="hasChildren ? isExpanded : undefined" aria-selected="false">
-    <div class="toc-row flex items-center gap-0">
+  <li role="treeitem" :aria-level="level" :aria-expanded="hasChildren ? isExpanded : undefined" :aria-selected="isActive">
+    <div ref="row" class="toc-row flex items-center gap-0" :class="{ 'is-active': isActive }">
       <button
         v-if="hasChildren"
         type="button"
@@ -169,7 +228,8 @@ button.toggle-button {
   border-radius: var(--p-content-border-radius);
   transition: background-color 0.15s;
 
-  &:hover {
+  &:hover,
+  &.is-active {
     background: var(--p-content-hover-background);
   }
 
@@ -179,6 +239,7 @@ button.toggle-button {
     transition: opacity 0.1s;
   }
 
+  &.is-active .preview-text,
   &:hover :is(.preview-text, .row-actions),
   &:has(:focus-visible) :is(.preview-text, .row-actions) {
     opacity: 1;

@@ -76,6 +76,31 @@ function createStore() {
     let focusController: AbortController | null = null;
 
     /**
+     * Puts entries at the top of a column without refetching, e.g. after moving them there. Entries the column already
+     * lists are skipped.
+     *
+     * @param {number} depth - The level index.
+     * @param {HierarchyEntry[]} entries - The entries to add.
+     * @returns {void} This function does not return a value.
+     */
+    function addEntriesToLevel(depth: number, entries: HierarchyEntry[]): void {
+      const level: Level | undefined = levels.value[depth];
+
+      if (!level) {
+        return;
+      }
+
+      const listed = new Set<string>(level.entries.map((e: HierarchyEntry) => e.node.properties.uuid));
+      const added: HierarchyEntry[] = entries.filter((e: HierarchyEntry) => !listed.has(e.node.properties.uuid));
+
+      if (level.state.pagination) {
+        level.state.pagination.totalRecords += added.length;
+      }
+
+      level.entries = [...added, ...level.entries];
+    }
+
+    /**
      * Applies a column's selection: none -> focus on the parent, one -> single selection, more -> multiselection.
      * A multiselection closes the columns right of it, like Finder; a single item that is already in the path keeps
      * its columns.
@@ -652,6 +677,7 @@ function createStore() {
       focus,
       root: readonly(root),
       selectedUuids,
+      addEntriesToLevel,
       clearMultiSelection,
       clearSelection,
       clearSelectionFrom,

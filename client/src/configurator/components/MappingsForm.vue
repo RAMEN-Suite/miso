@@ -208,13 +208,13 @@ function setAttribute(index: number, nativeAttribute: string, attributeRef: stri
             >
             <span class="text-slate-500">is</span>
             <Select
-              :aria-label="`Property for ${nativeAttribute}`"
+              :aria-label="`Attribute for ${nativeAttribute}`"
               :model-value="slot.mapping.attributes?.[nativeAttribute]"
               :options="propertiesOf(slot.mapping)"
               option-label="label"
               option-value="value"
               :pt="EMPTY_ENTRY_PT"
-              :placeholder="`Property named ${nativeAttribute}`"
+              :placeholder="`Attribute named ${nativeAttribute}`"
               size="small"
               @update:model-value="setAttribute(slot.index, nativeAttribute, $event)"
             />

@@ -1,6 +1,6 @@
 /**
  * The only module through which the configurator uses code of the app: the config format and its checks, the model
- * accessors, the error message helper, and the editor's pure rendering. Nothing here touches the app's stores, so the
+ * accessors, the error message helper, the scroll state of the on-demand scrollbars, and the editor's pure rendering. Nothing here touches the app's stores, so the
  * configurator runs without the backend and without a loaded config.
  */
 
@@ -25,6 +25,7 @@ export {
 } from "../schemas/configBlocks.schema";
 export { collectConfigWarnings } from "../utils/helper/configChecks";
 export { getErrorMessage } from "../utils/helper/error";
+export { useIsScrolling } from "../composables/useIsScrolling";
 export {
   attributeRefOf,
   createModelContext,

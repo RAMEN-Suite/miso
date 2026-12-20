@@ -263,7 +263,7 @@ function setTextStyle<K extends keyof TextAnnotationAppearance>(key: K, value: T
     <FindingList :findings="topFindings" :highlighted="highlightedFinding" with-path />
 
     <section class="flex flex-col gap-2">
-      <SectionHeading class="font-medium">Properties</SectionHeading>
+      <SectionHeading class="font-medium">Attributes</SectionHeading>
       <AttributeTable :rows="attributeRows" :flagged-refs="flaggedAttributeRefs" @update:system="setSystem" />
       <FieldFindings :findings="ownFindings" :highlighted="highlightedFinding" field="attributes" />
     </section>

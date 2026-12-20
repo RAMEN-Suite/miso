@@ -10,7 +10,7 @@ import FindingsPanel from "../components/FindingsPanel.vue";
 import GeneralForm from "../components/GeneralForm.vue";
 import ModelUpdateDialog from "../components/ModelUpdateDialog.vue";
 import TextEditorForm from "../components/TextEditorForm.vue";
-import { getErrorMessage } from "../external";
+import { getErrorMessage, useIsScrolling } from "../external";
 
 const { draft, context, fileName, findings, isDirty, selection, openConfig, newConfig, readModel, applyModel, exportConfig } =
   useConfigDraft();
@@ -18,6 +18,13 @@ const { draft, context, fileName, findings, isDirty, selection, openConfig, newC
 const configInput = useTemplateRef<HTMLInputElement>("configInput");
 const modelInput = useTemplateRef<HTMLInputElement>("modelInput");
 const newConfigInput = useTemplateRef<HTMLInputElement>("newConfigInput");
+const treeColumn = useTemplateRef<HTMLElement>("treeColumn");
+const formColumn = useTemplateRef<HTMLElement>("formColumn");
+const findingsColumn = useTemplateRef<HTMLElement>("findingsColumn");
+
+const isTreeScrolling = useIsScrolling(treeColumn);
+const isFormScrolling = useIsScrolling(formColumn);
+const isFindingsScrolling = useIsScrolling(findingsColumn);
 
 /** The last error of an action, shown until the next one */
 const error = ref<string>();
@@ -221,18 +228,26 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
     </div>
 
     <div v-else class="flex-1 min-h-0 grid grid-cols-[18rem_1fr_24rem]">
-      <!-- The columns keep the scrollbar's space, so the content doesn't shift when it appears.
+      <!-- The columns show their scrollbar on demand and keep its space, so the content doesn't shift when it appears.
            No padding on the tree: its sticky lines would stick below it, with lines showing through. -->
-      <aside class="overflow-auto scrollbar-gutter-stable border-r border-slate-200">
+      <aside
+        ref="treeColumn"
+        class="overflow-auto scrollbar-on-demand border-r border-slate-200"
+        :class="{ 'is-scrolling': isTreeScrolling }"
+      >
         <ElementTree />
       </aside>
-      <main class="overflow-auto scrollbar-gutter-stable p-6">
+      <main ref="formColumn" class="overflow-auto scrollbar-on-demand p-6" :class="{ 'is-scrolling': isFormScrolling }">
         <GeneralForm v-if="selection.kind === 'general'" />
         <TextEditorForm v-else-if="selection.kind === 'textEditor'" />
         <ClassifierForm v-else-if="selection.kind === 'classifier'" :key="`c:${selection.ref}`" :classifier-ref="selection.ref" />
         <AnnotationForm v-else :key="`a:${selection.ref}`" :shape-ref="selection.ref" />
       </main>
-      <aside class="overflow-auto scrollbar-gutter-stable border-l border-slate-200">
+      <aside
+        ref="findingsColumn"
+        class="overflow-auto scrollbar-on-demand border-l border-slate-200"
+        :class="{ 'is-scrolling': isFindingsScrolling }"
+      >
         <FindingsPanel />
       </aside>
     </div>

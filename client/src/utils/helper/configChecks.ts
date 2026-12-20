@@ -197,14 +197,14 @@ function checkVariants(context: ModelContext): ConfigFinding[] {
       const options: string[] | undefined = property ? getOptions(context, property)?.map(String) : undefined;
 
       if (!property) {
-        warn(variantPath, `"${variant.property}" is no property of the annotation type, the variant is ignored`);
+        warn(variantPath, `"${variant.property}" is no attribute of the annotation type, the variant is ignored`);
       }
 
       for (const value of Object.keys(variant.values)) {
         if (options && !options.includes(value)) {
           warn(
             `${variantPath}.values.${value}`,
-            `"${value}" is not an option of the "${property?.attribute.name}" property`,
+            `"${value}" is not an option of the "${property?.attribute.name}" attribute`,
             variant.property,
           );
         }

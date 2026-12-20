@@ -108,12 +108,12 @@ function addValue(index: number, variant: AppearanceVariant): void {
       <div class="flex items-center gap-2">
         <span class="text-sm text-slate-600">When</span>
         <Select
-          aria-label="Property"
+          aria-label="Attribute"
           :model-value="variant.property"
           :options="properties"
           option-label="name"
           option-value="attributeRef"
-          placeholder="Property"
+          placeholder="Attribute"
           size="small"
           class="flex-1"
           :invalid="!propertyOf(variant)"
@@ -128,13 +128,13 @@ function addValue(index: number, variant: AppearanceVariant): void {
           @click="update(index, undefined)"
         />
       </div>
-      <small v-if="!propertyOf(variant)" class="text-red-600">"{{ variant.property }}" is no property of this shape</small>
+      <small v-if="!propertyOf(variant)" class="text-red-600">"{{ variant.property }}" is no attribute of this shape</small>
 
       <details v-for="value in valuesOf(variant)" :key="value" class="rounded bg-slate-50 px-2 py-1">
         <summary class="cursor-pointer text-sm flex items-center gap-2">
           <code>{{ value }}</code>
           <span v-if="variant.values[value]" class="text-xs text-emerald-600">configured</span>
-          <span v-if="isStale(variant, value)" class="text-xs text-amber-600">not an option of the property</span>
+          <span v-if="isStale(variant, value)" class="text-xs text-amber-600">not an option of the attribute</span>
           <Button
             v-if="variant.values[value] !== undefined"
             icon="icon-x"
@@ -180,7 +180,7 @@ function addValue(index: number, variant: AppearanceVariant): void {
       severity="secondary"
       class="self-start"
       :disabled="properties.length === 0"
-      :title="properties.length === 0 ? 'The shape has no properties' : ''"
+      :title="properties.length === 0 ? 'The shape has no attributes' : ''"
       @click="addVariant"
     />
   </div>

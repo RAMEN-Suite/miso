@@ -199,6 +199,7 @@ function scrollToLastColumn(behavior: ScrollBehavior): void {
           <HierarchyBreadcrumbs
             :home="breadcrumbHome"
             :path="path"
+            accepts-drops
             class="grow min-w-0"
             @item-clicked="handleBreadcrumbItemClick"
             @home-clicked="clearSelection"

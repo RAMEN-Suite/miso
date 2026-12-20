@@ -3,30 +3,54 @@ import { monitorForElements } from "@atlaskit/pragmatic-drag-and-drop/element/ad
 import type { ElementEventPayloadMap } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
 import { pointerOutsideOfPreview } from "@atlaskit/pragmatic-drag-and-drop/element/pointer-outside-of-preview";
 import { setCustomNativeDragPreview } from "@atlaskit/pragmatic-drag-and-drop/element/set-custom-native-drag-preview";
-import type { CleanupFn } from "@atlaskit/pragmatic-drag-and-drop/types";
+import type { CleanupFn, Input } from "@atlaskit/pragmatic-drag-and-drop/types";
 import { HierarchyEntry, HierarchyNode, ModelContext } from "../models/types";
 import { useAppStore } from "../store/app";
 import { useConfigStore } from "../store/config";
 import { useHierarchyStore } from "../store/hierarchy";
-import { canMoveTo, HierarchyMove, HierarchyMoveTarget, toMoveGraph } from "../utils/helper/hierarchyMove";
+import {
+  canLinkTo,
+  canMoveTo,
+  HierarchyMove,
+  HierarchyMoveTarget,
+  toLinkGraph,
+  toMoveGraph,
+} from "../utils/helper/hierarchyMove";
 import { getErrorMessage } from "../utils/helper/error";
 
 /** The drag data of hierarchy items; `kind` tells it apart from other drags */
 export type HierarchyDragData = HierarchyMove & { kind: "hierarchy-items" };
 
-/** A move that is being saved */
+/**
+ * What a drop does, named like the native drop effect it shows: `move` replaces the parent, `link` (Alt/Option held)
+ * adds the target as another parent.
+ */
+export type HierarchyDropMode = "link" | "move";
+
+/** A move or link that is being saved */
 interface PendingMove {
   data: HierarchyDragData;
   target: HierarchyMoveTarget;
+  mode: HierarchyDropMode;
 }
 
 /** The data of the running hierarchy drag, set by the monitor (see `registerDragMonitor`) */
 const draggedData = shallowRef<HierarchyDragData | null>(null);
 
-/** The move being saved. Blocks new drags and drops; its items and target stay marked until it is done. */
+/** The move or link being saved. Blocks new drags and drops; its items and target stay marked until it is done. */
 const pendingMove = shallowRef<PendingMove | null>(null);
 
 const isMoving = computed<boolean>(() => pendingMove.value !== null);
+
+/**
+ * The drop mode for the current input: `link` while Alt/Option is held, else `move`.
+ *
+ * @param {Input} input - The current input of the drag.
+ * @returns {HierarchyDropMode} The drop mode.
+ */
+export function getDropMode(input: Input): HierarchyDropMode {
+  return input.altKey ? "link" : "move";
+}
 
 /**
  * Whether drag data belongs to a drag of hierarchy items.
@@ -58,22 +82,23 @@ export function useHierarchyDragDrop() {
   } = useHierarchyStore();
 
   /**
-   * Updates the columns after a move without refetching: the items leave their column and are put at the top of the
-   * column listing the new parent's children, if one is shown. The path is cut at the source column if it ran through a
-   * moved item, which also ends a multiselection there.
+   * Updates the columns after a move or link without refetching: the items are put at the top of the column listing
+   * the new parent's children, if one is shown. A move also takes them out of their column and cuts the path at the
+   * source column if it ran through a moved item, which also ends a multiselection there.
    *
-   * @param {HierarchyDragData} data - What was moved.
-   * @param {HierarchyMoveTarget} target - Where it went.
+   * @param {PendingMove} move - What was moved or linked, where to and how.
    * @returns {void} This function does not return a value.
    */
-  function applyMove(data: HierarchyDragData, target: HierarchyMoveTarget): void {
+  function applyDrop({ data, target, mode }: PendingMove): void {
     const uuids = new Set<string>(data.items.map((item: HierarchyNode) => item.properties.uuid));
     const entries: HierarchyEntry[] = (levels.value[data.sourceDepth]?.entries ?? []).filter((e: HierarchyEntry) =>
       uuids.has(e.node.properties.uuid),
     );
     const targetDepth: number = getListingDepth(target.parent);
 
-    removeEntriesFromLevel(data.sourceDepth, [...uuids]);
+    if (mode === "move") {
+      removeEntriesFromLevel(data.sourceDepth, [...uuids]);
+    }
 
     if (targetDepth !== -1) {
       addEntriesToLevel(targetDepth, entries);
@@ -81,28 +106,31 @@ export function useHierarchyDragDrop() {
 
     const pathItemUuid: string | undefined = path.value[data.sourceDepth]?.properties.uuid;
 
-    if (multiSelection.value?.depth === data.sourceDepth || (pathItemUuid && uuids.has(pathItemUuid))) {
+    if (mode === "move" && (multiSelection.value?.depth === data.sourceDepth || (pathItemUuid && uuids.has(pathItemUuid)))) {
       updatePath(path.value.slice(0, data.sourceDepth));
     }
 
     addToastMessage({
       severity: "success",
-      summary: "Moved",
+      summary: mode === "move" ? "Moved" : "Linked",
       detail: data.items.length > 1 ? `${data.items.length} elements` : "",
       life: 2000,
     });
   }
 
   /**
-   * Whether a drop of the dragged items on a target would move them, see {@linkcode canMoveTo}. Never while a move is
-   * being saved.
+   * Whether a drop of the dragged items on a target would move or link them, see {@linkcode canMoveTo} and
+   * {@linkcode canLinkTo}. Never while a move or link is being saved.
    *
    * @param {HierarchyDragData} data - The drag data.
    * @param {HierarchyMoveTarget} target - The target.
+   * @param {HierarchyDropMode} mode - What the drop does.
    * @returns {boolean} `true` if the target accepts the drop.
    */
-  function canDropOn(data: HierarchyDragData, target: HierarchyMoveTarget): boolean {
-    return !isMoving.value && canMoveTo(getModelContext(), data, target, path.value);
+  function canDropOn(data: HierarchyDragData, target: HierarchyMoveTarget, mode: HierarchyDropMode): boolean {
+    const canDrop = mode === "move" ? canMoveTo : canLinkTo;
+
+    return !isMoving.value && canDrop(getModelContext(), data, target, path.value);
   }
 
   /**
@@ -135,6 +163,47 @@ export function useHierarchyDragDrop() {
   }
 
   /**
+   * Moves the dragged items to a target, or links them to it, in one write and updates the columns. Does nothing while
+   * another move or link is being saved or if the target doesn't accept the items (anymore). A failed write changes
+   * nothing and shows the error.
+   *
+   * @param {HierarchyDragData} data - The drag data.
+   * @param {HierarchyMoveTarget} target - Where the items go.
+   * @param {HierarchyDropMode} mode - What the drop does.
+   * @returns {Promise<void>} Resolves when the drop is saved and shown, or failed.
+   */
+  async function dropOn(data: HierarchyDragData, target: HierarchyMoveTarget, mode: HierarchyDropMode): Promise<void> {
+    if (!canDropOn(data, target, mode)) {
+      return;
+    }
+
+    const context: ModelContext = getModelContext();
+    const move: PendingMove = { data, target, mode };
+
+    pendingMove.value = move;
+
+    try {
+      await api.saveGraph(
+        mode === "link" && target.parent ? toLinkGraph(context, data, target.parent) : toMoveGraph(context, data, target.parent),
+      );
+    } catch (error: unknown) {
+      console.error(`Error saving the ${mode}:`, error);
+      addToastMessage({
+        severity: "error",
+        summary: mode === "move" ? "Not moved" : "Not linked",
+        detail: getErrorMessage(error, `The elements could not be ${mode === "move" ? "moved" : "linked"}.`),
+        life: 8000,
+      });
+
+      return;
+    } finally {
+      pendingMove.value = null;
+    }
+
+    applyDrop(move);
+  }
+
+  /**
    * The column that lists a parent's children: the one after the parent's column, or the first column for the top
    * level of the database root.
    *
@@ -147,43 +216,6 @@ export function useHierarchyDragDrop() {
     }
 
     return levels.value.findIndex((level) => level.parentUuid === parent.properties.uuid);
-  }
-
-  /**
-   * Moves the dragged items to a target in one write and updates the columns. Does nothing while another move is
-   * being saved or if the target doesn't accept the items (anymore). A failed write changes nothing and shows the
-   * error.
-   *
-   * @param {HierarchyDragData} data - The drag data.
-   * @param {HierarchyMoveTarget} target - Where the items go.
-   * @returns {Promise<void>} Resolves when the move is saved and shown, or failed.
-   */
-  async function moveTo(data: HierarchyDragData, target: HierarchyMoveTarget): Promise<void> {
-    if (!canDropOn(data, target)) {
-      return;
-    }
-
-    const context: ModelContext = getModelContext();
-
-    pendingMove.value = { data, target };
-
-    try {
-      await api.saveGraph(toMoveGraph(context, data, target.parent));
-    } catch (error: unknown) {
-      console.error("Error moving the items:", error);
-      addToastMessage({
-        severity: "error",
-        summary: "Not moved",
-        detail: getErrorMessage(error, "The elements could not be moved."),
-        life: 8000,
-      });
-
-      return;
-    } finally {
-      pendingMove.value = null;
-    }
-
-    applyMove(data, target);
   }
 
   /**
@@ -247,7 +279,7 @@ export function useHierarchyDragDrop() {
     canDropOn,
     canStartDrag,
     createDragData,
-    moveTo,
+    dropOn,
     registerDragMonitor,
     setDragPreview,
   };

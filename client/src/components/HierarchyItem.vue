@@ -11,7 +11,7 @@ import { useTagsStore } from "../store/tags";
 import { normalizeTagColor } from "../config/tags";
 import { getTypeLabelText } from "../utils/helper/modelHelper";
 import { useConfigStore } from "../store/config";
-import { isHierarchyDrag, useHierarchyDragDrop } from "../composables/useHierarchyDragDrop";
+import { getDropMode, HierarchyDropMode, isHierarchyDrag, useHierarchyDragDrop } from "../composables/useHierarchyDragDrop";
 import { HierarchyMoveTarget, isSameMoveTarget } from "../utils/helper/hierarchyMove";
 
 const emit = defineEmits<{
@@ -35,20 +35,19 @@ const isMac: boolean = detectPlatform() === "mac";
 
 const { entryIndex, tags } = useTagsStore();
 const { getModelContext } = useConfigStore();
-const { draggedData, pendingMove, canDropOn, canStartDrag, createDragData, moveTo, setDragPreview } = useHierarchyDragDrop();
+const { draggedData, pendingMove, canDropOn, canStartDrag, createDragData, dropOn, setDragPreview } = useHierarchyDragDrop();
 
 const item = useTemplateRef<HTMLDivElement>("item");
 
-/** Whether hierarchy items are dragged over this item and it accepts them */
-const isDropTarget = shallowRef<boolean>(false);
+/** What a drop of the hierarchy items dragged over this item would do, `null` if none are or it doesn't accept them */
+const dropMode = shallowRef<HierarchyDropMode | null>(null);
 
-/** Whether the item is part of the running drag, or of the move being saved */
-const isDragged = computed<boolean>(
-  () =>
-    (draggedData.value ?? pendingMove.value?.data)?.items.some(
-      (node) => node.properties.uuid === props.entry.node.properties.uuid,
-    ) ?? false,
-);
+/** Whether the item is part of the running drag, or of the move being saved (a link leaves it in place) */
+const isDragged = computed<boolean>(() => {
+  const data = draggedData.value ?? (pendingMove.value?.mode === "move" ? pendingMove.value.data : null);
+
+  return data?.items.some((node) => node.properties.uuid === props.entry.node.properties.uuid) ?? false;
+});
 
 /** Whether a move into this item is being saved */
 const isSaving = computed<boolean>(() => !!pendingMove.value && isSameMoveTarget(pendingMove.value.target, getMoveTarget()));
@@ -89,18 +88,23 @@ watch(item, (element, _, onCleanup) => {
     cleanups.push(
       dropTargetForElements({
         element,
-        canDrop: ({ source }) => isHierarchyDrag(source.data) && canDropOn(source.data, getMoveTarget()),
-        onDragEnter: () => {
-          isDropTarget.value = true;
+        canDrop: ({ source, input }) =>
+          isHierarchyDrag(source.data) && canDropOn(source.data, getMoveTarget(), getDropMode(input)),
+        getDropEffect: ({ input }) => getDropMode(input),
+        onDragEnter: ({ location }) => {
+          dropMode.value = getDropMode(location.current.input);
+        },
+        onDrag: ({ location }) => {
+          dropMode.value = getDropMode(location.current.input);
         },
         onDragLeave: () => {
-          isDropTarget.value = false;
+          dropMode.value = null;
         },
-        onDrop: ({ source }) => {
-          isDropTarget.value = false;
+        onDrop: ({ source, location }) => {
+          dropMode.value = null;
 
           if (isHierarchyDrag(source.data)) {
-            void moveTo(source.data, getMoveTarget());
+            void dropOn(source.data, getMoveTarget(), getDropMode(location.current.input));
           }
         },
       }),
@@ -147,7 +151,8 @@ function handleItemSelect(event: MouseEvent): void {
       collection: isCollection,
       content: !isCollection,
       'is-dragged': isDragged,
-      'is-drop-target': isDropTarget,
+      'is-drop-target': dropMode !== null,
+      'is-link-target': dropMode === 'link',
       'is-saving': isSaving,
     }"
     :data-node-uuid="props.entry.node.properties.uuid"
@@ -165,7 +170,8 @@ function handleItemSelect(event: MouseEvent): void {
       <div class="tags flex">
         <span v-for="color in tagColors" :key="color" class="tag-dot" :style="{ backgroundColor: color }"></span>
       </div>
-      <i v-if="isCollection" class="icon-chevron-right chevron shrink-0" />
+      <i v-if="dropMode === 'link'" class="icon-link chevron shrink-0" aria-hidden="true" />
+      <i v-else-if="isCollection" class="icon-chevron-right chevron shrink-0" />
     </div>
   </div>
 </template>
@@ -207,6 +213,11 @@ function handleItemSelect(event: MouseEvent): void {
     outline-offset: -2px;
     border-radius: 4px;
     background-color: color-mix(in srgb, var(--p-primary-color) 12%, transparent);
+  }
+
+  /* Linking adds a parent, moving replaces it */
+  &.is-link-target {
+    outline-style: dashed;
   }
 
   /* The selected item is filled with the primary color already */

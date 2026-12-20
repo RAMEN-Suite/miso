@@ -4,8 +4,8 @@ import { canBePartOf, getBaseNodeLabel, getClassifierRef, resolveRelationRef } f
 import { relationRefOf } from "./writePayload";
 
 /**
- * Moving hierarchy items to another parent: the model checks and the graph of the write. Independent of how the move is
- * triggered (drag and drop, cut and paste).
+ * Moving hierarchy items to another parent, or linking them to an additional one: the model checks and the graph of the
+ * write. Independent of how it is triggered (drag and drop, cut and paste).
  *
  * @packageDocumentation
  */
@@ -25,6 +25,21 @@ export interface HierarchyMoveTarget {
   parent: HierarchyNode | null;
   /** The column the target is shown in: the parent's column for an item, the listing column for a column background */
   columnIndex: number;
+}
+
+/**
+ * Whether all items may be linked to the target as an additional parent: the same rules as for a move (see
+ * {@linkcode canMoveTo}), but only into a Collection, since the top level is no parent. The current parent is refused
+ * as well; other parents the items already have are left to the server, which keeps one relation.
+ *
+ * @param {ModelContext} context - The model context.
+ * @param {HierarchyMove} move - The items and where they are listed.
+ * @param {HierarchyMoveTarget} target - The additional parent.
+ * @param {HierarchyPath} path - The current hierarchy path.
+ * @returns {boolean} `true` if the link is allowed.
+ */
+export function canLinkTo(context: ModelContext, move: HierarchyMove, target: HierarchyMoveTarget, path: HierarchyPath): boolean {
+  return target.parent !== null && canMoveTo(context, move, target, path);
 }
 
 /**
@@ -82,6 +97,20 @@ export function canMoveTo(context: ModelContext, move: HierarchyMove, target: Hi
  */
 export function isSameMoveTarget(a: HierarchyMoveTarget, b: HierarchyMoveTarget): boolean {
   return a.columnIndex === b.columnIndex && a.parent?.properties.uuid === b.parent?.properties.uuid;
+}
+
+/**
+ * The graph of a link: the items and the new parent as `unchanged` nodes and each item's `PART_OF` to the new parent
+ * `added`. The current parents stay.
+ *
+ * @param {ModelContext} context - The model context.
+ * @param {HierarchyMove} move - The items, checked with {@linkcode canLinkTo}.
+ * @param {HierarchyNode} parent - The additional parent.
+ * @returns {EditGraph} The graph to save.
+ * @throws {Error} If an item's type can't be resolved.
+ */
+export function toLinkGraph(context: ModelContext, move: HierarchyMove, parent: HierarchyNode): EditGraph {
+  return toMoveGraph(context, { ...move, sourceParent: null }, parent);
 }
 
 /**

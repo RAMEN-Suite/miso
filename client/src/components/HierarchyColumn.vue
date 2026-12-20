@@ -46,7 +46,7 @@ import { dropTargetForElements } from "@atlaskit/pragmatic-drag-and-drop/element
 import { autoScrollForElements } from "@atlaskit/pragmatic-drag-and-drop-auto-scroll/element";
 import { getElementFromPointWithoutHoneypot } from "@atlaskit/pragmatic-drag-and-drop/get-element-from-point-without-honey-pot";
 import type { Input } from "@atlaskit/pragmatic-drag-and-drop/types";
-import { isHierarchyDrag, useHierarchyDragDrop } from "../composables/useHierarchyDragDrop";
+import { getDropMode, HierarchyDropMode, isHierarchyDrag, useHierarchyDragDrop } from "../composables/useHierarchyDragDrop";
 import { HierarchyMoveTarget, isSameMoveTarget } from "../utils/helper/hierarchyMove";
 
 /**
@@ -73,7 +73,7 @@ const { levels, root, multiSelection, path, selectedUuids, clearSelectionFrom, r
   useHierarchyStore();
 const { getTagEntryUuids } = useTagsStore();
 const { getSmartViewScope } = useSmartViewsStore();
-const { pendingMove, canDropOn, moveTo } = useHierarchyDragDrop();
+const { pendingMove, canDropOn, dropOn } = useHierarchyDragDrop();
 
 /** Derived state from the store. Shorthand since multiple use cases in the component */
 const state = computed<LevelState>(() => levels.value[props.index]?.state);
@@ -226,8 +226,11 @@ const canCreateNodes = computed<boolean>(() => scope.value.kind === "top" || sco
 /** Moving items out of or into this column needs a place in the database, like creating. Not while the listing is stale. */
 const canMoveItems = computed<boolean>(() => canCreateNodes.value && !isReloading.value);
 
-/** Whether hierarchy items are dragged over this column (not over one of its Collections) and it accepts them */
-const isDropTarget = shallowRef<boolean>(false);
+/**
+ * What a drop of the hierarchy items dragged over this column (not over one of its Collections) would do, `null` if
+ * none are or it doesn't accept them
+ */
+const dropMode = shallowRef<HierarchyDropMode | null>(null);
 
 /** Whether a move into this column is being saved */
 const isSaving = computed<boolean>(() => !!pendingMove.value && isSameMoveTarget(pendingMove.value.target, getMoveTarget()));
@@ -255,18 +258,22 @@ watch([contentWrapper, scrollPane], ([wrapperElement, scrollElement], _, onClean
           isHierarchyDrag(source.data) &&
           canMoveItems.value &&
           !isOverCollection(input) &&
-          canDropOn(source.data, getMoveTarget()),
-        onDragEnter: () => {
-          isDropTarget.value = true;
+          canDropOn(source.data, getMoveTarget(), getDropMode(input)),
+        getDropEffect: ({ input }) => getDropMode(input),
+        onDragEnter: ({ location }) => {
+          dropMode.value = getDropMode(location.current.input);
+        },
+        onDrag: ({ location }) => {
+          dropMode.value = getDropMode(location.current.input);
         },
         onDragLeave: () => {
-          isDropTarget.value = false;
+          dropMode.value = null;
         },
-        onDrop: ({ source }) => {
-          isDropTarget.value = false;
+        onDrop: ({ source, location }) => {
+          dropMode.value = null;
 
           if (isHierarchyDrag(source.data)) {
-            void moveTo(source.data, getMoveTarget());
+            void dropOn(source.data, getMoveTarget(), getDropMode(location.current.input));
           }
         },
       }),
@@ -833,7 +840,15 @@ function endResize(): void {
       @apply="handleApplyFilters"
       @clear="handleClearFilters"
     />
-    <div ref="content-wrapper" class="content-wrapper" :class="{ 'is-drop-target': isDropTarget, 'is-saving': isSaving }">
+    <div
+      ref="content-wrapper"
+      class="content-wrapper"
+      :class="{
+        'is-drop-target': dropMode !== null,
+        'is-link-target': dropMode === 'link',
+        'is-saving': isSaving,
+      }"
+    >
       <LoadingSpinner v-if="isReloading" :size="20" color="grey" />
       <div
         ref="scroll-pane"
@@ -928,6 +943,10 @@ function endResize(): void {
     outline: 2px solid var(--p-primary-color);
     outline-offset: -2px;
     background-color: color-mix(in srgb, var(--p-primary-color) 8%, transparent);
+  }
+
+  &.is-link-target {
+    outline-style: dashed;
   }
 
   &.is-saving {

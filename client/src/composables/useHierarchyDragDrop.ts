@@ -92,7 +92,7 @@ const dimmedUuids = computed<Set<string>>(() => {
 const ROW_ANIMATION_MS = 200 as const;
 
 /** How long a drag rests on a Collection row before it opens, as Finder's spring loading */
-const SPRING_LOADING_MS = 700 as const;
+const SPRING_LOADING_MS = 750 as const;
 
 /** The rows of a drop that grow in or shrink away while they animate. Only drops animate. */
 const animatedRows = shallowRef<RowAnimation[]>([]);

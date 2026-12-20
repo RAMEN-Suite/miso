@@ -4,7 +4,6 @@ import type { ElementEventPayloadMap } from "@atlaskit/pragmatic-drag-and-drop/e
 import { pointerOutsideOfPreview } from "@atlaskit/pragmatic-drag-and-drop/element/pointer-outside-of-preview";
 import { setCustomNativeDragPreview } from "@atlaskit/pragmatic-drag-and-drop/element/set-custom-native-drag-preview";
 import type { CleanupFn, Input } from "@atlaskit/pragmatic-drag-and-drop/types";
-import { detectPlatform } from "@tanstack/vue-hotkeys";
 import { HierarchyEntry, HierarchyNode, ModelContext } from "../models/types";
 import { useAppStore } from "../store/app";
 import { useConfigStore } from "../store/config";
@@ -40,6 +39,12 @@ interface HierarchyDropTarget {
   canDrop?: (input: Input) => boolean;
   /** The mode while accepted items are dragged over the element, `null` once they leave or are dropped */
   onModeChange: (mode: HierarchyDropMode | null) => void;
+}
+
+/** How a saved drop is reported */
+interface DropOptions {
+  /** No success toast, e.g. for a paste: the cut elements were dimmed, their disappearing is the feedback */
+  silent?: boolean;
 }
 
 /** A move or link that is being saved */
@@ -107,9 +112,10 @@ export function useHierarchyDragDrop() {
    * also ends a multiselection there. Updates the items' number of parents and ends a cut of them.
    *
    * @param {PendingMove} move - What was moved or linked, where to and how.
+   * @param {DropOptions} options - How the drop is reported.
    * @returns {void} This function does not return a value.
    */
-  function applyDrop({ data, target, mode }: PendingMove): void {
+  function applyDrop({ data, target, mode }: PendingMove, options: DropOptions): void {
     const uuids = new Set<string>(data.items.map((item: HierarchyNode) => item.properties.uuid));
     const context: ModelContext = getModelContext();
     // A link adds a parent; a move swaps one, the top level being none
@@ -144,6 +150,10 @@ export function useHierarchyDragDrop() {
     }
 
     forgetCut([...uuids]);
+
+    if (options.silent) {
+      return;
+    }
 
     addToastMessage({
       severity: "success",
@@ -211,7 +221,7 @@ export function useHierarchyDragDrop() {
 
   /**
    * Cuts the multiselection, or else the focused item, for a later paste (see {@linkcode pasteCut}). Not where moving
-   * isn't possible. Replaces an earlier cut.
+   * isn't possible. Replaces an earlier cut. The cut items are dimmed, there is no toast.
    *
    * @returns {void} This function does not return a value.
    */
@@ -223,17 +233,7 @@ export function useHierarchyDragDrop() {
       return;
     }
 
-    const data: HierarchyDragData = createDragData(node, depth);
-    const count: string = data.items.length > 1 ? `${data.items.length} elements. ` : "";
-    const pasteKey: string = detectPlatform() === "mac" ? "⌘V" : "Ctrl+V";
-
-    cutData.value = data;
-    addToastMessage({
-      severity: "info",
-      summary: "Cut",
-      detail: `${count}Select a collection and press ${pasteKey} to move ${data.items.length > 1 ? "them" : "it"} there.`,
-      life: 4000,
-    });
+    cutData.value = createDragData(node, depth);
   }
 
   /**
@@ -244,9 +244,15 @@ export function useHierarchyDragDrop() {
    * @param {HierarchyDragData} data - The drag data.
    * @param {HierarchyMoveTarget} target - Where the items go.
    * @param {HierarchyDropMode} mode - What the drop does.
+   * @param {DropOptions} [options] - How a saved drop is reported.
    * @returns {Promise<void>} Resolves when the drop is saved and shown, or failed.
    */
-  async function dropOn(data: HierarchyDragData, target: HierarchyMoveTarget, mode: HierarchyDropMode): Promise<void> {
+  async function dropOn(
+    data: HierarchyDragData,
+    target: HierarchyMoveTarget,
+    mode: HierarchyDropMode,
+    options: DropOptions = {},
+  ): Promise<void> {
     if (!canDropOn(data, target, mode)) {
       return;
     }
@@ -274,7 +280,7 @@ export function useHierarchyDragDrop() {
       pendingMove.value = null;
     }
 
-    applyDrop(move);
+    applyDrop(move, options);
   }
 
   /**
@@ -350,8 +356,9 @@ export function useHierarchyDragDrop() {
   }
 
   /**
-   * Moves the cut items to the paste target (see {@linkcode getPasteTarget}). A target that doesn't take them keeps
-   * the cut; after the write, successful or not, the cut is over (a failure means it is outdated).
+   * Moves the cut items to the paste target (see {@linkcode getPasteTarget}), without a success toast. A target that
+   * doesn't take them keeps the cut; after the write, successful or not, the cut is over (a failure means it is
+   * outdated).
    *
    * @returns {Promise<void>} Resolves when the move is saved and shown, or failed.
    */
@@ -370,7 +377,7 @@ export function useHierarchyDragDrop() {
       return;
     }
 
-    await dropOn(data, target, "move");
+    await dropOn(data, target, "move", { silent: true });
     forgetCut();
   }
 

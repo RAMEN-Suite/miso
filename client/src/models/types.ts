@@ -172,6 +172,8 @@ export interface WriteResponse {
   deletedOrphans: string[];
   /** The new fingerprints of the touched nodes that still exist, by uuid */
   fingerprints: Record<string, Fingerprint>;
+  /** The touched Collections and Contents: the number of Collections each is part of now, by uuid */
+  parentCounts: Record<string, number>;
   /** The time of the write (ISO 8601, UTC), as stamped into MODIFIED_AT and CREATED_AT */
   stampedAt: string;
 }

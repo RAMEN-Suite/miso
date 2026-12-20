@@ -5,7 +5,7 @@ import { pointerOutsideOfPreview } from "@atlaskit/pragmatic-drag-and-drop/eleme
 import { setCustomNativeDragPreview } from "@atlaskit/pragmatic-drag-and-drop/element/set-custom-native-drag-preview";
 import { getElementFromPointWithoutHoneypot } from "@atlaskit/pragmatic-drag-and-drop/get-element-from-point-without-honey-pot";
 import type { CleanupFn, Input } from "@atlaskit/pragmatic-drag-and-drop/types";
-import { HierarchyEntry, HierarchyNode, ModelContext } from "../models/types";
+import { HierarchyEntry, HierarchyNode, ModelContext, WriteResponse } from "../models/types";
 import { useAppStore } from "../store/app";
 import { useConfigStore } from "../store/config";
 import { useHierarchyStore } from "../store/hierarchy";
@@ -180,38 +180,33 @@ export function useHierarchyDragDrop() {
 
   /**
    * Updates the columns after a saved move or link without refetching: adds the items to the target's column, lets
-   * them shrink out of the source column on a move (see {@linkcode removeFromSource}), updates their number of parents
-   * and ends a cut of them.
+   * them shrink out of the source column on a move (see {@linkcode removeFromSource}), sets the numbers of parents the
+   * write returned and ends a cut of the items.
    *
    * @param {PendingMove} move - What was moved or linked, where to and how.
+   * @param {Record<string, number>} parentCounts - The numbers of parents of the touched nodes after the write, by uuid.
    * @returns {void} This function does not return a value.
    */
-  function applyDrop({ data, target, mode }: PendingMove): void {
+  function applyDrop({ data, target, mode }: PendingMove, parentCounts: Record<string, number>): void {
     const uuids = new Set<string>(data.items.map((item: HierarchyNode) => item.properties.uuid));
     const context: ModelContext = getModelContext();
 
     const sourceDepth: number = getListingDepth(data.sourceParent);
     const targetDepth: number = getListingDepth(target.parent);
-    // Items the open target column already lists were in the target before: the server kept that relation
+    // Items the open target column already lists were in the target before: they don't grow in
     const listedInTarget = new Set<string>(
-      target.parent ? (levels.value[targetDepth]?.entries ?? []).map((entry: HierarchyEntry) => entry.node.properties.uuid) : [],
+      (levels.value[targetDepth]?.entries ?? []).map((entry: HierarchyEntry) => entry.node.properties.uuid),
     );
-    const removedParents: number = mode === "move" && data.sourceParent ? 1 : 0;
-    const items: HierarchyNode[] = data.items.map((item: HierarchyNode) => {
-      const parentCount: number | undefined = item.meta?.parentCount;
 
-      if (parentCount === undefined) {
-        return item;
-      }
+    for (const [uuid, parentCount] of Object.entries(parentCounts)) {
+      setParentCount(uuid, parentCount);
+    }
 
-      const addedParents: number = target.parent && !listedInTarget.has(item.properties.uuid) ? 1 : 0;
-      const newCount: number = parentCount + addedParents - removedParents;
+    const entries: HierarchyEntry[] = data.items.map((item: HierarchyNode) => {
+      const parentCount: number | undefined = parentCounts[item.properties.uuid];
 
-      setParentCount(item.properties.uuid, newCount);
-
-      return { ...item, meta: { ...item.meta, parentCount: newCount } };
+      return toHierarchyEntry(context, parentCount === undefined ? item : { ...item, meta: { ...item.meta, parentCount } });
     });
-    const entries: HierarchyEntry[] = items.map((item: HierarchyNode) => toHierarchyEntry(context, item));
 
     if (mode === "move" && sourceDepth !== -1) {
       animateRows({ kind: "leave", depth: sourceDepth, uuids }, () => removeFromSource(data.sourceParent, uuids));
@@ -315,8 +310,10 @@ export function useHierarchyDragDrop() {
 
     pendingMove.value = move;
 
+    let result: WriteResponse;
+
     try {
-      await api.saveGraph(
+      result = await api.saveGraph(
         mode === "link" && target.parent ? toLinkGraph(context, data, target.parent) : toMoveGraph(context, data, target.parent),
       );
     } catch (error: unknown) {
@@ -333,7 +330,7 @@ export function useHierarchyDragDrop() {
       pendingMove.value = null;
     }
 
-    applyDrop(move);
+    applyDrop(move, result.parentCounts);
 
     return true;
   }

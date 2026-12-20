@@ -53,6 +53,23 @@ const deleteMessage = computed<string>(
     `${subject.value} will be deleted, together with everything inside and all annotations. This can NOT be undone. Are you sure?`,
 );
 
+/** That deleted elements also vanish from the other Collections they are in (a link is not a copy) */
+const linkedMessage = computed<string>(() => {
+  const linked: HierarchyNode[] = nodes.value.filter((node: HierarchyNode) => (node.meta?.parentCount ?? 0) > 1);
+
+  if (linked.length === 0) {
+    return "";
+  }
+
+  if (nodes.value.length === 1) {
+    return `It is in ${linked[0].meta?.parentCount} collections and disappears from all of them.`;
+  }
+
+  return linked.length === 1
+    ? "1 of them is in several collections and disappears from all of them."
+    : `${linked.length} of them are in several collections and disappear from all of them.`;
+});
+
 /** Why nothing was deleted when other data depends on the selection */
 const dependencyMessage = computed<string>(() =>
   nodes.value.length > 1
@@ -122,6 +139,9 @@ function handleCancelClick(): void {
   <div class="content text-center mb-2">
     <p class="my-4">
       {{ deleteMessage }}
+    </p>
+    <p v-if="linkedMessage" class="my-4">
+      {{ linkedMessage }}
     </p>
   </div>
 

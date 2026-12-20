@@ -2,7 +2,7 @@
 
 ## Start the repository
 
-Miso has two packages with their own dependencies: `client/` (Vue 3 with Vite) and `server/` (Express API on Neo4j). Install the Node.js version from `.nvmrc`, then set up the repository root once:
+Miso has two packages with their own dependencies: `client/` (Vue 3 with Vite) and `server/` (Express API on Neo4j). You need Docker with Compose; on Windows, use [WSL](https://learn.microsoft.com/windows/wsl/install) with Docker Desktop and install Node.js inside WSL. Install the Node.js version from `.nvmrc`, then set up the repository root once:
 
 ```bash
 nvm install
@@ -22,7 +22,7 @@ docker compose up --build --watch
 
 `--build` builds the images on the first start and rebuilds them after Dockerfile changes. `--watch` syncs changes in `client/` and `server/` into the running containers (Vite reloads, the server recompiles and restarts) and rebuilds an image when its `package.json` changes.
 
-The editor runs on http://localhost:5173 and sends `/api` to the server (http://localhost:8080), Neo4j on http://localhost:7474 (user `neo4j`, password `neo4jadmin`). `./config` is mounted read-only into the server as `/app/config`; `GUIDELINES_URL` names a file there (default `guidelines.development.json`) or a URL.
+The editor runs on http://localhost:5173 and sends `/api` to the server (http://localhost:8080), Neo4j on http://localhost:7474 (user `neo4j`, password `neo4jadmin`). On the first start, Neo4j needs about a minute before the server starts. `./config` is mounted read-only into the server as `/app/config`; `GUIDELINES_URL` names a file there (default `guidelines.development.json`) or a URL.
 
 ### Without Docker
 

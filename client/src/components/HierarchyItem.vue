@@ -35,7 +35,8 @@ const isMac: boolean = detectPlatform() === "mac";
 
 const { entryIndex, tags } = useTagsStore();
 const { getModelContext } = useConfigStore();
-const { draggedData, pendingMove, canDropOn, canStartDrag, createDragData, dropOn, setDragPreview } = useHierarchyDragDrop();
+const { cutData, draggedData, pendingMove, canDropOn, canStartDrag, createDragData, dropOn, setDragPreview } =
+  useHierarchyDragDrop();
 
 const item = useTemplateRef<HTMLDivElement>("item");
 
@@ -48,6 +49,11 @@ const isDragged = computed<boolean>(() => {
 
   return data?.items.some((node) => node.properties.uuid === props.entry.node.properties.uuid) ?? false;
 });
+
+/** Whether the item is cut and waits for a paste */
+const isCut = computed<boolean>(
+  () => cutData.value?.items.some((node) => node.properties.uuid === props.entry.node.properties.uuid) ?? false,
+);
 
 /** Whether a move into this item is being saved */
 const isSaving = computed<boolean>(() => !!pendingMove.value && isSameMoveTarget(pendingMove.value.target, getMoveTarget()));
@@ -151,6 +157,7 @@ function handleItemSelect(event: MouseEvent): void {
       collection: isCollection,
       content: !isCollection,
       'is-dragged': isDragged,
+      'is-cut': isCut,
       'is-drop-target': dropMode !== null,
       'is-link-target': dropMode === 'link',
       'is-saving': isSaving,
@@ -203,7 +210,8 @@ function handleItemSelect(event: MouseEvent): void {
     }
   }
 
-  &.is-dragged {
+  &.is-dragged,
+  &.is-cut {
     opacity: 0.6;
   }
 

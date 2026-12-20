@@ -73,7 +73,7 @@ const { levels, root, multiSelection, path, selectedUuids, clearSelectionFrom, r
   useHierarchyStore();
 const { getTagEntryUuids } = useTagsStore();
 const { getSmartViewScope } = useSmartViewsStore();
-const { pendingMove, canDropOn, dropOn } = useHierarchyDragDrop();
+const { pendingMove, canDropOn, canMoveFromLevel, dropOn } = useHierarchyDragDrop();
 
 /** Derived state from the store. Shorthand since multiple use cases in the component */
 const state = computed<LevelState>(() => levels.value[props.index]?.state);
@@ -223,8 +223,8 @@ const scope = computed<HierarchyScope>(() => {
  * There is no place to put it in the database and no reliable validation possible */
 const canCreateNodes = computed<boolean>(() => scope.value.kind === "top" || scope.value.kind === "children");
 
-/** Moving items out of or into this column needs a place in the database, like creating. Not while the listing is stale. */
-const canMoveItems = computed<boolean>(() => canCreateNodes.value && !isReloading.value);
+/** Whether items may be moved out of or into this column, see `canMoveFromLevel` */
+const canMoveItems = computed<boolean>(() => canMoveFromLevel(props.index));
 
 /**
  * What a drop of the hierarchy items dragged over this column (not over one of its Collections) would do, `null` if

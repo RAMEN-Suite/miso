@@ -35,7 +35,7 @@ const {
   updatePath,
 } = useHierarchyStore();
 const { deleteSelection } = useDeleteHierarchySelection();
-const { draggedData, isMoving, registerDragMonitor } = useHierarchyDragDrop();
+const { cutData, draggedData, isMoving, cutSelection, forgetCut, pasteCut, registerDragMonitor } = useHierarchyDragDrop();
 const { getSmartView } = useSmartViewsStore();
 const { getTag } = useTagsStore();
 
@@ -68,7 +68,7 @@ useEventListener(window, "beforeunload", (event: BeforeUnloadEvent) => {
 
 // Hotkeys only fire while the focus is inside the columns (not in their search inputs) and no modal is open
 const canUseHotkeys = (): boolean => openModals.value.length === 0;
-const canUseMultiSelectionHotkeys = (): boolean => canUseHotkeys() && !!multiSelection.value;
+const canUseEscapeHotkey = (): boolean => canUseHotkeys() && (!!multiSelection.value || !!cutData.value);
 const canUseDeleteHotkeys = (): boolean =>
   canUseHotkeys() &&
   !hasPendingUpdates.value &&
@@ -76,11 +76,16 @@ const canUseDeleteHotkeys = (): boolean =>
   !isMoving.value &&
   (!!multiSelection.value || path.value.length > 0);
 
+// Cut and paste: the keyboard way to move
+const canUseCutHotkeys = (): boolean => canUseHotkeys() && !hasPendingUpdates.value && !draggedData.value && !isMoving.value;
+
 const hotkeyOptions = { target: columnsContainer, ignoreInputs: true };
 
-useHotkey("Escape", () => clearMultiSelection(), { ...hotkeyOptions, enabled: canUseMultiSelectionHotkeys });
+useHotkey("Escape", () => handleEscape(), { ...hotkeyOptions, enabled: canUseEscapeHotkey });
 useHotkey("Delete", () => deleteSelection(), { ...hotkeyOptions, enabled: canUseDeleteHotkeys });
 useHotkey("Mod+A", () => handleSelectAll(), { ...hotkeyOptions, enabled: canUseHotkeys });
+useHotkey("Mod+X", () => cutSelection(), { ...hotkeyOptions, enabled: canUseCutHotkeys });
+useHotkey("Mod+V", () => void pasteCut(), { ...hotkeyOptions, enabled: () => canUseCutHotkeys() && !!cutData.value });
 
 useScroll(columnsContainer, { onStop: releaseTrackWidth });
 
@@ -116,6 +121,20 @@ async function applyScrollingBehaviour(): Promise<void> {
   scrollToLastColumn("smooth");
 }
 
+function handleBreadcrumbItemClick(data: { index: number; uuid: string }): void {
+  updatePath(path.value.slice(0, data.index + 1));
+}
+
+/**
+ * Ends the multiselection and the cut.
+ *
+ * @returns {void} This function does not return any value.
+ */
+function handleEscape(): void {
+  clearMultiSelection();
+  forgetCut();
+}
+
 /**
  * Selects all loaded entries of the column holding the multiselection, or else of the column the
  * keyboard focus is in.
@@ -134,10 +153,6 @@ function handleSelectAll(): void {
   if (column && !Number.isNaN(depth)) {
     selectAll(depth);
   }
-}
-
-function handleBreadcrumbItemClick(data: { index: number; uuid: string }): void {
-  updatePath(path.value.slice(0, data.index + 1));
 }
 
 /**

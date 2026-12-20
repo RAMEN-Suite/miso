@@ -10,12 +10,13 @@ import { relationRefOf } from "./writePayload";
  * @packageDocumentation
  */
 
-/** Items of one column that are moved together, and where they come from */
+/**
+ * Items of one listing that are moved together, and where they come from. No column index: with cut and paste, the
+ * columns may have changed until the move.
+ */
 export interface HierarchyMove {
   items: HierarchyNode[];
-  /** The column the items are listed in */
-  sourceDepth: number;
-  /** The parent the items are listed under in that column, `null` for the top level */
+  /** The parent the items are listed under, `null` for the top level */
   sourceParent: HierarchyNode | null;
 }
 
@@ -67,8 +68,8 @@ export function canMoveTo(context: ModelContext, move: HierarchyMove, target: Hi
     return false;
   }
 
-  // The columns right of a moved path item list its descendants
-  if (target.columnIndex > move.sourceDepth && isMoved(path[move.sourceDepth])) {
+  // The path items left of the target's column are its ancestors
+  if (path.slice(0, target.columnIndex).some(isMoved)) {
     return false;
   }
 

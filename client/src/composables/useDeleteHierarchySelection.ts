@@ -6,6 +6,7 @@ import { useTagsStore } from "../store/tags";
 import { BASE_MODAL_PROPS } from "../config/modals";
 import { HierarchyNode } from "../models/types";
 import NodeDeleteModal from "../components/NodeDeleteModal.vue";
+import { useHierarchyDragDrop } from "./useHierarchyDragDrop";
 
 /** The items to delete and the column they live in. */
 interface DeletionTarget {
@@ -25,6 +26,7 @@ export function useDeleteHierarchySelection() {
   const { addToastMessage, createModalInstance, destroyModalInstance } = useAppStore();
   const { hasPendingUpdates, multiSelection, path, removeEntriesFromLevel, updatePath } = useHierarchyStore();
   const { removeItemsFromAllTags } = useTagsStore();
+  const { forgetCut } = useHierarchyDragDrop();
 
   /**
    * Asks for confirmation and deletes the current selection. Does nothing without a selection or while a save is
@@ -77,7 +79,7 @@ export function useDeleteHierarchySelection() {
   }
 
   /**
-   * Removes the deleted items from their column and from all tags, and focuses the parent. The path is cut at the
+   * Removes the deleted items from their column, from all tags and from a cut, and focuses the parent. The path is cut at the
    * column, since its item there was part of the deleted selection.
    *
    * @param {DeletionTarget} target - What was deleted.
@@ -91,6 +93,7 @@ export function useDeleteHierarchySelection() {
 
     removeEntriesFromLevel(target.depth, deletedUuids);
     removeItemsFromAllTags(deletedUuids);
+    forgetCut(deletedUuids);
     updatePath(path.value.slice(0, target.depth));
   }
 

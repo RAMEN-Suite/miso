@@ -23,6 +23,7 @@ import { formatFinding, type ParsedMisoConfig } from "../schemas/misoConfig.sche
 import { collectConfigWarnings } from "../utils/helper/configChecks";
 import { BASE_NODE_REF } from "../config/ramen";
 import {
+  canBePartOf,
   createModelContext,
   findShape,
   getClassifierRef,
@@ -42,16 +43,12 @@ import {
   type MissingReference,
   refersToEntities,
   requiresReferences,
-  resolveDeclaredRelationRef,
   shapeRefOf,
 } from "../utils/helper/modelHelper";
 import { toEditorAppearance } from "../utils/helper/appearance";
 
 /** Group for annotation types without a configured `group`.*/
 const DEFAULT_ANNOTATION_GROUP = "other" as const;
-
-/** The RAMEN base relation that places a Collection or Content in a Collection */
-const PART_OF = "PART_OF";
 
 const { initializeFilter } = useFilterStore();
 /**
@@ -319,7 +316,7 @@ export function useConfigStore() {
     const context: ModelContext = getModelContext();
 
     return getRefinements(context, baseNodeRef)
-      .filter(({ ref }) => !partOfRef || resolveDeclaredRelationRef(context, ref, PART_OF, partOfRef).ref !== null)
+      .filter(({ ref }) => !partOfRef || canBePartOf(context, ref, partOfRef))
       .map(({ ref }) => getNodeTypeOption(context, ref))
       .toSorted((a, b) => a.name.localeCompare(b.name));
   }

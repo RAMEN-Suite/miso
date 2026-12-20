@@ -39,7 +39,7 @@ import { resolveNodeIcon } from "../config/icons.ts";
 import RAMENNodeIcon from "./RAMENNodeIcon.vue";
 import { FIXED_FOOTER_MODAL_PROPS } from "../config/modals.ts";
 import LoadingSpinner from "./LoadingSpinner.vue";
-import { getAttributeConfig, getClassifierRef, isList, requiresParent } from "../utils/helper/modelHelper";
+import { canBePartOf, getAttributeConfig, getClassifierRef, isList } from "../utils/helper/modelHelper";
 import { SYSTEM_ATTRIBUTE_DISPLAY, SYSTEM_ATTRIBUTES } from "../config/systemAttributes";
 
 /**
@@ -129,7 +129,7 @@ const addMenuItems = computed<NodeMenuItem[]>(() => {
     .map(({ kind, baseNodeRef }) => ({
       icon: resolveNodeIcon({ classifierRef: baseNodeRef, nodeLabels: [] }),
       items: getNodeTypeOptions(baseNodeRef, partOfRef)
-        .filter((nodeType) => parentCollection.value !== null || !requiresParent(getModelContext(), nodeType.classifierRef))
+        .filter((nodeType) => parentCollection.value !== null || canBePartOf(getModelContext(), nodeType.classifierRef, null))
         .map((nodeType) => ({
           label: nodeType.name,
           icon: resolveNodeIcon(nodeType),

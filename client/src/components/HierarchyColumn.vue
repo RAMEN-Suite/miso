@@ -377,6 +377,8 @@ function openCreateModal(kind: "Collection" | "Content", nodeType: NodeTypeOptio
           return;
         }
 
+        created.meta = { parentCount: parentCollection.value ? 1 : 0 };
+
         // Add to top of list (should be visible directly) and focus it
         entries.value.unshift(createEntryFromNode(created));
         selectItem(created, props.index);

@@ -47,7 +47,8 @@ export function canLinkTo(context: ModelContext, move: HierarchyMove, target: Hi
 /**
  * Whether all items of a move may go to the target: the model allows each of them there (see {@linkcode canBePartOf}),
  * the target is a Collection other than the current parent and the items themselves, and it isn't shown below a moved
- * item. Cycles through items that aren't shown are left to the server.
+ * item. The top level only takes items without another parent: a move replaces one parent, so the others would stay.
+ * Cycles through items that aren't shown are left to the server.
  *
  * @param {ModelContext} context - The model context.
  * @param {HierarchyMove} move - The items and where they come from.
@@ -70,6 +71,10 @@ export function canMoveTo(context: ModelContext, move: HierarchyMove, target: Hi
 
   // The path items left of the target's column are its ancestors
   if (path.slice(0, target.columnIndex).some(isMoved)) {
+    return false;
+  }
+
+  if (!target.parent && move.items.some((item) => (item.meta?.parentCount ?? 0) > 1)) {
     return false;
   }
 

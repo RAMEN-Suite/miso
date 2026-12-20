@@ -536,6 +536,31 @@ function createStore() {
     }
 
     /**
+     * Shows a changed number of parents of a node (after a move or link) everywhere it is held: in the columns, the
+     * path, the multiselection and the focus pane.
+     *
+     * @param {string} uuid - The node's uuid.
+     * @param {number} parentCount - Its number of parents.
+     * @returns {void} This function does not return a value.
+     */
+    function setParentCount(uuid: string, parentCount: number): void {
+      const focusNode: HierarchyNode | undefined =
+        focus.value?.kind === "collection" ? focus.value.collection : focus.value?.content;
+      const nodes: HierarchyNode[] = [
+        ...findEntriesInHierarchy(uuid).map((entry: HierarchyEntry) => entry.node),
+        ...path.value,
+        ...(multiSelection.value?.items ?? []),
+        ...(focusNode ? [focusNode] : []),
+      ];
+
+      for (const node of nodes) {
+        if (node.properties.uuid === uuid) {
+          node.meta = { ...node.meta, parentCount };
+        }
+      }
+    }
+
+    /**
      * Switches the listing to another root (the database hierarchy or a tag) and
      * clears the current selection.
      *
@@ -689,6 +714,7 @@ function createStore() {
       selectAll,
       selectItem,
       selectRange,
+      setParentCount,
       setRoot,
       toggleItem,
       updatePath,

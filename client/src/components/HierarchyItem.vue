@@ -49,6 +49,13 @@ const isDimmed = computed<boolean>(() => isItemDimmed(props.entry.node.propertie
 const isSaving = computed<boolean>(() => isSavingInto(getMoveTarget()));
 
 const isCollection = computed<boolean>(() => props.entry.meta.baseLabel === "Collection");
+
+/** The number of Collections the item is in, if more than one (it is linked) */
+const linkedCount = computed<number | null>(() => {
+  const parentCount: number = props.entry.node.meta?.parentCount ?? 0;
+
+  return parentCount > 1 ? parentCount : null;
+});
 const icon = computed<IconSpec>(() => resolveNodeIcon(props.entry.node));
 const tagColors = computed<string[]>(() => {
   const tagUuids: string[] = entryIndex.value.get(props.entry.node.properties.uuid) ?? [];
@@ -148,6 +155,16 @@ function handleItemSelect(event: MouseEvent): void {
           {{ displayText }}
         </div>
       </div>
+      <span
+        v-if="linkedCount !== null"
+        class="linked flex items-center shrink-0"
+        role="img"
+        :title="`In ${linkedCount} collections`"
+        :aria-label="`In ${linkedCount} collections`"
+      >
+        <i class="icon-folders" aria-hidden="true" />
+        <span class="linked-count" aria-hidden="true">{{ linkedCount }}</span>
+      </span>
       <div class="tags flex">
         <span v-for="color in tagColors" :key="color" class="tag-dot" :style="{ backgroundColor: color }"></span>
       </div>
@@ -175,7 +192,8 @@ function handleItemSelect(event: MouseEvent): void {
     color: var(--p-primary-contrast-color);
 
     .label,
-    .chevron {
+    .chevron,
+    .linked {
       color: inherit;
     }
 
@@ -249,8 +267,19 @@ function handleItemSelect(event: MouseEvent): void {
   }
 }
 
-.chevron {
+.chevron,
+.linked {
   font-size: 0.75rem;
   color: hsl(0, 0%, 45%);
+}
+
+.linked {
+  gap: 2px;
+
+  .linked-count {
+    font-size: 0.7rem;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
 }
 </style>

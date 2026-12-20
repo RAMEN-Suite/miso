@@ -37,6 +37,7 @@ import {
 import { shapeIconOf } from "../utils/elementIcons";
 import { useTimedHighlight } from "../state/useTimedHighlight";
 import { isShownAtField, type FindingField } from "../utils/findingFields";
+import { NOT_CONFIGURED_HINT } from "../utils/glossary";
 import { MEDIUM_ICONS } from "../utils/media";
 import { EMPTY_ENTRY_PT, withEmptySuggestion } from "../utils/selectEntries";
 import AttributeTable from "./AttributeTable.vue";
@@ -228,6 +229,13 @@ function setTextStyle<K extends keyof TextAnnotationAppearance>(key: K, value: T
     <FormHeader>
       <h2 class="text-xl font-semibold flex items-center gap-2">
         <IconView v-if="icon" :spec="icon" :size="20" class="text-slate-500" />{{ shape.type }}
+        <i
+          v-if="!entry"
+          class="icon-circle-dashed text-base text-slate-400"
+          role="img"
+          :aria-label="NOT_CONFIGURED_HINT"
+          :title="NOT_CONFIGURED_HINT"
+        />
       </h2>
       <p class="text-sm text-slate-500">
         Annotation shape on
@@ -241,23 +249,18 @@ function setTextStyle<K extends keyof TextAnnotationAppearance>(key: K, value: T
       </p>
     </FormHeader>
 
-    <div v-if="mapping || !entry" class="flex flex-col gap-2">
-      <div
-        v-if="mapping"
-        class="flex items-center gap-2 rounded px-3 py-2 border-l-4 border-blue-500 bg-blue-50 text-sm text-blue-900"
-      >
-        <i class="icon-info shrink-0" />
-        <span class="flex-1">
-          Mapped to the native type
-          <ElementLink :to="{ kind: 'textEditor', focus: shapeRef }"
-            ><code>{{ mapping.native }}</code></ElementLink
-          >: extent, group and icon come from it.
-        </span>
-        <TermHint term="native" />
-      </div>
-      <p v-if="!entry" class="text-sm text-slate-500">
-        Not configured yet. Changing a setting creates its entry. <TermHint term="entry" />
-      </p>
+    <div
+      v-if="mapping"
+      class="flex items-center gap-2 rounded px-3 py-2 border-l-4 border-blue-500 bg-blue-50 text-sm text-blue-900"
+    >
+      <i class="icon-info shrink-0" />
+      <span class="flex-1">
+        Mapped to the native type
+        <ElementLink :to="{ kind: 'textEditor', focus: shapeRef }"
+          ><code>{{ mapping.native }}</code></ElementLink
+        >: extent, group and icon come from it.
+      </span>
+      <TermHint term="native" />
     </div>
 
     <FindingList :findings="topFindings" :highlighted="highlightedFinding" with-path />

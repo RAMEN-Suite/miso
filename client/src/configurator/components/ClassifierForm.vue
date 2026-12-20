@@ -16,6 +16,7 @@ import { useConfigDraft } from "../state/useConfigDraft";
 import { attributeRowsOf, type AttributeRow } from "../utils/attributes";
 import { editClassifierEntry, setContentMedium, setSystemAttribute, withKey, type ClassifierEntry } from "../utils/configUpdate";
 import { classifierIconOf } from "../utils/elementIcons";
+import { NOT_CONFIGURED_HINT } from "../utils/glossary";
 import IconSpecInputField from "./IconSpecInput.vue";
 import { MEDIUM_ICONS } from "../utils/media";
 import AttributeTable from "./AttributeTable.vue";
@@ -202,15 +203,18 @@ function setSystem(row: AttributeRow, system: SystemAttribute | undefined): void
     <FormHeader>
       <h2 class="text-xl font-semibold flex items-center gap-2">
         <IconView v-if="icon" :spec="icon" :size="20" class="text-slate-500" />{{ name }}
+        <i
+          v-if="!entry"
+          class="icon-circle-dashed text-base text-slate-400"
+          role="img"
+          :aria-label="NOT_CONFIGURED_HINT"
+          :title="NOT_CONFIGURED_HINT"
+        />
       </h2>
       <p class="text-sm text-slate-500">
         <code class="text-xs">{{ classifierRef }}</code> <CopyButton :text="classifierRef" />
       </p>
     </FormHeader>
-
-    <p v-if="!entry" class="text-sm text-slate-500">
-      Not configured yet. Changing a setting creates its entry. <TermHint term="entry" />
-    </p>
 
     <FindingList :findings="topFindings" :highlighted="highlightedFinding" />
 

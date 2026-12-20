@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { InputText, Button, SplitButton, useDialog } from "primevue";
+import { InputText, Button, Menu, useDialog } from "primevue";
 import { DynamicDialogInstance } from "primevue/dynamicdialogoptions";
 import { useHierarchyStore } from "../store/hierarchy";
 import HierarchyItem from "./HierarchyItem.vue";
@@ -26,11 +26,11 @@ import { useSmartViewsStore } from "../store/smartViews";
 import { useConfigStore } from "../store/config";
 import FilterableMenu from "./FilterableMenu.vue";
 import FilterPopover from "./FilterPopover.vue";
-import { computed, nextTick, onMounted, ref, useTemplateRef, watch, WritableComputedRef } from "vue";
+import { computed, nextTick, ref, useTemplateRef, watch, WritableComputedRef } from "vue";
 import { useAppStore } from "../store/app";
 import { until, useDebounceFn, useEventListener, useInfiniteScroll } from "@vueuse/core";
 import { useIsScrolling } from "../composables/useIsScrolling";
-import { useHotkey } from "@tanstack/vue-hotkeys";
+import { detectPlatform, useHotkey } from "@tanstack/vue-hotkeys";
 import { useHierarchyChildren } from "../composables/useHierarchyChildren";
 import { FETCH_DELAY } from "../config/constants";
 import CreateCollectionModal from "./CreateCollectionModal.vue";
@@ -56,6 +56,9 @@ interface NodeMenuItem extends Omit<MenuItem, "icon" | "items"> {
   icon?: string | IconSpec;
   items?: NodeMenuItem[];
 }
+
+/** Formats the counts in the column footer with the user's thousands separator ("1.234" in German) */
+const COUNT_FORMAT = new Intl.NumberFormat();
 
 const props = defineProps<{
   index: number;
@@ -107,7 +110,7 @@ const searchInput: WritableComputedRef<string> = computed({
 
 const addMenu = useTemplateRef<InstanceType<typeof FilterableMenu>>("add-menu");
 const filterPopover = useTemplateRef<InstanceType<typeof FilterPopover>>("filter-popover");
-const sortButton = useTemplateRef<{ $el: HTMLElement }>("sort-button");
+const sortMenu = useTemplateRef<InstanceType<typeof Menu>>("sort-menu");
 
 /** The parent of new nodes: the active item of the previous column, always a Collection (Contents have no columns) */
 const parentCollection = computed<HierarchyNode | null>(() => levels.value[props.index - 1]?.activeItem ?? null);
@@ -185,6 +188,11 @@ const entries: WritableComputedRef<HierarchyEntry[]> = computed({
     }
   },
 });
+
+/** The footer text, like Finder's status bar: loaded entries of all matching entries */
+const countLabel = computed<string>(
+  () => `${COUNT_FORMAT.format(entries.value.length)} of ${COUNT_FORMAT.format(state.value.pagination?.totalRecords ?? 0)}`,
+);
 
 const isLoading = computed<boolean>(() => state.value.isLoading);
 
@@ -324,17 +332,6 @@ async function refetchAfterQueryChange(): Promise<void> {
   await fetchFirstPage();
 }
 
-// PrimeVue's `pt` option does not reliably reach the SplitButton's internal dropdown/main buttons,
-// so the width is set on the DOM node directly.
-onMounted(() => {
-  const dropdownButton: HTMLButtonElement | null = sortButton.value?.$el.querySelector(".p-splitbutton-dropdown") ?? null;
-
-  if (dropdownButton) {
-    dropdownButton.style.width = "15px";
-    dropdownButton.style.padding = "1px";
-  }
-});
-
 /**
  * Opens the modal for creating a Collection or Content of the given type in this column.
  *
@@ -435,14 +432,38 @@ async function handleApplyFilters(updatedFilters: FilterSpec): Promise<void> {
   await refetchAfterQueryChange();
 }
 
-async function handleChangeSortOrderClick(): Promise<void> {
+/**
+ * Opens the sort menu. Alt-click (Option on macOS) reverses the sort order right away instead.
+ *
+ * @param {MouseEvent} event - The click, used for the modifier and to anchor the menu.
+ * @returns {void} This function does not return a value.
+ */
+function handleSortButtonClick(event: MouseEvent): void {
   const level: Level | undefined = levels.value[props.index];
 
-  if (!level) {
+  if (event.altKey && level) {
+    void handleSortOrderChange(level.query.sort.order === "asc" ? "desc" : "asc");
+
     return;
   }
 
-  level.query.sort = { ...level.query.sort, order: level.query.sort.order === "asc" ? "desc" : "asc" };
+  sortMenu.value?.toggle(event);
+}
+
+/**
+ * Switches the sort order of this column and refetches the first page.
+ *
+ * @param {"asc" | "desc"} order - The new order.
+ * @returns {Promise<void>} Resolves when the first page is loaded.
+ */
+async function handleSortOrderChange(order: "asc" | "desc"): Promise<void> {
+  const level: Level | undefined = levels.value[props.index];
+
+  if (!level || level.query.sort.order === order) {
+    return;
+  }
+
+  level.query.sort = { ...level.query.sort, order };
 
   await refetchAfterQueryChange();
 }
@@ -491,9 +512,27 @@ const sortMenuItems = computed<MenuItem[]>(() => {
     command: () => void handleSortTargetChange(option.value),
   });
   const { main, others } = sortTargetOptions.value;
+  const order: "asc" | "desc" = levels.value[props.index]?.query.sort.order ?? "asc";
+  // Like the "Sort By" menus of macOS: what to sort by first, the direction at the end
+  const orderItems: MenuItem[] = [
+    {
+      label: "Ascending",
+      leadingIcon: "icon-arrow-down-narrow-wide",
+      selected: order === "asc",
+      command: () => void handleSortOrderChange("asc"),
+    },
+    {
+      label: "Descending",
+      leadingIcon: "icon-arrow-up-narrow-wide",
+      selected: order === "desc",
+      command: () => void handleSortOrderChange("desc"),
+    },
+  ];
 
-  return [...main.map(toItem), ...(others.length > 0 ? [{ separator: true }, ...others.map(toItem)] : [])];
+  return [...main.map(toItem), ...others.map(toItem), { separator: true }, ...orderItems];
 });
+
+const sortButtonTitle: string = `Sort the listing. ${detectPlatform() === "mac" ? "Option" : "Alt"}-click to reverse the order`;
 
 /**
  * Switches what this column is sorted by and refetches the first page.
@@ -756,35 +795,35 @@ function endResize(): void {
       <InputText
         v-model="searchInput"
         size="small"
-        class="w-full"
+        class="search-input w-full"
         spellcheck="false"
         placeholder="Search..."
         title="Filter by name or text"
         @update:model-value="debouncedRefetchAfterQueryChange"
       />
-      <Button size="small" severity="secondary" title="Filter the listing" class="shrink-0" @click="toggleFilterPopover">
+      <Button size="small" severity="secondary" text title="Filter the listing" class="shrink-0" @click="toggleFilterPopover">
         <i class="icon-filter" :class="{ 'filter-active': hasActiveFilters }" />
       </Button>
-      <SplitButton
-        ref="sort-button"
+      <Button
         size="small"
         severity="secondary"
-        dropdown-icon="icon-chevron-down"
-        :icon="`icon-arrow-${levels[props.index].query.sort.order === 'asc' ? 'down' : 'up'}-narrow-wide`"
-        :model="sortMenuItems"
+        text
         class="shrink-0"
-        :button-props="{ title: 'Change sort direction' }"
-        :menu-button-props="{ title: 'Choose what to sort by' }"
-        @click="handleChangeSortOrderClick"
-      >
+        :icon="`icon-arrow-${levels[props.index].query.sort.order === 'asc' ? 'down' : 'up'}-narrow-wide`"
+        :title="sortButtonTitle"
+        :aria-label="sortButtonTitle"
+        aria-haspopup="true"
+        @click="handleSortButtonClick"
+      />
+      <Menu ref="sort-menu" :model="sortMenuItems" popup>
         <template #item="{ item, props: itemProps }">
-          <a v-bind="itemProps.action" :title="item.title">
+          <a v-bind="itemProps.action" :class="{ 'is-selected': item.selected }" :title="item.title">
             <i v-if="item.leadingIcon" v-bind="itemProps.icon" :class="item.leadingIcon" aria-hidden="true"></i>
             <span v-bind="itemProps.label">{{ item.label }}</span>
-            <i v-if="item.selected" v-bind="itemProps.icon" class="icon-check ml-auto" aria-label="Selected"></i>
+            <span v-if="item.selected" class="sr-only">(selected)</span>
           </a>
         </template>
-      </SplitButton>
+      </Menu>
     </div>
     <FilterPopover
       ref="filter-popover"
@@ -844,12 +883,10 @@ function endResize(): void {
       </FilterableMenu>
     </div>
     <div class="footer">
-      <div class="count text-xs text-right pr-4">{{ entries.length }}/{{ state.pagination?.totalRecords ?? 0 }}</div>
+      <div class="count">{{ countLabel }}</div>
     </div>
   </div>
-  <div ref="resizer" class="resizer" title="Hold down mouse and drag to resize column">
-    <div class="handle"></div>
-  </div>
+  <div ref="resizer" class="resizer" title="Hold down mouse and drag to resize column"></div>
 </template>
 
 <style scoped>
@@ -858,30 +895,68 @@ function endResize(): void {
   width: 220px;
 }
 
+/*
+ * Finder-like divider: a 1px line. The grab area is wider than the line and overlaps the columns' padding,
+ * so the columns sit only a hairline apart.
+ */
 .resizer {
-  padding: 10px 0;
-  background-color: var(--p-splitter-gutter-background);
-  width: 7px;
-  cursor: col-resize;
+  position: relative;
+  z-index: 1;
   flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  width: 7px;
+  margin: 0 -3px;
+  cursor: col-resize;
 
-  .handle {
-    width: 3px;
-    border-radius: 5px;
-    background-color: rgb(143, 143, 143);
-    height: 50px;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0 3px;
+    background-color: var(--p-content-border-color);
+    transition: background-color 150ms;
+  }
+
+  &:hover::before {
+    background-color: var(--p-primary-color);
   }
 }
 
-.header > * {
-  min-width: 0;
+.header {
+  margin-bottom: 0.375rem;
+
+  > * {
+    min-width: 0;
+  }
 }
 
 .filter-active {
   color: var(--p-primary-color);
+}
+
+/* The active sort options get the tinted background of the sidebar's active rows */
+.is-selected {
+  border-radius: var(--p-menu-item-border-radius);
+  background-color: color-mix(in srgb, var(--p-primary-color) 15%, transparent);
+}
+
+/* Underline only, like the search field of FilterableMenu */
+.search-input {
+  border-top: none;
+  border-right: none;
+  border-left: none;
+  border-radius: 0;
+  background-color: transparent;
+  box-shadow: none;
+}
+
+/* Like Finder's status bar */
+.footer {
+  padding-top: 0.25rem;
+
+  .count {
+    font-size: 0.75rem;
+    text-align: center;
+    color: var(--p-text-muted-color);
+  }
 }
 
 .content-wrapper {

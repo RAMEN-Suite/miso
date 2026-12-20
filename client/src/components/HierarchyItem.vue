@@ -140,7 +140,7 @@ function handleItemSelect(event: MouseEvent): void {
     <div class="body flex items-center gap-2">
       <RAMENNodeIcon :spec="icon" class="node-icon shrink-0" />
       <div class="text-and-labels grow min-w-0">
-        <div class="label" :class="{ 'font-bold': isCollection }">
+        <div class="label" :class="{ 'font-semibold': isCollection }">
           {{ displayText }}
         </div>
       </div>
@@ -155,21 +155,31 @@ function handleItemSelect(event: MouseEvent): void {
 </template>
 
 <style scoped>
+/* Finder-like selection pills: inset, rounded, no separators between the rows */
 .hierarchy-item {
-  border-bottom: 1px solid var(--p-surface-200);
+  margin: 0 4px 1px;
+  border-radius: 6px;
   cursor: pointer;
 
   &:hover {
-    background-color: var(--p-surface-200);
+    background-color: var(--p-surface-100);
   }
 
   &.unemphasized {
     background-color: var(--p-surface-200);
+
+    &:hover {
+      background-color: var(--p-surface-300);
+    }
   }
 
   &.emphasized {
     background-color: var(--p-primary-color);
     color: var(--p-primary-contrast-color);
+
+    &:hover {
+      background-color: var(--p-primary-hover-color);
+    }
 
     .label,
     .chevron,

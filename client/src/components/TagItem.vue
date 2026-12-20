@@ -9,16 +9,16 @@ import { Tag } from "../models/types";
 import { normalizeTagColor } from "../config/tags";
 import { dropTargetForElements } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
 import { HierarchyDragData, isHierarchyDrag } from "../composables/useHierarchyDragDrop";
-import { useAppStore } from "../store/app";
 
 const props = defineProps<{
   tag: DeepReadonly<Tag>;
   isActive: boolean;
+  /** Color dot only, for the collapsed sidebar */
+  compact?: boolean;
 }>();
 
 const emit = defineEmits<(e: "select" | "delete") => void>();
 
-const { addToastMessage } = useAppStore();
 const { addItemsToTag, getTagsForItem, updateTag } = useTagsStore();
 
 const row = useTemplateRef<HTMLDivElement>("row");
@@ -166,7 +166,7 @@ function startRename(): void {
 }
 
 /**
- * Assigns the tag to the dragged items that don't carry it yet and confirms it in a toast.
+ * Assigns the tag to the dragged items that don't carry it yet.
  *
  * @param {HierarchyDragData} data - The drag data.
  * @returns {void} This function does not return any value.
@@ -179,12 +179,6 @@ function tagItems(data: HierarchyDragData): void {
   }
 
   addItemsToTag({ tagUuid: props.tag.uuid, itemUuids });
-  addToastMessage({
-    severity: "success",
-    summary: "Tagged",
-    detail: itemUuids.length > 1 ? `${itemUuids.length} elements · “${props.tag.label}”` : `“${props.tag.label}”`,
-    life: 2000,
-  });
 }
 </script>
 
@@ -193,7 +187,7 @@ function tagItems(data: HierarchyDragData): void {
     <div
       ref="row"
       class="nav-item flex items-center gap-2 p-1"
-      :class="{ active: props.isActive, 'is-drop-target': isDropTarget }"
+      :class="{ active: props.isActive, 'is-drop-target': isDropTarget, compact: props.compact }"
       :style="{ '--tag-color': color }"
       role="link"
       tabindex="0"
@@ -203,7 +197,10 @@ function tagItems(data: HierarchyDragData): void {
       @keydown.enter.self="emit('select')"
       @keydown.space.self="emit('select')"
     >
+      <!-- Collapsed, the dot is the row's only content, so a click selects the tag instead of changing its colour -->
+      <span v-if="props.compact" class="tag-dot shrink-0" :style="{ backgroundColor: color }"></span>
       <button
+        v-else
         type="button"
         class="tag-dot shrink-0"
         :style="{ backgroundColor: color }"
@@ -213,7 +210,7 @@ function tagItems(data: HierarchyDragData): void {
       ></button>
 
       <input
-        v-if="isRenaming"
+        v-if="isRenaming && !props.compact"
         :ref="focusRenameInput"
         v-model="renameDraft"
         class="rename-input text-sm grow min-w-0"
@@ -223,11 +220,10 @@ function tagItems(data: HierarchyDragData): void {
         @keydown="handleRenameKeydown"
       />
       <span
-        v-else
+        v-else-if="!props.compact"
         role="button"
         tabindex="0"
         class="text-sm grow min-w-0 text-ellipsis overflow-hidden whitespace-nowrap select-none"
-        :style="{ color: props.isActive ? color : 'inherit' }"
         :title="`Show everything tagged ${props.tag.label}. Double-click to rename`"
         @dblclick="startRename"
         @keydown.enter="startRename"
@@ -237,6 +233,7 @@ function tagItems(data: HierarchyDragData): void {
       </span>
 
       <Button
+        v-if="!props.compact"
         class="row-action"
         icon="icon-ellipsis-vertical"
         severity="secondary"
@@ -256,18 +253,24 @@ function tagItems(data: HierarchyDragData): void {
 </template>
 
 <style scoped>
+/* Like the sidebar's other rows, but the selection is tinted with the tag's own color */
 .nav-item {
-  border-radius: 10px;
+  height: 2rem;
+  border-radius: 6px;
   cursor: pointer;
   transition: background-color 0.1s;
 
   &:hover {
-    background-color: hsl(0, 0%, 90%);
+    background-color: color-mix(in srgb, var(--p-text-color) 6%, transparent);
   }
 
   &.active {
-    background-color: hsl(0, 0%, 87%);
-    font-weight: 600;
+    background-color: color-mix(in srgb, var(--tag-color) 18%, transparent);
+  }
+
+  /* Square in the rail, with the icon where it sits expanded */
+  &.compact {
+    padding-inline: 0.5rem;
   }
 
   &.is-drop-target {
@@ -284,11 +287,20 @@ function tagItems(data: HierarchyDragData): void {
   &:focus-within .row-action {
     opacity: 1;
   }
+
+  /* Square and small enough for the row; `.p-button` outweighs PrimeVue's size rules for small rounded icon buttons */
+  .row-action.p-button {
+    width: 1.5rem;
+    height: 1.5rem;
+    padding: 0;
+  }
 }
 
+/* Centered in the width of an icon, so the dots line up with the icons of the other rows */
 .tag-dot {
   width: 9px;
   height: 9px;
+  margin-inline: 3.5px;
   padding: 0;
   border: none;
   border-radius: 50%;

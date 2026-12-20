@@ -166,10 +166,6 @@ function withAllProperties(content: ContentNode): ContentNode {
 </template>
 
 <style scoped>
-.content-focus-pane {
-  outline: 1px solid grey;
-}
-
 .content-focus-pane,
 .main {
   overflow-y: hidden;

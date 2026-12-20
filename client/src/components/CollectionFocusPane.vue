@@ -498,61 +498,65 @@ function validateLabel(value: unknown): string | null {
           </span>
         </h3>
       </div>
-      <div ref="content" class="content scrollbar-on-demand" :class="{ 'is-scrolling': isScrolling }">
-        <div class="annotations-pane flex flex-wrap items-center gap-1 mb-6">
-          <CollectionAnnotationNote
-            v-for="annotation in annotations"
-            :key="annotation.properties.uuid"
-            :graph="graph"
-            :annotation-uuid="annotation.properties.uuid"
-            :disabled="deletionRunning && annotationPendingDeletion === annotation.properties.uuid"
-            :required="!canDeleteAnnotation(annotation)"
-            @edit="handleEditAnnotation(annotation.properties.uuid)"
-            @delete="handleDeleteAnnotation(annotation.properties.uuid, $event)"
+      <!-- Pinned above the properties, so they stay in view while the properties scroll -->
+      <div
+        v-if="annotations.length > 0 || availableAnnotationShapes.length > 0"
+        class="annotations-pane flex flex-wrap items-center gap-1"
+      >
+        <CollectionAnnotationNote
+          v-for="annotation in annotations"
+          :key="annotation.properties.uuid"
+          :graph="graph"
+          :annotation-uuid="annotation.properties.uuid"
+          :disabled="deletionRunning && annotationPendingDeletion === annotation.properties.uuid"
+          :required="!canDeleteAnnotation(annotation)"
+          @edit="handleEditAnnotation(annotation.properties.uuid)"
+          @delete="handleDeleteAnnotation(annotation.properties.uuid, $event)"
+        />
+        <div v-if="availableAnnotationShapes.length > 0" class="annotation-button-pane">
+          <Button
+            class="add-annotation-button"
+            icon="icon-plus"
+            label="Add annotation"
+            severity="secondary"
+            variant="outlined"
+            size="small"
+            aria-haspopup="true"
+            :loading="annotationCreationRunning"
+            :disabled="annotationCreationRunning || isAnnotationLimitReached"
+            :title="isAnnotationLimitReached ? 'The model allows no more annotations here' : undefined"
+            @click="handleAddAnnotationClick($event)"
           />
-          <div v-if="availableAnnotationShapes.length > 0" class="annotation-button-pane">
-            <Button
-              class="add-annotation-button"
-              icon="icon-plus"
-              label="Add annotation"
-              severity="secondary"
-              variant="outlined"
-              size="small"
-              aria-haspopup="true"
-              :loading="annotationCreationRunning"
-              :disabled="annotationCreationRunning || isAnnotationLimitReached"
-              :title="isAnnotationLimitReached ? 'The model allows no more annotations here' : undefined"
-              @click="handleAddAnnotationClick($event)"
-            />
-            <TieredMenu ref="annotation-menu" :model="annotationMenuItems" popup>
-              <template #item="{ item, props: itemProps, hasSubmenu }">
-                <a class="annotation-menu-item flex items-center gap-2" v-bind="itemProps.action">
-                  <span class="annotation-menu-icon">
-                    <AnnotationTypeIcon :shape="item.annotationShape" />
-                  </span>
-                  <span>{{ item.label }}</span>
-                  <i v-if="hasSubmenu" class="icon-chevron-right ml-auto"></i>
-                </a>
-              </template>
-            </TieredMenu>
-          </div>
-          <ConfirmPopup group="annotation-delete">
-            <template #container="{ message, acceptCallback }">
-              <div class="delete-confirmation">
-                <span>{{ message.message }}</span>
-                <Button
-                  icon="icon-trash-2"
-                  label="Delete"
-                  severity="danger"
-                  size="small"
-                  :loading="deletionRunning"
-                  :disabled="deletionRunning"
-                  @click="handleConfirmDeletion(acceptCallback)"
-                />
-              </div>
+          <TieredMenu ref="annotation-menu" :model="annotationMenuItems" popup>
+            <template #item="{ item, props: itemProps, hasSubmenu }">
+              <a class="annotation-menu-item flex items-center gap-2" v-bind="itemProps.action">
+                <span class="annotation-menu-icon">
+                  <AnnotationTypeIcon :shape="item.annotationShape" />
+                </span>
+                <span>{{ item.label }}</span>
+                <i v-if="hasSubmenu" class="icon-chevron-right ml-auto"></i>
+              </a>
             </template>
-          </ConfirmPopup>
+          </TieredMenu>
         </div>
+        <ConfirmPopup group="annotation-delete">
+          <template #container="{ message, acceptCallback }">
+            <div class="delete-confirmation">
+              <span>{{ message.message }}</span>
+              <Button
+                icon="icon-trash-2"
+                label="Delete"
+                severity="danger"
+                size="small"
+                :loading="deletionRunning"
+                :disabled="deletionRunning"
+                @click="handleConfirmDeletion(acceptCallback)"
+              />
+            </div>
+          </template>
+        </ConfirmPopup>
+      </div>
+      <div ref="content" class="content scrollbar-on-demand" :class="{ 'is-scrolling': isScrolling }">
         <div class="properties-pane">
           <InlinePropertiesTable
             :fields="collectionFields"
@@ -587,10 +591,6 @@ function validateLabel(value: unknown): string | null {
 
 <style scoped>
 .collection-focus-pane {
-  outline: 1px solid grey;
-}
-
-.collection-focus-pane {
   position: relative;
   z-index: var(--z-index-focus-pane);
 }
@@ -617,6 +617,12 @@ function validateLabel(value: unknown): string | null {
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
+}
+
+.annotations-pane {
+  flex-shrink: 0;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--p-content-border-color);
 }
 
 .content {

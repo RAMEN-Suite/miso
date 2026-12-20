@@ -20,6 +20,9 @@ import { SmartView, Tag } from "../models/types";
 const MIN_WIDTH = 200;
 const MAX_WIDTH = 600;
 
+/** Collapsed, the sidebar is a slim rail of icons */
+const collapsed = defineModel<boolean>("collapsed", { required: true });
+
 const { tags, deleteTag } = useTagsStore();
 const { smartViews, deleteSmartView } = useSmartViewsStore();
 const { root, setRoot } = useHierarchyStore();
@@ -211,15 +214,32 @@ useEventListener(window, "mouseup", () => {
 </script>
 
 <template>
-  <aside class="sidebar flex shrink-0 h-full" :style="{ width: width + 'px' }">
-    <div class="sidebar-body flex flex-col grow min-w-0 overflow-y-auto">
-      <div class="sidebar-content flex flex-col gap-4 p-4">
+  <aside
+    class="sidebar flex shrink-0 h-full"
+    :class="{ collapsed, resizing: isResizing }"
+    :style="{ width: collapsed ? undefined : width + 'px' }"
+  >
+    <div class="sidebar-body flex flex-col grow min-w-0 overflow-x-hidden overflow-y-auto">
+      <div class="sidebar-content flex flex-col gap-4 pt-2 pb-4" :class="collapsed ? 'px-3' : 'px-4'">
+        <div class="toggle-row flex justify-end">
+          <Button
+            :icon="collapsed ? 'icon-panel-left-open' : 'icon-panel-left-close'"
+            severity="secondary"
+            text
+            size="small"
+            :title="collapsed ? 'Show sidebar' : 'Hide sidebar'"
+            :aria-label="collapsed ? 'Show sidebar' : 'Hide sidebar'"
+            :aria-expanded="!collapsed"
+            @click="collapsed = !collapsed"
+          />
+        </div>
+
         <nav aria-label="Collection navigation">
           <ul class="nav-list flex flex-col gap-1 list-none p-0 m-0">
             <li>
               <div
-                class="nav-item flex items-center gap-2 p-2"
-                :class="{ active: isDatabaseActive }"
+                class="nav-item flex items-center gap-2 p-1"
+                :class="{ active: isDatabaseActive, compact: collapsed }"
                 role="link"
                 tabindex="0"
                 :aria-current="isDatabaseActive ? 'true' : undefined"
@@ -229,7 +249,7 @@ useEventListener(window, "mouseup", () => {
                 @keydown.space.prevent="handleSelectDatabase"
               >
                 <i class="icon-folder shrink-0" />
-                <span class="text-sm">Data</span>
+                <span v-if="!collapsed" class="text-sm">Data</span>
               </div>
             </li>
           </ul>
@@ -249,14 +269,15 @@ useEventListener(window, "mouseup", () => {
           />
         </div>
 
-        <p v-if="smartViews.length === 0" class="m-0 text-sm italic opacity-70">No views yet.</p>
+        <p v-if="smartViews.length === 0" class="empty-hint m-0 text-sm italic opacity-70">No views yet.</p>
 
-        <ul v-else class="nav-list flex flex-col gap-1 list-none p-0 m-0">
+        <ul v-if="smartViews.length > 0" class="nav-list flex flex-col gap-1 list-none p-0 m-0">
           <SmartViewItem
             v-for="view in smartViews"
             :key="view.uuid"
             :view="view"
             :is-active="isSmartViewActive(view.uuid)"
+            :compact="collapsed"
             @select="handleSelectSmartView(view.uuid)"
             @edit="handleOpenSmartViewModal(view)"
             @delete="handleDeleteSmartView(view)"
@@ -277,14 +298,15 @@ useEventListener(window, "mouseup", () => {
           />
         </div>
 
-        <p v-if="tags.length === 0" class="m-0 text-sm italic opacity-70">No tags yet.</p>
+        <p v-if="tags.length === 0" class="empty-hint m-0 text-sm italic opacity-70">No tags yet.</p>
 
-        <ul v-else class="nav-list flex flex-col gap-1 list-none p-0 m-0">
+        <ul v-if="tags.length > 0" class="nav-list flex flex-col gap-1 list-none p-0 m-0">
           <TagItem
             v-for="tag in tags"
             :key="tag.uuid"
             :tag="tag"
             :is-active="isTagActive(tag.uuid)"
+            :compact="collapsed"
             @select="handleSelectTag(tag.uuid)"
             @delete="handleDeleteTag(tag)"
           />
@@ -293,6 +315,7 @@ useEventListener(window, "mouseup", () => {
     </div>
 
     <div
+      v-if="!collapsed"
       class="resizer shrink-0"
       :class="{ active: isResizing }"
       role="button"
@@ -312,31 +335,83 @@ useEventListener(window, "mouseup", () => {
 
 <style scoped>
 .sidebar {
-  .resizer {
-    width: 5px;
-    cursor: col-resize;
-    background-color: whitesmoke;
+  background-color: var(--p-surface-50);
+  transition: width 200ms ease;
+
+  &.resizing {
+    transition: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+
+  &.collapsed {
+    width: 3.5rem;
     border-right: 1px solid var(--p-content-border-color);
 
-    &:hover,
-    &.active {
-      background-color: var(--p-primary-color);
-      transition: background-color 200ms;
+    .views-header,
+    .tags-header {
+      position: relative;
+
+      > * {
+        visibility: hidden;
+      }
+
+      &::after {
+        content: "";
+        position: absolute;
+        inset: 50% 0 auto;
+        border-top: 1px solid var(--p-content-border-color);
+      }
+    }
+
+    .empty-hint {
+      visibility: hidden;
+      white-space: nowrap;
+      overflow: hidden;
     }
   }
 
+  .resizer {
+    position: relative;
+    width: 7px;
+    margin-right: -3px;
+    z-index: 1;
+    cursor: col-resize;
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0 3px;
+      background-color: var(--p-content-border-color);
+      transition: background-color 150ms;
+    }
+
+    &:hover::before,
+    &.active::before {
+      background-color: var(--p-primary-color);
+    }
+  }
+
+  /* One row height for all rows, expanded and collapsed (see SmartViewItem, TagItem) */
   .nav-list .nav-item {
-    border-radius: 10px;
+    height: 2rem;
+    border-radius: 6px;
     cursor: pointer;
     transition: background-color 0.1s;
 
     &:hover {
-      background-color: hsl(0, 0%, 90%);
+      background-color: color-mix(in srgb, var(--p-text-color) 6%, transparent);
     }
 
     &.active {
-      background-color: hsl(0, 0%, 87%);
-      font-weight: 600;
+      background-color: color-mix(in srgb, var(--p-primary-color) 15%, transparent);
+    }
+
+    /* Square in the rail, with the icon where it sits expanded (see SmartViewItem, TagItem) */
+    &.compact {
+      padding-inline: 0.5rem;
     }
   }
 }

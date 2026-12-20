@@ -11,6 +11,8 @@ const SMART_VIEW_ICON_ACTIVE: string = "icon-folder-cog";
 const props = defineProps<{
   view: DeepReadonly<SmartView>;
   isActive: boolean;
+  /** Icon only, for the collapsed sidebar */
+  compact?: boolean;
 }>();
 
 const emit = defineEmits<(e: "select" | "edit" | "delete") => void>();
@@ -31,7 +33,7 @@ function handleOpenMenu(event: Event): void {
   <li>
     <div
       class="nav-item flex items-center gap-2 p-1"
-      :class="{ active: props.isActive }"
+      :class="{ active: props.isActive, compact: props.compact }"
       role="link"
       tabindex="0"
       :aria-current="props.isActive ? 'true' : undefined"
@@ -43,6 +45,7 @@ function handleOpenMenu(event: Event): void {
       <i :class="[props.isActive ? SMART_VIEW_ICON_ACTIVE : SMART_VIEW_ICON, 'shrink-0']" />
 
       <span
+        v-if="!props.compact"
         role="button"
         tabindex="0"
         class="text-sm grow min-w-0 text-ellipsis overflow-hidden whitespace-nowrap select-none"
@@ -55,6 +58,7 @@ function handleOpenMenu(event: Event): void {
       </span>
 
       <Button
+        v-if="!props.compact"
         class="row-action"
         icon="icon-ellipsis-vertical"
         severity="secondary"
@@ -72,18 +76,24 @@ function handleOpenMenu(event: Event): void {
 </template>
 
 <style scoped>
+/* Like the sidebar's other rows (see HierarchySidebar) */
 .nav-item {
-  border-radius: 10px;
+  height: 2rem;
+  border-radius: 6px;
   cursor: pointer;
   transition: background-color 0.1s;
 
   &:hover {
-    background-color: hsl(0, 0%, 90%);
+    background-color: color-mix(in srgb, var(--p-text-color) 6%, transparent);
   }
 
   &.active {
-    background-color: hsl(0, 0%, 87%);
-    font-weight: 600;
+    background-color: color-mix(in srgb, var(--p-primary-color) 15%, transparent);
+  }
+
+  /* Square in the rail, with the icon where it sits expanded */
+  &.compact {
+    padding-inline: 0.5rem;
   }
 
   /* The menu button stays out of the way until the row is hovered or keyboard-focused */
@@ -95,6 +105,13 @@ function handleOpenMenu(event: Event): void {
   &:hover .row-action,
   &:focus-within .row-action {
     opacity: 1;
+  }
+
+  /* Square and small enough for the row; `.p-button` outweighs PrimeVue's size rules for small rounded icon buttons */
+  .row-action.p-button {
+    width: 1.5rem;
+    height: 1.5rem;
+    padding: 0;
   }
 }
 </style>

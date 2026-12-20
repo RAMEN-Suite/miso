@@ -8,12 +8,12 @@ import HierarchySidebar from "../components/HierarchySidebar.vue";
 import FocusPane from "../components/FocusPane.vue";
 import { useAppStore } from "../store/app.ts";
 import { MenuItem } from "primevue/menuitem";
-import { computed, DeepReadonly, nextTick, onMounted, onUnmounted, useTemplateRef, watch } from "vue";
+import { computed, DeepReadonly, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from "vue";
 import { useSmartViewsStore } from "../store/smartViews.ts";
 import { SmartView, Tag } from "../models/types.ts";
 import { useTagsStore } from "../store/tags.ts";
 import { normalizeTagColor } from "../config/tags.ts";
-import { useEventListener, useScroll } from "@vueuse/core";
+import { useEventListener, useResizeObserver, useScroll } from "@vueuse/core";
 import { useHotkey } from "@tanstack/vue-hotkeys";
 import { useDeleteHierarchySelection } from "../composables/useDeleteHierarchySelection.ts";
 import { isHierarchyDrag, useHierarchyDragDrop } from "../composables/useHierarchyDragDrop.ts";
@@ -53,6 +53,9 @@ const breadcrumbHome = computed<MenuItem>(() => {
   }
 });
 
+/** Whether the sidebar is collapsed to its icon rail */
+const isSidebarCollapsed = ref<boolean>(false);
+
 const columnsContainer = useTemplateRef<HTMLDivElement>("columns-container");
 const columnsTrack = useTemplateRef<HTMLDivElement>("columns-track");
 
@@ -84,6 +87,9 @@ useHotkey("Mod+V", () => void pasteCut(), { ...hotkeyOptions, enabled: () => can
 useScroll(columnsContainer, { onStop: releaseTrackWidth });
 
 watch(path, applyScrollingBehaviour);
+
+// Like Finder: the last column stays in view while the columns area changes its width (focus pane, sidebar, window)
+useResizeObserver(columnsContainer, () => scrollToLastColumn("instant"));
 
 onMounted(() => scrollToLastColumn("instant"));
 
@@ -201,7 +207,7 @@ function scrollToLastColumn(behavior: ScrollBehavior): void {
 
 <template>
   <div class="page flex h-full">
-    <HierarchySidebar />
+    <HierarchySidebar v-model:collapsed="isSidebarCollapsed" />
     <div class="page-container flex flex-col grow min-w-0 h-full">
       <div class="main grow flex flex-col">
         <div class="breadcrumb-bar flex items-center gap-1 pl-1">
@@ -217,20 +223,15 @@ function scrollToLastColumn(behavior: ScrollBehavior): void {
 
         <div class="edit-area grow">
           <Splitter
-            class="h-full gap-2"
+            class="h-full"
+            :gutter-size="1"
             :pt="{
               gutter: {
+                class: 'hairline-gutter',
+                // Replaces the style PrimeVue derives from `gutter-size`, so the width has to be repeated here
                 style: {
-                  width: '4px',
+                  width: '1px',
                   zIndex: 'var(--z-index-gutter)',
-                },
-              },
-              gutterHandle: {
-                style: {
-                  width: '6px',
-                  position: 'absolute',
-                  backgroundColor: 'darkgray',
-                  height: '40px',
                 },
               },
             }"
@@ -256,11 +257,41 @@ function scrollToLastColumn(behavior: ScrollBehavior): void {
 
 <style scoped>
 .page-container {
-  outline: 1px solid green;
-
   .main,
   .edit-area {
     overflow-y: hidden;
+  }
+}
+
+/* The panes are separated by hairlines, the splitter needs no frame of its own */
+.edit-area :deep(.p-splitter) {
+  border: none;
+  border-radius: 0;
+}
+
+/* Finder-like path bar: separated from the columns by a hairline only */
+.breadcrumb-bar {
+  border-bottom: 1px solid var(--p-content-border-color);
+}
+
+/* A 1px line with a wider invisible grab area, like the column dividers */
+.edit-area :deep(.hairline-gutter) {
+  position: relative;
+  background-color: var(--p-content-border-color);
+  transition: background-color 150ms;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0 -3px;
+  }
+
+  &:hover {
+    background-color: var(--p-primary-color);
+  }
+
+  .p-splitter-gutter-handle {
+    display: none;
   }
 }
 </style>

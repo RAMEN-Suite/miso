@@ -30,6 +30,9 @@ export type HierarchyDragData = HierarchyMove & { kind: "hierarchy-items" };
  */
 export type HierarchyDropMode = "link" | "move";
 
+/** How a row of a drop animates */
+export type HierarchyRowAnimation = "enter" | "leave";
+
 /** A component element that takes drops of hierarchy items, see `registerDropTarget` */
 interface HierarchyDropTarget {
   element: HTMLElement;
@@ -45,6 +48,13 @@ interface HierarchyDropTarget {
 interface DropOptions {
   /** No success toast, e.g. for a paste: the cut elements were dimmed, their disappearing is the feedback */
   silent?: boolean;
+}
+
+/** Rows of one column that grow in after a drop inserted them, or shrink away before a move removes them */
+interface RowAnimation {
+  kind: HierarchyRowAnimation;
+  depth: number;
+  uuids: Set<string>;
 }
 
 /** A move or link that is being saved */
@@ -64,6 +74,15 @@ const isMoving = computed<boolean>(() => pendingMove.value !== null);
 
 /** The cut items waiting for a paste (Mod+X / Mod+V, the keyboard way to move). In memory only. */
 const cutData = shallowRef<HierarchyDragData | null>(null);
+
+/** How long the rows of a drop grow in or shrink away, as in the CSS of `HierarchyItem` */
+const ROW_ANIMATION_MS = 200;
+
+/**
+ * The rows a drop inserts (growing in) or takes out (shrinking away) of a column, while they animate. Only drops
+ * animate; loading, filtering, creating and deleting stay instant.
+ */
+const animatedRows = shallowRef<RowAnimation[]>([]);
 
 /**
  * The drop mode for the current input: `link` while Alt/Option is held, else `move`.
@@ -106,11 +125,26 @@ export function useHierarchyDragDrop() {
   } = useHierarchyStore();
 
   /**
+   * Animates rows of a column for {@linkcode ROW_ANIMATION_MS}, then calls back, e.g. to remove the rows that shrank.
+   *
+   * @param {RowAnimation} animation - The rows and how they animate.
+   * @param {() => void} [onEnd] - Called when the animation is over.
+   * @returns {void} This function does not return a value.
+   */
+  function animateRows(animation: RowAnimation, onEnd?: () => void): void {
+    animatedRows.value = [...animatedRows.value, animation];
+    setTimeout(() => {
+      animatedRows.value = animatedRows.value.filter((other: RowAnimation) => other !== animation);
+      onEnd?.();
+    }, ROW_ANIMATION_MS);
+  }
+
+  /**
    * Updates the columns after a move or link without refetching: the items are put at the top of the column listing
    * the new parent's children, if one is shown. A move also takes them out of the column listing them now (looked up
    * again, the columns may have changed since a cut) and cuts the path there if it ran through a moved item, which
-   * also ends a multiselection there. Updates the items' number of parents (a target the open column already lists
-   * them under adds none; unknown otherwise, so counted as new) and ends a cut of them.
+   * also ends a multiselection there, after the rows shrank away. Updates the items' number of parents (a target the
+   * open column already lists them under adds none; unknown otherwise, so counted as new) and ends a cut of them.
    *
    * @param {PendingMove} move - What was moved or linked, where to and how.
    * @param {DropOptions} options - How the drop is reported.
@@ -119,6 +153,7 @@ export function useHierarchyDragDrop() {
   function applyDrop({ data, target, mode }: PendingMove, options: DropOptions): void {
     const uuids = new Set<string>(data.items.map((item: HierarchyNode) => item.properties.uuid));
     const context: ModelContext = getModelContext();
+
     const sourceDepth: number = getListingDepth(data.sourceParent);
     const targetDepth: number = getListingDepth(target.parent);
     // Items the open target column already lists were in the target before: the server kept that relation
@@ -143,17 +178,12 @@ export function useHierarchyDragDrop() {
     const entries: HierarchyEntry[] = items.map((item: HierarchyNode) => toHierarchyEntry(context, item));
 
     if (mode === "move" && sourceDepth !== -1) {
-      const pathItemUuid: string | undefined = path.value[sourceDepth]?.properties.uuid;
-
-      removeEntriesFromLevel(sourceDepth, [...uuids]);
-
-      if (multiSelection.value?.depth === sourceDepth || (pathItemUuid && uuids.has(pathItemUuid))) {
-        updatePath(path.value.slice(0, sourceDepth));
-      }
+      animateRows({ kind: "leave", depth: sourceDepth, uuids }, () => removeFromSource(data.sourceParent, uuids));
     }
 
     if (targetDepth !== -1) {
       addEntriesToLevel(targetDepth, entries);
+      animateRows({ kind: "enter", depth: targetDepth, uuids: new Set([...uuids].filter((uuid) => !listedInTarget.has(uuid))) });
     }
 
     forgetCut([...uuids]);
@@ -339,6 +369,19 @@ export function useHierarchyDragDrop() {
   }
 
   /**
+   * How a row animates after a drop, see {@linkcode animateRows}.
+   *
+   * @param {string} uuid - The item's uuid.
+   * @param {number} depth - The item's column.
+   * @returns {HierarchyRowAnimation | null} The animation, `null` if the row doesn't animate.
+   */
+  function getRowAnimation(uuid: string, depth: number): HierarchyRowAnimation | null {
+    return (
+      animatedRows.value.find((animation: RowAnimation) => animation.depth === depth && animation.uuids.has(uuid))?.kind ?? null
+    );
+  }
+
+  /**
    * Whether an item is dimmed: dragged, cut, or moved by the write being saved (a link leaves it in place).
    *
    * @param {string} uuid - The item's uuid.
@@ -443,6 +486,30 @@ export function useHierarchyDragDrop() {
   }
 
   /**
+   * Takes moved items out of the column listing them (looked up again, the columns may have changed in the meantime)
+   * and cuts the path there if it ran through one of them, which also ends a multiselection there.
+   *
+   * @param {HierarchyNode | null} sourceParent - The parent the items were listed under.
+   * @param {Set<string>} uuids - The moved items.
+   * @returns {void} This function does not return a value.
+   */
+  function removeFromSource(sourceParent: HierarchyNode | null, uuids: Set<string>): void {
+    const depth: number = getListingDepth(sourceParent);
+
+    if (depth === -1) {
+      return;
+    }
+
+    const pathItemUuid: string | undefined = path.value[depth]?.properties.uuid;
+
+    removeEntriesFromLevel(depth, [...uuids]);
+
+    if (multiSelection.value?.depth === depth || (pathItemUuid && uuids.has(pathItemUuid))) {
+      updatePath(path.value.slice(0, depth));
+    }
+  }
+
+  /**
    * Shows "3 elements" next to the pointer as the drag image of a multiselection. A single item keeps the browser's image
    * of its row. Rendered outside the component, so the styles are inline.
    *
@@ -486,6 +553,7 @@ export function useHierarchyDragDrop() {
     createDragData,
     cutSelection,
     forgetCut,
+    getRowAnimation,
     isItemDimmed,
     isSavingInto,
     pasteCut,

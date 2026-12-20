@@ -11,7 +11,7 @@ import { useTagsStore } from "../store/tags";
 import { normalizeTagColor } from "../config/tags";
 import { getTypeLabelText } from "../utils/helper/modelHelper";
 import { useConfigStore } from "../store/config";
-import { HierarchyDropMode, useHierarchyDragDrop } from "../composables/useHierarchyDragDrop";
+import { HierarchyDropMode, HierarchyRowAnimation, useHierarchyDragDrop } from "../composables/useHierarchyDragDrop";
 import { HierarchyMoveTarget } from "../utils/helper/hierarchyMove";
 
 const emit = defineEmits<{
@@ -35,7 +35,8 @@ const isMac: boolean = detectPlatform() === "mac";
 
 const { entryIndex, tags } = useTagsStore();
 const { getModelContext } = useConfigStore();
-const { canStartDrag, createDragData, isItemDimmed, isSavingInto, registerDropTarget, setDragPreview } = useHierarchyDragDrop();
+const { canStartDrag, createDragData, getRowAnimation, isItemDimmed, isSavingInto, registerDropTarget, setDragPreview } =
+  useHierarchyDragDrop();
 
 const item = useTemplateRef<HTMLDivElement>("item");
 
@@ -44,6 +45,9 @@ const dropMode = shallowRef<HierarchyDropMode | null>(null);
 
 /** Whether the item is dragged, cut, or moved by the write being saved */
 const isDimmed = computed<boolean>(() => isItemDimmed(props.entry.node.properties.uuid));
+
+/** Growing in or shrinking away right after a drop */
+const rowAnimation = computed<HierarchyRowAnimation | null>(() => getRowAnimation(props.entry.node.properties.uuid, props.depth));
 
 /** Whether a move into this item is being saved */
 const isSaving = computed<boolean>(() => isSavingInto(getMoveTarget()));
@@ -139,6 +143,8 @@ function handleItemSelect(event: MouseEvent): void {
       collection: isCollection,
       content: !isCollection,
       'is-dimmed': isDimmed,
+      'is-entering': rowAnimation === 'enter',
+      'is-leaving': rowAnimation === 'leave',
       'is-drop-target': dropMode !== null,
       'is-link-target': dropMode === 'link',
       'is-saving': isSaving,
@@ -232,6 +238,51 @@ function handleItemSelect(event: MouseEvent): void {
   }
 }
 
+/*
+ * Right after a drop the rows grow in or collapse, so the rows below move along (200 ms, as ROW_ANIMATION_MS). Rows are
+ * one line high; max-height can't be animated from or to none, so its full value is a bit above the row height.
+ */
+.hierarchy-item.is-entering {
+  overflow: hidden;
+  animation: row-expand 200ms ease;
+}
+
+/* Starts from the dimmed look of a moved row; stays collapsed until it is removed */
+.hierarchy-item.is-leaving {
+  overflow: hidden;
+  pointer-events: none;
+  animation: row-collapse 200ms ease forwards;
+}
+
+@keyframes row-expand {
+  from {
+    max-height: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    border-bottom-width: 0;
+    opacity: 0;
+  }
+
+  to {
+    max-height: 2.5rem;
+  }
+}
+
+@keyframes row-collapse {
+  from {
+    max-height: 2.5rem;
+    opacity: 0.6;
+  }
+
+  to {
+    max-height: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    border-bottom-width: 0;
+    opacity: 0;
+  }
+}
+
 @keyframes saving-pulse {
   to {
     opacity: 0.55;
@@ -239,7 +290,9 @@ function handleItemSelect(event: MouseEvent): void {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hierarchy-item.is-saving {
+  .hierarchy-item.is-saving,
+  .hierarchy-item.is-entering,
+  .hierarchy-item.is-leaving {
     animation: none;
   }
 }

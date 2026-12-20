@@ -29,8 +29,9 @@ export interface HierarchyMoveTarget {
 
 /**
  * Whether all items may be linked to the target as an additional parent: the same rules as for a move (see
- * {@linkcode canMoveTo}), but only into a Collection, since the top level is no parent. The current parent is refused
- * as well; other parents the items already have are left to the server, which keeps one relation.
+ * {@linkcode canMoveTo}), but only from a Collection into a Collection. The top level is no parent, so there is nothing
+ * to keep: a link from it would be a move, and one to it would change nothing. The current parent is refused as well;
+ * other parents the items already have are left to the server, which keeps one relation.
  *
  * @param {ModelContext} context - The model context.
  * @param {HierarchyMove} move - The items and where they are listed.
@@ -39,7 +40,7 @@ export interface HierarchyMoveTarget {
  * @returns {boolean} `true` if the link is allowed.
  */
 export function canLinkTo(context: ModelContext, move: HierarchyMove, target: HierarchyMoveTarget, path: HierarchyPath): boolean {
-  return target.parent !== null && canMoveTo(context, move, target, path);
+  return move.sourceParent !== null && target.parent !== null && canMoveTo(context, move, target, path);
 }
 
 /**

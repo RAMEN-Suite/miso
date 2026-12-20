@@ -1,5 +1,5 @@
 import { computed, readonly, shallowRef } from "vue";
-import { monitorForElements } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
+import { dropTargetForElements, monitorForElements } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
 import type { ElementEventPayloadMap } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
 import { pointerOutsideOfPreview } from "@atlaskit/pragmatic-drag-and-drop/element/pointer-outside-of-preview";
 import { setCustomNativeDragPreview } from "@atlaskit/pragmatic-drag-and-drop/element/set-custom-native-drag-preview";
@@ -14,6 +14,7 @@ import {
   canMoveTo,
   HierarchyMove,
   HierarchyMoveTarget,
+  isSameMoveTarget,
   toLinkGraph,
   toMoveGraph,
 } from "../utils/helper/hierarchyMove";
@@ -29,6 +30,17 @@ export type HierarchyDragData = HierarchyMove & { kind: "hierarchy-items" };
  * adds the target as another parent.
  */
 export type HierarchyDropMode = "link" | "move";
+
+/** A component element that takes drops of hierarchy items, see `registerDropTarget` */
+interface HierarchyDropTarget {
+  element: HTMLElement;
+  /** Where a drop goes, read at drag time; `null` if the element takes none */
+  getTarget: () => HierarchyMoveTarget | null;
+  /** A further condition of the component, e.g. where the pointer is */
+  canDrop?: (input: Input) => boolean;
+  /** The mode while accepted items are dragged over the element, `null` once they leave or are dropped */
+  onModeChange: (mode: HierarchyDropMode | null) => void;
+}
 
 /** A move or link that is being saved */
 interface PendingMove {
@@ -54,7 +66,7 @@ const cutData = shallowRef<HierarchyDragData | null>(null);
  * @param {Input} input - The current input of the drag.
  * @returns {HierarchyDropMode} The drop mode.
  */
-export function getDropMode(input: Input): HierarchyDropMode {
+function getDropMode(input: Input): HierarchyDropMode {
   return input.altKey ? "link" : "move";
 }
 
@@ -300,6 +312,30 @@ export function useHierarchyDragDrop() {
   }
 
   /**
+   * Whether an item is dimmed: dragged, cut, or moved by the write being saved (a link leaves it in place).
+   *
+   * @param {string} uuid - The item's uuid.
+   * @returns {boolean} `true` if the item is dimmed.
+   */
+  function isItemDimmed(uuid: string): boolean {
+    const moved: HierarchyDragData | null = pendingMove.value?.mode === "move" ? pendingMove.value.data : null;
+
+    return [draggedData.value, cutData.value, moved].some(
+      (data) => data?.items.some((item: HierarchyNode) => item.properties.uuid === uuid) ?? false,
+    );
+  }
+
+  /**
+   * Whether a move or link into a target is being saved.
+   *
+   * @param {HierarchyMoveTarget | null} target - The target.
+   * @returns {boolean} `true` while saving into it.
+   */
+  function isSavingInto(target: HierarchyMoveTarget | null): boolean {
+    return !!target && !!pendingMove.value && isSameMoveTarget(pendingMove.value.target, target);
+  }
+
+  /**
    * Moves the cut items to the paste target (see {@linkcode getPasteTarget}). A target that doesn't take them keeps
    * the cut; after the write, successful or not, the cut is over (a failure means it is outdated).
    *
@@ -343,6 +379,42 @@ export function useHierarchyDragDrop() {
   }
 
   /**
+   * Makes an element a drop target for hierarchy items: it takes those the rules allow at its target (see
+   * {@linkcode canDropOn}), shows the move or link cursor and moves or links them on drop.
+   *
+   * @param {HierarchyDropTarget} dropTarget - The element, its target and the callbacks.
+   * @returns {CleanupFn} Removes the drop target.
+   */
+  function registerDropTarget({ element, getTarget, canDrop, onModeChange }: HierarchyDropTarget): CleanupFn {
+    return dropTargetForElements({
+      element,
+      canDrop: ({ source, input }) => {
+        const target: HierarchyMoveTarget | null = getTarget();
+
+        return (
+          !!target &&
+          isHierarchyDrag(source.data) &&
+          (canDrop?.(input) ?? true) &&
+          canDropOn(source.data, target, getDropMode(input))
+        );
+      },
+      getDropEffect: ({ input }) => getDropMode(input),
+      onDragEnter: ({ location }) => onModeChange(getDropMode(location.current.input)),
+      onDrag: ({ location }) => onModeChange(getDropMode(location.current.input)),
+      onDragLeave: () => onModeChange(null),
+      onDrop: ({ source, location }) => {
+        const target: HierarchyMoveTarget | null = getTarget();
+
+        onModeChange(null);
+
+        if (target && isHierarchyDrag(source.data)) {
+          void dropOn(source.data, target, getDropMode(location.current.input));
+        }
+      },
+    });
+  }
+
+  /**
    * Shows "3 elements" next to the pointer as the drag image of a multiselection. A single item keeps the browser's image
    * of its row. Rendered outside the component, so the styles are inline.
    *
@@ -381,17 +453,16 @@ export function useHierarchyDragDrop() {
     cutData: readonly(cutData),
     draggedData: readonly(draggedData),
     isMoving,
-    // Read-only, without `DeepReadonly` typing
-    pendingMove: computed<PendingMove | null>(() => pendingMove.value),
-    canDropOn,
     canMoveFromLevel,
     canStartDrag,
     createDragData,
     cutSelection,
-    dropOn,
     forgetCut,
+    isItemDimmed,
+    isSavingInto,
     pasteCut,
     registerDragMonitor,
+    registerDropTarget,
     setDragPreview,
   };
 }

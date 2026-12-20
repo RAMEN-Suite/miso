@@ -2,7 +2,7 @@
 import { computed, shallowRef, useTemplateRef, watch } from "vue";
 import { detectPlatform } from "@tanstack/vue-hotkeys";
 import { combine } from "@atlaskit/pragmatic-drag-and-drop/combine";
-import { draggable, dropTargetForElements } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
+import { draggable } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
 import type { CleanupFn } from "@atlaskit/pragmatic-drag-and-drop/types";
 import { CollectionNode, HierarchyEntry, IconSpec, SelectionModifiers } from "../models/types";
 import { resolveNodeIcon } from "../config/icons";
@@ -11,8 +11,8 @@ import { useTagsStore } from "../store/tags";
 import { normalizeTagColor } from "../config/tags";
 import { getTypeLabelText } from "../utils/helper/modelHelper";
 import { useConfigStore } from "../store/config";
-import { getDropMode, HierarchyDropMode, isHierarchyDrag, useHierarchyDragDrop } from "../composables/useHierarchyDragDrop";
-import { HierarchyMoveTarget, isSameMoveTarget } from "../utils/helper/hierarchyMove";
+import { HierarchyDropMode, useHierarchyDragDrop } from "../composables/useHierarchyDragDrop";
+import { HierarchyMoveTarget } from "../utils/helper/hierarchyMove";
 
 const emit = defineEmits<{
   itemSelected: [uuid: string, modifiers: SelectionModifiers];
@@ -35,28 +35,18 @@ const isMac: boolean = detectPlatform() === "mac";
 
 const { entryIndex, tags } = useTagsStore();
 const { getModelContext } = useConfigStore();
-const { cutData, draggedData, pendingMove, canDropOn, canStartDrag, createDragData, dropOn, setDragPreview } =
-  useHierarchyDragDrop();
+const { canStartDrag, createDragData, isItemDimmed, isSavingInto, registerDropTarget, setDragPreview } = useHierarchyDragDrop();
 
 const item = useTemplateRef<HTMLDivElement>("item");
 
 /** What a drop of the hierarchy items dragged over this item would do, `null` if none are or it doesn't accept them */
 const dropMode = shallowRef<HierarchyDropMode | null>(null);
 
-/** Whether the item is part of the running drag, or of the move being saved (a link leaves it in place) */
-const isDragged = computed<boolean>(() => {
-  const data = draggedData.value ?? (pendingMove.value?.mode === "move" ? pendingMove.value.data : null);
-
-  return data?.items.some((node) => node.properties.uuid === props.entry.node.properties.uuid) ?? false;
-});
-
-/** Whether the item is cut and waits for a paste */
-const isCut = computed<boolean>(
-  () => cutData.value?.items.some((node) => node.properties.uuid === props.entry.node.properties.uuid) ?? false,
-);
+/** Whether the item is dragged, cut, or moved by the write being saved */
+const isDimmed = computed<boolean>(() => isItemDimmed(props.entry.node.properties.uuid));
 
 /** Whether a move into this item is being saved */
-const isSaving = computed<boolean>(() => !!pendingMove.value && isSameMoveTarget(pendingMove.value.target, getMoveTarget()));
+const isSaving = computed<boolean>(() => isSavingInto(getMoveTarget()));
 
 const isCollection = computed<boolean>(() => props.entry.meta.baseLabel === "Collection");
 const icon = computed<IconSpec>(() => resolveNodeIcon(props.entry.node));
@@ -92,26 +82,11 @@ watch(item, (element, _, onCleanup) => {
 
   if (isCollection.value) {
     cleanups.push(
-      dropTargetForElements({
+      registerDropTarget({
         element,
-        canDrop: ({ source, input }) =>
-          isHierarchyDrag(source.data) && canDropOn(source.data, getMoveTarget(), getDropMode(input)),
-        getDropEffect: ({ input }) => getDropMode(input),
-        onDragEnter: ({ location }) => {
-          dropMode.value = getDropMode(location.current.input);
-        },
-        onDrag: ({ location }) => {
-          dropMode.value = getDropMode(location.current.input);
-        },
-        onDragLeave: () => {
-          dropMode.value = null;
-        },
-        onDrop: ({ source, location }) => {
-          dropMode.value = null;
-
-          if (isHierarchyDrag(source.data)) {
-            void dropOn(source.data, getMoveTarget(), getDropMode(location.current.input));
-          }
+        getTarget: getMoveTarget,
+        onModeChange: (mode) => {
+          dropMode.value = mode;
         },
       }),
     );
@@ -156,8 +131,7 @@ function handleItemSelect(event: MouseEvent): void {
       unemphasized: props.selection === 'unemphasized',
       collection: isCollection,
       content: !isCollection,
-      'is-dragged': isDragged,
-      'is-cut': isCut,
+      'is-dimmed': isDimmed,
       'is-drop-target': dropMode !== null,
       'is-link-target': dropMode === 'link',
       'is-saving': isSaving,
@@ -210,8 +184,7 @@ function handleItemSelect(event: MouseEvent): void {
     }
   }
 
-  &.is-dragged,
-  &.is-cut {
+  &.is-dimmed {
     opacity: 0.6;
   }
 

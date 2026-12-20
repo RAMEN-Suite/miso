@@ -9,10 +9,9 @@ import { useConfigStore } from "../store/config";
 import { getBaseNodeLabel, getTypeLabelText } from "../utils/helper/modelHelper";
 import RAMENNodeIcon from "./RAMENNodeIcon.vue";
 import { combine } from "@atlaskit/pragmatic-drag-and-drop/combine";
-import { dropTargetForElements } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
 import type { CleanupFn } from "@atlaskit/pragmatic-drag-and-drop/types";
-import { getDropMode, HierarchyDropMode, isHierarchyDrag, useHierarchyDragDrop } from "../composables/useHierarchyDragDrop";
-import { HierarchyMoveTarget, isSameMoveTarget } from "../utils/helper/hierarchyMove";
+import { HierarchyDropMode, useHierarchyDragDrop } from "../composables/useHierarchyDragDrop";
+import { HierarchyMoveTarget } from "../utils/helper/hierarchyMove";
 import { useHierarchyStore } from "../store/hierarchy";
 
 /**
@@ -40,7 +39,7 @@ const emit = defineEmits(["itemClicked", "homeClicked"]);
 
 const { getModelContext } = useConfigStore();
 const { root } = useHierarchyStore();
-const { pendingMove, canDropOn, dropOn } = useHierarchyDragDrop();
+const { isSavingInto, registerDropTarget } = useHierarchyDragDrop();
 
 const section = useTemplateRef<HTMLDivElement>("section");
 
@@ -84,30 +83,15 @@ watch(
     const cleanups: CleanupFn[] = [...element.querySelectorAll<HTMLElement>("[data-crumb]")].map((crumb) => {
       const key: CrumbKey = crumb.dataset.crumb === "home" ? "home" : Number(crumb.dataset.crumb);
 
-      return dropTargetForElements({
+      return registerDropTarget({
         element: crumb,
-        canDrop: ({ source, input }) => {
-          const target: HierarchyMoveTarget | null = getCrumbTarget(key);
-
-          return !!target && isHierarchyDrag(source.data) && canDropOn(source.data, target, getDropMode(input));
-        },
-        getDropEffect: ({ input }) => getDropMode(input),
-        onDragEnter: ({ location }) => {
-          dropCrumb.value = { key, mode: getDropMode(location.current.input) };
-        },
-        onDrag: ({ location }) => {
-          dropCrumb.value = { key, mode: getDropMode(location.current.input) };
-        },
-        onDragLeave: () => {
-          dropCrumb.value = null;
-        },
-        onDrop: ({ source, location }) => {
-          dropCrumb.value = null;
-
-          const target: HierarchyMoveTarget | null = getCrumbTarget(key);
-
-          if (target && isHierarchyDrag(source.data)) {
-            void dropOn(source.data, target, getDropMode(location.current.input));
+        getTarget: () => getCrumbTarget(key),
+        // Only this crumb's own mark is cleared, the pointer may already be over the next one
+        onModeChange: (mode) => {
+          if (mode) {
+            dropCrumb.value = { key, mode };
+          } else if (dropCrumb.value?.key === key) {
+            dropCrumb.value = null;
           }
         },
       });
@@ -125,13 +109,12 @@ watch(
  * @returns {Record<string, boolean>} The classes.
  */
 function getCrumbDropClasses(key: CrumbKey): Record<string, boolean> {
-  const target: HierarchyMoveTarget | null = getCrumbTarget(key);
   const isTarget: boolean = dropCrumb.value?.key === key;
 
   return {
     "is-drop-target": isTarget,
     "is-link-target": isTarget && dropCrumb.value?.mode === "link",
-    "is-saving": !!target && !!pendingMove.value && isSameMoveTarget(pendingMove.value.target, target),
+    "is-saving": isSavingInto(getCrumbTarget(key)),
   };
 }
 

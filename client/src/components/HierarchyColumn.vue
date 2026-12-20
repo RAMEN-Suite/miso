@@ -42,12 +42,11 @@ import LoadingSpinner from "./LoadingSpinner.vue";
 import { canBePartOf, getAttributeConfig, getClassifierRef, isList } from "../utils/helper/modelHelper";
 import { SYSTEM_ATTRIBUTE_DISPLAY, SYSTEM_ATTRIBUTES } from "../config/systemAttributes";
 import { combine } from "@atlaskit/pragmatic-drag-and-drop/combine";
-import { dropTargetForElements } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
 import { autoScrollForElements } from "@atlaskit/pragmatic-drag-and-drop-auto-scroll/element";
 import { getElementFromPointWithoutHoneypot } from "@atlaskit/pragmatic-drag-and-drop/get-element-from-point-without-honey-pot";
 import type { Input } from "@atlaskit/pragmatic-drag-and-drop/types";
-import { getDropMode, HierarchyDropMode, isHierarchyDrag, useHierarchyDragDrop } from "../composables/useHierarchyDragDrop";
-import { HierarchyMoveTarget, isSameMoveTarget } from "../utils/helper/hierarchyMove";
+import { HierarchyDropMode, isHierarchyDrag, useHierarchyDragDrop } from "../composables/useHierarchyDragDrop";
+import { HierarchyMoveTarget } from "../utils/helper/hierarchyMove";
 
 /**
  * Extends the PrimeVue `MenuItem` interface to allow for more flexible icon specifications.
@@ -73,7 +72,7 @@ const { levels, root, multiSelection, path, selectedUuids, clearSelectionFrom, r
   useHierarchyStore();
 const { getTagEntryUuids } = useTagsStore();
 const { getSmartViewScope } = useSmartViewsStore();
-const { pendingMove, canDropOn, canMoveFromLevel, dropOn } = useHierarchyDragDrop();
+const { canMoveFromLevel, isSavingInto, registerDropTarget } = useHierarchyDragDrop();
 
 /** Derived state from the store. Shorthand since multiple use cases in the component */
 const state = computed<LevelState>(() => levels.value[props.index]?.state);
@@ -233,7 +232,7 @@ const canMoveItems = computed<boolean>(() => canMoveFromLevel(props.index));
 const dropMode = shallowRef<HierarchyDropMode | null>(null);
 
 /** Whether a move into this column is being saved */
-const isSaving = computed<boolean>(() => !!pendingMove.value && isSameMoveTarget(pendingMove.value.target, getMoveTarget()));
+const isSaving = computed<boolean>(() => isSavingInto(getMoveTarget()));
 
 // Getters, not the objects themselves: `updateLevels` replaces the whole level on navigation, and a
 // captured reference would keep sending the previous level's query (the column is reused by index,
@@ -252,29 +251,12 @@ watch([contentWrapper, scrollPane], ([wrapperElement, scrollElement], _, onClean
 
   onCleanup(
     combine(
-      dropTargetForElements({
+      registerDropTarget({
         element: wrapperElement,
-        canDrop: ({ source, input }) =>
-          isHierarchyDrag(source.data) &&
-          canMoveItems.value &&
-          !isOverCollection(input) &&
-          canDropOn(source.data, getMoveTarget(), getDropMode(input)),
-        getDropEffect: ({ input }) => getDropMode(input),
-        onDragEnter: ({ location }) => {
-          dropMode.value = getDropMode(location.current.input);
-        },
-        onDrag: ({ location }) => {
-          dropMode.value = getDropMode(location.current.input);
-        },
-        onDragLeave: () => {
-          dropMode.value = null;
-        },
-        onDrop: ({ source, location }) => {
-          dropMode.value = null;
-
-          if (isHierarchyDrag(source.data)) {
-            void dropOn(source.data, getMoveTarget(), getDropMode(location.current.input));
-          }
+        getTarget: getMoveTarget,
+        canDrop: (input) => canMoveItems.value && !isOverCollection(input),
+        onModeChange: (mode) => {
+          dropMode.value = mode;
         },
       }),
       autoScrollForElements({ element: scrollElement, canScroll: ({ source }) => isHierarchyDrag(source.data) }),

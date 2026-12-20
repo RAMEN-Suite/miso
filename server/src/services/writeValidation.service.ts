@@ -49,7 +49,7 @@ export default class WriteValidationService {
    * @returns {Promise<Omit<WriteResponse, "stampedAt">>} The warnings, the deleted orphans and the new fingerprints of the touched nodes.
    * @throws {NotFoundError} If a modified node or the end of an added relation doesn't exist (rolled back).
    * @throws {ConflictError} If a modified or deleted node changed since it was read, or would get another classifier or
-   *   shape, or an added `PART_OF` would put a node below itself (rolled back).
+   *   shape, or an added `PART_OF` would put a node below itself, or a removed `PART_OF` no longer exists (rolled back).
    * @throws {ValidationError} If the touched nodes have errors (rolled back).
    */
   public async write(context: ModelContext, changes: NodeUpdateObject): Promise<Omit<WriteResponse, "stampedAt">> {
@@ -76,6 +76,15 @@ export default class WriteValidationService {
 
       if (cyclic.length > 0) {
         throw new ConflictError(`A collection can't be placed inside itself or one of its own parts (${cyclic.join(", ")}).`);
+      }
+
+      const detached: string[] = record.get("detached") as string[];
+
+      // Without this, a move based on an outdated listing would add the new parent and keep the current one
+      if (detached.length > 0) {
+        throw new ConflictError(
+          `Elements are no longer in the collection they were listed in; they were moved or removed in the meantime (${detached.join(", ")}). Reload the list and try again.`,
+        );
       }
 
       const deletedOrphans: string[] = record.get("deletedOrphans") as string[];

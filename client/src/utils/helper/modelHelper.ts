@@ -111,6 +111,23 @@ export function canAddCarriedAnnotation(
 }
 
 /**
+ * Whether a node type may be part of a Collection type (a declared `PART_OF`, not only RAMEN's base relation), or,
+ * without a parent, stand at the top level (see {@linkcode requiresParent}).
+ *
+ * @param {ModelContext} context - The model context.
+ * @param {string} nodeRef - Classifier ref of the node.
+ * @param {string | null} parentRef - Classifier ref of the parent Collection, `null` for the top level.
+ * @returns {boolean} `true` if the node may be placed there.
+ */
+export function canBePartOf(context: ModelContext, nodeRef: string, parentRef: string | null): boolean {
+  if (parentRef === null) {
+    return !requiresParent(context, nodeRef);
+  }
+
+  return resolveDeclaredRelationRef(context, nodeRef, "PART_OF", parentRef).ref !== null;
+}
+
+/**
  * Whether a carrier may lose one of its annotations of the shape: none of the `HAS_ANNOTATION` relations it counts
  * for would fall below its lower bound per carrier (`to.bounds`).
  *

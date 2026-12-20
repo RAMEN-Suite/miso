@@ -13,6 +13,7 @@ import { filterBaseNodeLabels } from "../config/ramen.ts";
 import TextPreview from "./TextPreview.vue";
 import InlinePropertiesTable from "./InlinePropertiesTable.vue";
 import NodeHistoryLine from "./NodeHistoryLine.vue";
+import ParentCountHint from "./ParentCountHint.vue";
 import { cloneDeep } from "../utils/helper/helper.ts";
 import { fillMissingProperties, useInlinePropertySave } from "../composables/useInlinePropertySave.ts";
 
@@ -133,7 +134,10 @@ function withAllProperties(content: ContentNode): ContentNode {
       </div>
     </div>
 
-    <NodeHistoryLine :node="savedContent" />
+    <div class="pane-footer">
+      <ParentCountHint :node="props.focus.content" />
+      <NodeHistoryLine :node="savedContent" class="history" />
+    </div>
 
     <div class="buttons flex justify-center gap-2 pt-2">
       <Button
@@ -208,5 +212,18 @@ function withAllProperties(content: ContentNode): ContentNode {
   flex-grow: 1;
   min-height: 0;
   overflow: hidden;
+}
+
+.pane-footer {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  column-gap: 1rem;
+  width: 100%;
+  margin-top: 0.5rem;
+
+  .history {
+    margin: 0;
+  }
 }
 </style>

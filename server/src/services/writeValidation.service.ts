@@ -20,8 +20,10 @@ import {
   addStoredRelation,
   carriersOf,
   HAS_ANNOTATION,
+  parentCountCypher,
   ResolutionFinding,
   StoredGraph,
+  StoredGraphNode,
   StoredGraphRelation,
   StoredNodeRecord,
   storedNodeCypher,
@@ -46,10 +48,11 @@ export default class WriteValidationService {
    *
    * @param {ModelContext} context - The model context.
    * @param {NodeUpdateObject} changes - The changes of the write, as `toNodeChanges` returns them.
-   * @returns {Promise<Omit<WriteResponse, "stampedAt">>} The warnings, the deleted orphans and the new fingerprints of the touched nodes.
+   * @returns {Promise<Omit<WriteResponse, "stampedAt">>} The warnings, the deleted orphans, and the new fingerprints and
+   *   parent counts of the touched nodes.
    * @throws {NotFoundError} If a modified node or the end of an added relation doesn't exist (rolled back).
    * @throws {ConflictError} If a modified or deleted node changed since it was read, or would get another classifier or
-   *   shape, or an added `PART_OF` would put a node below itself (rolled back).
+   *   shape, or an added `PART_OF` would put a node below itself, or a removed `PART_OF` no longer exists (rolled back).
    * @throws {ValidationError} If the touched nodes have errors (rolled back).
    */
   public async write(context: ModelContext, changes: NodeUpdateObject): Promise<Omit<WriteResponse, "stampedAt">> {
@@ -78,12 +81,29 @@ export default class WriteValidationService {
         throw new ConflictError(`A collection can't be placed inside itself or one of its own parts (${cyclic.join(", ")}).`);
       }
 
+      const detached: string[] = record.get("detached") as string[];
+
+      // Without this, a move based on an outdated listing would add the new parent and keep the current one
+      if (detached.length > 0) {
+        throw new ConflictError(
+          `Elements are no longer in the collection they were listed in; they were moved or removed in the meantime (${detached.join(", ")}). Reload the list and try again.`,
+        );
+      }
+
       const deletedOrphans: string[] = record.get("deletedOrphans") as string[];
       const touched: Set<string> = touchedUuids(changes, record.get("neighboursOfDeleted") as string[], deletedOrphans);
       const diagnostics: ElementDiagnostic[] = await this.validate(tx, context, touched);
-      const fingerprints: Map<string, Fingerprint> = await this.readFingerprints(tx, [...touched], { lock: false });
+      const nodes: StoredGraphNode[] = await this.readNodes(tx, [...touched], { lock: false });
+      const parentCounts: [string, number][] = nodes.flatMap((node) =>
+        node.meta?.parentCount === undefined ? [] : [[node.properties.uuid, node.meta.parentCount]],
+      );
 
-      return { diagnostics, deletedOrphans, fingerprints: Object.fromEntries(fingerprints) };
+      return {
+        diagnostics,
+        deletedOrphans,
+        fingerprints: Object.fromEntries(nodes.map((node) => [node.properties.uuid, node.fingerprint ?? ""])),
+        parentCounts: Object.fromEntries(parentCounts),
+      };
     });
   }
 
@@ -101,7 +121,9 @@ export default class WriteValidationService {
       return;
     }
 
-    const current: Map<string, Fingerprint> = await this.readFingerprints(tx, uuids, { lock: true });
+    const current = new Map<string, Fingerprint>(
+      (await this.readNodes(tx, uuids, { lock: true })).map((node) => [node.properties.uuid, node.fingerprint ?? ""]),
+    );
     const changed: string[] = uuids.filter((uuid) => current.has(uuid) && current.get(uuid) !== expected.get(uuid));
 
     if (changed.length > 0) {
@@ -112,19 +134,15 @@ export default class WriteValidationService {
   }
 
   /**
-   * The current fingerprints of nodes.
+   * Nodes as they are now, with their fingerprints and, for Collections and Contents, their parent counts.
    *
    * @param {ManagedTransaction} tx - The transaction.
    * @param {string[]} uuids - uuids of the nodes; unknown ones are skipped.
    * @param {object} options - Options.
    * @param {boolean} options.lock - Write-lock the nodes first (released when the transaction ends).
-   * @returns {Promise<Map<string, Fingerprint>>} The fingerprints by uuid.
+   * @returns {Promise<StoredGraphNode[]>} The nodes.
    */
-  private async readFingerprints(
-    tx: ManagedTransaction,
-    uuids: string[],
-    options: { lock: boolean },
-  ): Promise<Map<string, Fingerprint>> {
+  private async readNodes(tx: ManagedTransaction, uuids: string[], options: { lock: boolean }): Promise<StoredGraphNode[]> {
     const result: QueryResult = await tx.run(
       `
       UNWIND $uuids AS uuid
@@ -132,7 +150,8 @@ export default class WriteValidationService {
       WITH collect(n) AS nodes
       ${options.lock ? "CALL apoc.lock.nodes(nodes)" : ""}
       UNWIND nodes AS n
-      RETURN ${storedNodeCypher("n")} AS node
+      WITH n, ${storedNodeCypher("n")} AS record
+      RETURN CASE WHEN n:Collection OR n:Content THEN record {.*, parentCount: ${parentCountCypher("n")}} ELSE record END AS node
       `,
       { uuids },
     );
@@ -142,7 +161,7 @@ export default class WriteValidationService {
       addStoredNode(graph, record.get("node") as StoredNodeRecord);
     }
 
-    return new Map([...graph.nodes].map(([uuid, node]): [string, Fingerprint] => [uuid, node.fingerprint ?? ""]));
+    return [...graph.nodes.values()];
   }
 
   /**

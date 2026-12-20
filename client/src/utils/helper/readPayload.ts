@@ -114,6 +114,7 @@ function copyNode(element: ElementNode): ClientNode {
     classifierRef: element.classifierRef,
     ...(element.shapeRef !== undefined ? { shapeRef: element.shapeRef } : {}),
     ...(element.fingerprint !== undefined ? { fingerprint: element.fingerprint } : {}),
+    ...(element.meta !== undefined ? { meta: { ...element.meta } } : {}),
   };
 
   return node as ClientNode;

@@ -239,10 +239,11 @@ export function orphanedDescendantsCypher(rootsVariable: string, orphansVariable
  * - `missing`: modified nodes and relation ends that don't exist,
  * - `reclassified`: modified nodes that would get another classifier or shape,
  * - `cyclic`: start nodes of added `PART_OF` relations that would put a node below itself,
+ * - `detached`: start nodes of removed `PART_OF` relations that no longer exist (changed since they were read),
  * - `neighboursOfDeleted`: the neighbours of deleted nodes and orphans,
  * - `deletedOrphans`: annotations without a carrier left (see {@link orphanedAnnotationsCypher}), deleted last.
  *
- * The caller rolls back on `missing`, `reclassified` and `cyclic`. Parameters as {@link toNodeChanges} returns them.
+ * The caller rolls back on `missing`, `reclassified`, `cyclic` and `detached`. Parameters as {@link toNodeChanges} returns them.
  */
 export function buildSubgraphUpdateQuery(): string {
   return `
@@ -295,14 +296,25 @@ export function buildSubgraphUpdateQuery(): string {
       RETURN count(n) AS updated
   }
 
-  // Remove relationships
+  // Remove relationships. A removed PART_OF that no longer exists (and has no end deleted by this write) means the
+  // element changed since it was read. The aggregation keeps one row when nothing is removed.
   CALL () {
       UNWIND $remove AS edge
 
-      MATCH ${baseNodePattern("start", "uuid: edge.startUuid")}-[r]->${baseNodePattern("end", "uuid: edge.endUuid")}
+      OPTIONAL MATCH ${baseNodePattern("start", "uuid: edge.startUuid")}-[r]->${baseNodePattern("end", "uuid: edge.endUuid")}
       WHERE type(r) = edge.type
 
-      DELETE r
+      WITH edge, collect(r) AS matched
+      FOREACH (r IN matched | DELETE r)
+
+      WITH edge, matched, [node IN $delete | node.properties.uuid] AS deletedUuids
+      RETURN collect(
+          CASE
+              WHEN edge.type = 'PART_OF' AND size(matched) = 0
+                   AND NOT edge.startUuid IN deletedUuids AND NOT edge.endUuid IN deletedUuids
+              THEN edge.startUuid
+          END
+      ) AS detached
   }
 
   // Create relationships
@@ -364,6 +376,6 @@ export function buildSubgraphUpdateQuery(): string {
       RETURN deletedOrphanUuids, neighbours AS neighboursOfOrphans
   }
 
-  RETURN missing, reclassified, cyclic, neighboursOfDeleted + neighboursOfOrphans AS neighboursOfDeleted, deletedOrphanUuids AS deletedOrphans
+  RETURN missing, reclassified, cyclic, detached, neighboursOfDeleted + neighboursOfOrphans AS neighboursOfDeleted, deletedOrphanUuids AS deletedOrphans
   `;
 }

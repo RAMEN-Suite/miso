@@ -276,6 +276,7 @@ describe("applySavedChanges", () => {
       diagnostics: [],
       deletedOrphans: [],
       fingerprints: { a1: "new-a1", t1: "new-t1" },
+      parentCounts: {},
       stampedAt: "2026-01-01T00:00:00.000Z",
     });
 
@@ -314,6 +315,7 @@ describe("applySavedChanges", () => {
       diagnostics: [],
       deletedOrphans: ["s1"],
       fingerprints: {},
+      parentCounts: {},
       stampedAt: "2026-01-01T00:00:00.000Z",
     });
 

@@ -7,7 +7,9 @@ import { ellipsize } from "../utils/helper/helper";
 import { resolveNodeIcon } from "../config/icons";
 import { useConfigStore } from "../store/config";
 import { getBaseNodeLabel, getTypeLabelText } from "../utils/helper/modelHelper";
-import RAMENNodeIcon from "./RAMENNodeIcon.vue";
+import HierarchyCrumb from "./HierarchyCrumb.vue";
+import { HierarchyMoveTarget } from "../utils/helper/hierarchyMove";
+import { useHierarchyStore } from "../store/hierarchy";
 
 /**
  * Extends the PrimeVue `MenuItem` interface to allow for more flexible icon specifications.
@@ -23,11 +25,14 @@ interface BreadcrumbMenuItem extends Omit<MenuItem, "icon"> {
 const props = defineProps<{
   home?: BreadcrumbMenuItem;
   path: HierarchyPath;
+  /** Whether hierarchy items can be dropped onto the crumbs to move or link them there (Hierarchy view only) */
+  acceptsDrops?: boolean;
 }>();
 
 const emit = defineEmits(["itemClicked", "homeClicked"]);
 
 const { getModelContext } = useConfigStore();
+const { root } = useHierarchyStore();
 
 const LABEL_MAX_LENGTH: number = 30;
 
@@ -56,6 +61,26 @@ const breadcrumbItems = computed<BreadcrumbMenuItem[]>(() =>
 );
 
 /**
+ * A crumb as a drop target, the same as its item in the columns. Home is the top level, only for the database root.
+ *
+ * @param {number | undefined} index - The index of the crumb's path item, `undefined` for home.
+ * @returns {HierarchyMoveTarget | null} The target, `null` if the crumb is none.
+ */
+function getCrumbTarget(index: number | undefined): HierarchyMoveTarget | null {
+  if (!props.acceptsDrops) {
+    return null;
+  }
+
+  if (index === undefined) {
+    return root.value.kind === "database" ? { parent: null, columnIndex: 0 } : null;
+  }
+
+  const parent = props.path[index];
+
+  return parent ? { parent, columnIndex: index } : null;
+}
+
+/**
  * Whether a breadcrumb item keeps its full size instead of shrinking when space runs out.
  * This applies to the home item (the only item without an `index`) and the current (last) item (= the leaf).
  *
@@ -81,29 +106,28 @@ function isFixedSizeItem(item: MenuItem): boolean {
         list: {
           class: 'min-h-6',
         },
-        item: ({ context }) => {
-          return {
-            title: context.item.title,
-            class: isFixedSizeItem(context.item) ? 'shrink-0' : 'min-w-0',
-          };
-        },
+        item: ({ context }) => ({
+          title: context.item.title,
+          class: [isFixedSizeItem(context.item) ? 'shrink-0' : 'min-w-0'],
+        }),
         itemLink: ({ context }) => {
           return {
             class: ['gap-2', 'min-w-0', 'max-w-full'],
             style: context.item.color ? { color: context.item.color } : undefined,
           };
         },
-        itemLabel: {
-          class: 'truncate min-w-0 leading-6',
-        },
         separator: {
           class: 'shrink-0',
         },
       }"
     >
-      <template #itemicon="{ item }">
-        <i v-if="typeof item.icon === 'string'" class="shrink-0" :class="item.icon"></i>
-        <RAMENNodeIcon v-else :spec="(item as BreadcrumbMenuItem).icon" />
+      <template #item="{ item, label, props: itemProps }">
+        <HierarchyCrumb
+          :icon="(item as BreadcrumbMenuItem).icon"
+          :label="typeof label === 'string' ? label : undefined"
+          :link-props="itemProps.action"
+          :get-target="() => getCrumbTarget(item.index)"
+        />
       </template>
       <template #separator>
         <i class="icon-chevron-right" aria-hidden="true"></i>
@@ -111,5 +135,3 @@ function isFixedSizeItem(item: MenuItem): boolean {
     </Breadcrumb>
   </div>
 </template>
-
-<style scoped></style>

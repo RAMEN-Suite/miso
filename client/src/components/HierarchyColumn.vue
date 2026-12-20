@@ -39,8 +39,12 @@ import { resolveNodeIcon } from "../config/icons.ts";
 import RAMENNodeIcon from "./RAMENNodeIcon.vue";
 import { FIXED_FOOTER_MODAL_PROPS } from "../config/modals.ts";
 import LoadingSpinner from "./LoadingSpinner.vue";
-import { getAttributeConfig, getClassifierRef, isList, requiresParent } from "../utils/helper/modelHelper";
+import { canBePartOf, getAttributeConfig, getClassifierRef, isList } from "../utils/helper/modelHelper";
 import { SYSTEM_ATTRIBUTE_DISPLAY, SYSTEM_ATTRIBUTES } from "../config/systemAttributes";
+import { autoScrollForElements } from "@atlaskit/pragmatic-drag-and-drop-auto-scroll/element";
+import { getCollectionRowAt, isHierarchyDrag, useHierarchyDragDrop } from "../composables/useHierarchyDragDrop";
+import { useHierarchyDropTarget } from "../composables/useHierarchyDropTarget";
+import { HierarchyMoveTarget } from "../utils/helper/hierarchyMove";
 
 /**
  * Extends the PrimeVue `MenuItem` interface to allow for more flexible icon specifications.
@@ -66,6 +70,7 @@ const { levels, root, multiSelection, path, selectedUuids, clearSelectionFrom, r
   useHierarchyStore();
 const { getTagEntryUuids } = useTagsStore();
 const { getSmartViewScope } = useSmartViewsStore();
+const { canMoveFromLevel } = useHierarchyDragDrop();
 
 /** Derived state from the store. Shorthand since multiple use cases in the component */
 const state = computed<LevelState>(() => levels.value[props.index]?.state);
@@ -105,9 +110,7 @@ const filterPopover = useTemplateRef<InstanceType<typeof FilterPopover>>("filter
 const sortButton = useTemplateRef<{ $el: HTMLElement }>("sort-button");
 
 /** The parent of new nodes: the active item of the previous column, always a Collection (Contents have no columns) */
-const parentCollection = computed<HierarchyNode | null>(() =>
-  props.index > 0 ? (levels.value[props.index - 1]?.activeItem ?? null) : null,
-);
+const parentCollection = computed<HierarchyNode | null>(() => levels.value[props.index - 1]?.activeItem ?? null);
 
 /** Classifier ref of the parent Collection; `null` at the top level or if it can't be resolved */
 const parentClassifierRef = computed<string | null>(() =>
@@ -129,7 +132,7 @@ const addMenuItems = computed<NodeMenuItem[]>(() => {
     .map(({ kind, baseNodeRef }) => ({
       icon: resolveNodeIcon({ classifierRef: baseNodeRef, nodeLabels: [] }),
       items: getNodeTypeOptions(baseNodeRef, partOfRef)
-        .filter((nodeType) => parentCollection.value !== null || !requiresParent(getModelContext(), nodeType.classifierRef))
+        .filter((nodeType) => parentCollection.value !== null || canBePartOf(getModelContext(), nodeType.classifierRef, null))
         .map((nodeType) => ({
           label: nodeType.name,
           icon: resolveNodeIcon(nodeType),
@@ -168,6 +171,7 @@ const hasActiveFilters = computed<boolean>(() => {
 
 const column = useTemplateRef<HTMLDivElement>("column");
 const scrollPane = useTemplateRef<HTMLDivElement>("scroll-pane");
+const contentWrapper = useTemplateRef<HTMLDivElement>("content-wrapper");
 const resizer = useTemplateRef<HTMLDivElement>("resizer");
 
 // The store-owned entries array for this column is the fetch sink - shared, reachable by the focus pane
@@ -214,12 +218,31 @@ const scope = computed<HierarchyScope>(() => {
  * There is no place to put it in the database and no reliable validation possible */
 const canCreateNodes = computed<boolean>(() => scope.value.kind === "top" || scope.value.kind === "children");
 
+/** Whether items may be moved out of or into this column, see `canMoveFromLevel` */
+const canMoveItems = computed<boolean>(() => canMoveFromLevel(props.index));
+
+// The background takes drops into the column's parent, also over a Content. Not over a Collection: a refusing one must
+// block the drop, not pass it on.
+const { dropMode, isSaving } = useHierarchyDropTarget(
+  contentWrapper,
+  getMoveTarget,
+  (input) => canMoveItems.value && !getCollectionRowAt(input),
+);
+
 // Getters, not the objects themselves: `updateLevels` replaces the whole level on navigation, and a
 // captured reference would keep sending the previous level's query (the column is reused by index,
 // not remounted).
 const { hasMore, fetchFirstPage, fetchNextPage, createEntryFromNode } = useHierarchyChildren(scope, entries, state, {
   filters: () => levels.value[props.index].query.filters,
   sort: () => levels.value[props.index].query.sort,
+});
+
+watch(scrollPane, (element, _, onCleanup) => {
+  if (!element) {
+    return;
+  }
+
+  onCleanup(autoScrollForElements({ element, canScroll: ({ source }) => isHierarchyDrag(source.data) }));
 });
 
 useEventListener(resizer, "mousedown", startResize);
@@ -334,6 +357,8 @@ function openCreateModal(kind: "Collection" | "Content", nodeType: NodeTypeOptio
         if (!created) {
           return;
         }
+
+        created.meta = { parentCount: parentCollection.value ? 1 : 0 };
 
         // Add to top of list (should be visible directly) and focus it
         entries.value.unshift(createEntryFromNode(created));
@@ -558,6 +583,15 @@ function getItemId(uuid: string): string {
 }
 
 /**
+ * This column as the target of a move: its items go into the column's parent, at the first column to the top level.
+ *
+ * @returns {HierarchyMoveTarget} The target.
+ */
+function getMoveTarget(): HierarchyMoveTarget {
+  return { parent: parentCollection.value, columnIndex: props.index };
+}
+
+/**
  * Selects an item, adds it to the selection (Cmd/Ctrl) or selects a range (Shift), and makes it the cursor. A modifier
  * selection in a column other than the one holding the multiselection starts over with a plain selection, so a
  * selection never spans several columns. Ignored while the column reloads (the overlay only blocks the mouse).
@@ -759,7 +793,15 @@ function endResize(): void {
       @apply="handleApplyFilters"
       @clear="handleClearFilters"
     />
-    <div class="content-wrapper">
+    <div
+      ref="content-wrapper"
+      class="content-wrapper"
+      :class="{
+        'is-drop-target': dropMode !== null,
+        'is-link-target': dropMode === 'link',
+        'is-saving': isSaving,
+      }"
+    >
       <LoadingSpinner v-if="isReloading" :size="20" color="grey" />
       <div
         ref="scroll-pane"
@@ -777,6 +819,8 @@ function endResize(): void {
             :id="getItemId(entry.node.properties.uuid)"
             :entry="entry"
             :selection="getEntrySelection(entry)"
+            :depth="props.index"
+            :can-drag="canMoveItems"
             @item-selected="handleItemSelected"
           ></HierarchyItem>
         </template>
@@ -789,7 +833,7 @@ function endResize(): void {
         class="add-button"
         severity="secondary"
         icon="icon-plus"
-        title="Add collection or text"
+        title="Add new element"
         @click="handleAddClick"
       />
       <FilterableMenu v-if="canCreateNodes" ref="add-menu" :model="addMenuItems as MenuItem[]">
@@ -845,6 +889,13 @@ function endResize(): void {
   display: flex;
   flex-grow: 1;
   min-height: 0;
+  border-radius: 4px;
+  --drop-tint: 8%;
+
+  /* The whole column pulsing would be too much */
+  &.is-saving {
+    animation: none;
+  }
 }
 
 .content {

@@ -76,6 +76,31 @@ function createStore() {
     let focusController: AbortController | null = null;
 
     /**
+     * Puts entries at the top of a column without refetching, e.g. after moving them there. Entries the column already
+     * lists are skipped.
+     *
+     * @param {number} depth - The level index.
+     * @param {HierarchyEntry[]} entries - The entries to add.
+     * @returns {void} This function does not return a value.
+     */
+    function addEntriesToLevel(depth: number, entries: HierarchyEntry[]): void {
+      const level: Level | undefined = levels.value[depth];
+
+      if (!level) {
+        return;
+      }
+
+      const listed = new Set<string>(level.entries.map((e: HierarchyEntry) => e.node.properties.uuid));
+      const added: HierarchyEntry[] = entries.filter((e: HierarchyEntry) => !listed.has(e.node.properties.uuid));
+
+      if (level.state.pagination) {
+        level.state.pagination.totalRecords += added.length;
+      }
+
+      level.entries = [...added, ...level.entries];
+    }
+
+    /**
      * Applies a column's selection: none -> focus on the parent, one -> single selection, more -> multiselection.
      * A multiselection closes the columns right of it, like Finder; a single item that is already in the path keeps
      * its columns.
@@ -390,18 +415,21 @@ function createStore() {
     }
 
     /**
-     * Removes entries from a column without refetching, e.g. after deletion.
+     * Removes items from a column without refetching (after a move or delete). Cuts the path there if it ran through one
+     * of them or the multiselection is there.
      *
      * @param {number} depth - The level index.
-     * @param {string[]} uuids - The UUIDs of the entries to remove.
+     * @param {string[]} uuids - The UUIDs of the items to remove.
      * @returns {void} This function does not return a value.
      */
-    function removeEntriesFromLevel(depth: number, uuids: string[]): void {
+    function removeFromLevel(depth: number, uuids: string[]): void {
       const level: Level | undefined = levels.value[depth];
 
       if (!level) {
         return;
       }
+
+      const pathItemUuid: string | undefined = path.value[depth]?.properties.uuid;
 
       const removable = new Set<string>(uuids);
       const remaining: HierarchyEntry[] = level.entries.filter((e: HierarchyEntry) => !removable.has(e.node.properties.uuid));
@@ -414,6 +442,10 @@ function createStore() {
       }
 
       level.entries = remaining;
+
+      if (multiSelection.value?.depth === depth || (pathItemUuid && removable.has(pathItemUuid))) {
+        updatePath(path.value.slice(0, depth));
+      }
     }
 
     /**
@@ -508,6 +540,31 @@ function createStore() {
       ];
 
       applySelection(depth, items, anchor, baseItems);
+    }
+
+    /**
+     * Shows a changed number of parents of a node (after a move or link) everywhere it is held: in the columns, the
+     * path, the multiselection and the focus pane.
+     *
+     * @param {string} uuid - The node's uuid.
+     * @param {number} parentCount - Its number of parents.
+     * @returns {void} This function does not return a value.
+     */
+    function setParentCount(uuid: string, parentCount: number): void {
+      const focusNode: HierarchyNode | undefined =
+        focus.value?.kind === "collection" ? focus.value.collection : focus.value?.content;
+      const nodes: HierarchyNode[] = [
+        ...findEntriesInHierarchy(uuid).map((entry: HierarchyEntry) => entry.node),
+        ...path.value,
+        ...(multiSelection.value?.items ?? []),
+        ...(focusNode ? [focusNode] : []),
+      ];
+
+      for (const node of nodes) {
+        if (node.properties.uuid === uuid) {
+          node.meta = { ...node.meta, parentCount };
+        }
+      }
     }
 
     /**
@@ -652,17 +709,19 @@ function createStore() {
       focus,
       root: readonly(root),
       selectedUuids,
+      addEntriesToLevel,
       clearMultiSelection,
       clearSelection,
       clearSelectionFrom,
       createDefaultQuery,
       findEntriesInHierarchy,
       initialize,
-      removeEntriesFromLevel,
+      removeFromLevel,
       resetQuery,
       selectAll,
       selectItem,
       selectRange,
+      setParentCount,
       setRoot,
       toggleItem,
       updatePath,

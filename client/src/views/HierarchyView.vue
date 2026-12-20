@@ -16,6 +16,9 @@ import { normalizeTagColor } from "../config/tags.ts";
 import { useEventListener, useScroll } from "@vueuse/core";
 import { useHotkey } from "@tanstack/vue-hotkeys";
 import { useDeleteHierarchySelection } from "../composables/useDeleteHierarchySelection.ts";
+import { isHierarchyDrag, useHierarchyDragDrop } from "../composables/useHierarchyDragDrop.ts";
+import { combine } from "@atlaskit/pragmatic-drag-and-drop/combine";
+import { autoScrollForElements } from "@atlaskit/pragmatic-drag-and-drop-auto-scroll/element";
 
 const { openModals } = useAppStore();
 const {
@@ -32,6 +35,7 @@ const {
   updatePath,
 } = useHierarchyStore();
 const { deleteSelection } = useDeleteHierarchySelection();
+const { cutData, draggedData, canStartDrag, cutSelection, forgetCut, pasteCut, registerDragMonitor } = useHierarchyDragDrop();
 const { getSmartView } = useSmartViewsStore();
 const { getTag } = useTagsStore();
 
@@ -64,21 +68,35 @@ useEventListener(window, "beforeunload", (event: BeforeUnloadEvent) => {
 
 // Hotkeys only fire while the focus is inside the columns (not in their search inputs) and no modal is open
 const canUseHotkeys = (): boolean => openModals.value.length === 0;
-const canUseMultiSelectionHotkeys = (): boolean => canUseHotkeys() && !!multiSelection.value;
-const canUseDeleteHotkeys = (): boolean =>
-  canUseHotkeys() && !hasPendingUpdates.value && (!!multiSelection.value || path.value.length > 0);
+const canUseEscapeHotkey = (): boolean => canUseHotkeys() && (!!multiSelection.value || !!cutData.value);
+// Cut and paste: the keyboard way to move
+const canUseCutHotkeys = (): boolean => canUseHotkeys() && !draggedData.value && canStartDrag();
+const canUseDeleteHotkeys = (): boolean => canUseCutHotkeys() && (!!multiSelection.value || path.value.length > 0);
 
 const hotkeyOptions = { target: columnsContainer, ignoreInputs: true };
 
-useHotkey("Escape", () => clearMultiSelection(), { ...hotkeyOptions, enabled: canUseMultiSelectionHotkeys });
+useHotkey("Escape", () => handleEscape(), { ...hotkeyOptions, enabled: canUseEscapeHotkey });
 useHotkey("Delete", () => deleteSelection(), { ...hotkeyOptions, enabled: canUseDeleteHotkeys });
 useHotkey("Mod+A", () => handleSelectAll(), { ...hotkeyOptions, enabled: canUseHotkeys });
+useHotkey("Mod+X", () => cutSelection(), { ...hotkeyOptions, enabled: canUseCutHotkeys });
+useHotkey("Mod+V", () => void pasteCut(), { ...hotkeyOptions, enabled: () => canUseCutHotkeys() && !!cutData.value });
 
 useScroll(columnsContainer, { onStop: releaseTrackWidth });
 
 watch(path, applyScrollingBehaviour);
 
 onMounted(() => scrollToLastColumn("instant"));
+
+// One monitor for the drags of hierarchy items; the container scrolls sideways to reach columns off screen
+watch(columnsContainer, (element, _, onCleanup) => {
+  if (!element) {
+    return;
+  }
+
+  onCleanup(
+    combine(registerDragMonitor(), autoScrollForElements({ element, canScroll: ({ source }) => isHierarchyDrag(source.data) })),
+  );
+});
 
 /**
  * Scrolls the last column into view after the path changed.
@@ -95,6 +113,20 @@ async function applyScrollingBehaviour(): Promise<void> {
   await nextTick();
 
   scrollToLastColumn("smooth");
+}
+
+function handleBreadcrumbItemClick(data: { index: number; uuid: string }): void {
+  updatePath(path.value.slice(0, data.index + 1));
+}
+
+/**
+ * Ends the multiselection and the cut.
+ *
+ * @returns {void} This function does not return any value.
+ */
+function handleEscape(): void {
+  clearMultiSelection();
+  forgetCut();
 }
 
 /**
@@ -115,10 +147,6 @@ function handleSelectAll(): void {
   if (column && !Number.isNaN(depth)) {
     selectAll(depth);
   }
-}
-
-function handleBreadcrumbItemClick(data: { index: number; uuid: string }): void {
-  updatePath(path.value.slice(0, data.index + 1));
 }
 
 /**
@@ -180,6 +208,7 @@ function scrollToLastColumn(behavior: ScrollBehavior): void {
           <HierarchyBreadcrumbs
             :home="breadcrumbHome"
             :path="path"
+            accepts-drops
             class="grow min-w-0"
             @item-clicked="handleBreadcrumbItemClick"
             @home-clicked="clearSelection"

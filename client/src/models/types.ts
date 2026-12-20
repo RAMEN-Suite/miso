@@ -126,6 +126,14 @@ export interface ElementNode {
   properties: BaseNodeProperties & Record<string, unknown>;
   /** Sent back for `modified` and `deleted` nodes */
   fingerprint?: Fingerprint;
+  /** Computed on reads, ignored by writes */
+  meta?: ElementNodeMeta;
+}
+
+/** Facts about a node's place in the graph, not stored */
+export interface ElementNodeMeta {
+  /** Collections and Contents: the number of Collections the node is part of */
+  parentCount?: number;
 }
 
 /** A relation in the element format. Relations have no id of their own: they are identified by `from`, `relationRef` and `to`. */
@@ -164,6 +172,8 @@ export interface WriteResponse {
   deletedOrphans: string[];
   /** The new fingerprints of the touched nodes that still exist, by uuid */
   fingerprints: Record<string, Fingerprint>;
+  /** The touched Collections and Contents: the number of Collections each is part of now, by uuid */
+  parentCounts: Record<string, number>;
   /** The time of the write (ISO 8601, UTC), as stamped into MODIFIED_AT and CREATED_AT */
   stampedAt: string;
 }
@@ -424,6 +434,8 @@ export interface Node<T = AnnotationNode | CollectionNode | EntityNode | Content
   shapeRef?: string | null;
   /** Sent back for `modified` and `deleted` nodes */
   fingerprint?: Fingerprint;
+  /** See {@linkcode ElementNodeMeta}, as read. Missing on created nodes. */
+  meta?: ElementNodeMeta;
 }
 
 export type NodeAncestry = CollectionNode[];

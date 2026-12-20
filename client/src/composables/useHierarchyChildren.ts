@@ -7,6 +7,7 @@ import {
   HierarchyScope,
   HierarchySort,
   LevelState,
+  ModelContext,
   PaginationResult,
 } from "../models/types";
 import { useConfigStore } from "../store/config";
@@ -17,6 +18,20 @@ import { getErrorMessage } from "../utils/helper/error";
 export interface UseHierarchyChildrenOptions {
   filters: MaybeRefOrGetter<HierarchyFilters>;
   sort: MaybeRefOrGetter<HierarchySort>;
+}
+
+/**
+ * A listed node as a column entry, with its base label cached.
+ *
+ * @param {ModelContext} context - The model context.
+ * @param {HierarchyNode} node - The node.
+ * @returns {HierarchyEntry} The column entry.
+ */
+export function toHierarchyEntry(context: ModelContext, node: HierarchyNode): HierarchyEntry {
+  // Listings only hold Collections and Contents
+  const baseLabel: "Collection" | "Content" = getBaseNodeLabel(context, node) === "Collection" ? "Collection" : "Content";
+
+  return { node, meta: { baseLabel } };
 }
 
 /**
@@ -57,11 +72,7 @@ export function useHierarchyChildren(
    * @returns {HierarchyEntry} The column entry.
    */
   function createEntryFromNode(node: HierarchyNode): HierarchyEntry {
-    // Listings only hold Collections and Contents
-    const baseLabel: "Collection" | "Content" =
-      getBaseNodeLabel(getModelContext(), node) === "Collection" ? "Collection" : "Content";
-
-    return { node, meta: { baseLabel } };
+    return toHierarchyEntry(getModelContext(), node);
   }
 
   /**

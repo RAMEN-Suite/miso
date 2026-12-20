@@ -29,6 +29,7 @@ import {
 import { filterBaseNodeLabels } from "../config/ramen";
 import InlinePropertiesTable from "./InlinePropertiesTable.vue";
 import NodeHistoryLine from "./NodeHistoryLine.vue";
+import ParentCountHint from "./ParentCountHint.vue";
 import { useDialog } from "primevue";
 import { DynamicDialogInstance } from "primevue/dynamicdialogoptions";
 import { ANNOTATION_MODAL_PROPS } from "../config/modals";
@@ -565,7 +566,10 @@ function validateLabel(value: unknown): string | null {
       </div>
     </div>
 
-    <NodeHistoryLine :node="initialTemporaryWorkData.collection" />
+    <div class="pane-footer">
+      <ParentCountHint :node="props.focus.collection" />
+      <NodeHistoryLine :node="initialTemporaryWorkData.collection" class="history" />
+    </div>
 
     <div class="buttons flex justify-center gap-2 mt-2">
       <Button
@@ -667,5 +671,18 @@ function validateLabel(value: unknown): string | null {
   flex-shrink: 0;
   width: 16px;
   height: 16px;
+}
+
+.pane-footer {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  column-gap: 1rem;
+  width: 100%;
+  margin-top: 0.5rem;
+
+  .history {
+    margin: 0;
+  }
 }
 </style>

@@ -16,6 +16,9 @@ import { normalizeTagColor } from "../config/tags.ts";
 import { useEventListener, useScroll } from "@vueuse/core";
 import { useHotkey } from "@tanstack/vue-hotkeys";
 import { useDeleteHierarchySelection } from "../composables/useDeleteHierarchySelection.ts";
+import { isHierarchyDrag, useHierarchyDragDrop } from "../composables/useHierarchyDragDrop.ts";
+import { combine } from "@atlaskit/pragmatic-drag-and-drop/combine";
+import { autoScrollForElements } from "@atlaskit/pragmatic-drag-and-drop-auto-scroll/element";
 
 const { openModals } = useAppStore();
 const {
@@ -32,6 +35,7 @@ const {
   updatePath,
 } = useHierarchyStore();
 const { deleteSelection } = useDeleteHierarchySelection();
+const { draggedData, isMoving, registerDragMonitor } = useHierarchyDragDrop();
 const { getSmartView } = useSmartViewsStore();
 const { getTag } = useTagsStore();
 
@@ -66,7 +70,11 @@ useEventListener(window, "beforeunload", (event: BeforeUnloadEvent) => {
 const canUseHotkeys = (): boolean => openModals.value.length === 0;
 const canUseMultiSelectionHotkeys = (): boolean => canUseHotkeys() && !!multiSelection.value;
 const canUseDeleteHotkeys = (): boolean =>
-  canUseHotkeys() && !hasPendingUpdates.value && (!!multiSelection.value || path.value.length > 0);
+  canUseHotkeys() &&
+  !hasPendingUpdates.value &&
+  !draggedData.value &&
+  !isMoving.value &&
+  (!!multiSelection.value || path.value.length > 0);
 
 const hotkeyOptions = { target: columnsContainer, ignoreInputs: true };
 
@@ -79,6 +87,17 @@ useScroll(columnsContainer, { onStop: releaseTrackWidth });
 watch(path, applyScrollingBehaviour);
 
 onMounted(() => scrollToLastColumn("instant"));
+
+// One monitor for the drags of hierarchy items; the container scrolls sideways to reach columns off screen
+watch(columnsContainer, (element, _, onCleanup) => {
+  if (!element) {
+    return;
+  }
+
+  onCleanup(
+    combine(registerDragMonitor(), autoScrollForElements({ element, canScroll: ({ source }) => isHierarchyDrag(source.data) })),
+  );
+});
 
 /**
  * Scrolls the last column into view after the path changed.

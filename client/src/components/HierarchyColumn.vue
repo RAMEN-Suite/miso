@@ -26,7 +26,7 @@ import { useSmartViewsStore } from "../store/smartViews";
 import { useConfigStore } from "../store/config";
 import FilterableMenu from "./FilterableMenu.vue";
 import FilterPopover from "./FilterPopover.vue";
-import { computed, nextTick, onMounted, ref, useTemplateRef, watch, WritableComputedRef } from "vue";
+import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef, watch, WritableComputedRef } from "vue";
 import { useAppStore } from "../store/app";
 import { until, useDebounceFn, useEventListener, useInfiniteScroll } from "@vueuse/core";
 import { useIsScrolling } from "../composables/useIsScrolling";
@@ -41,6 +41,13 @@ import { FIXED_FOOTER_MODAL_PROPS } from "../config/modals.ts";
 import LoadingSpinner from "./LoadingSpinner.vue";
 import { canBePartOf, getAttributeConfig, getClassifierRef, isList } from "../utils/helper/modelHelper";
 import { SYSTEM_ATTRIBUTE_DISPLAY, SYSTEM_ATTRIBUTES } from "../config/systemAttributes";
+import { combine } from "@atlaskit/pragmatic-drag-and-drop/combine";
+import { dropTargetForElements } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
+import { autoScrollForElements } from "@atlaskit/pragmatic-drag-and-drop-auto-scroll/element";
+import { getElementFromPointWithoutHoneypot } from "@atlaskit/pragmatic-drag-and-drop/get-element-from-point-without-honey-pot";
+import type { Input } from "@atlaskit/pragmatic-drag-and-drop/types";
+import { isHierarchyDrag, useHierarchyDragDrop } from "../composables/useHierarchyDragDrop";
+import { HierarchyMoveTarget } from "../utils/helper/hierarchyMove";
 
 /**
  * Extends the PrimeVue `MenuItem` interface to allow for more flexible icon specifications.
@@ -66,6 +73,7 @@ const { levels, root, multiSelection, path, selectedUuids, clearSelectionFrom, r
   useHierarchyStore();
 const { getTagEntryUuids } = useTagsStore();
 const { getSmartViewScope } = useSmartViewsStore();
+const { canDropOn, moveTo } = useHierarchyDragDrop();
 
 /** Derived state from the store. Shorthand since multiple use cases in the component */
 const state = computed<LevelState>(() => levels.value[props.index]?.state);
@@ -168,6 +176,7 @@ const hasActiveFilters = computed<boolean>(() => {
 
 const column = useTemplateRef<HTMLDivElement>("column");
 const scrollPane = useTemplateRef<HTMLDivElement>("scroll-pane");
+const contentWrapper = useTemplateRef<HTMLDivElement>("content-wrapper");
 const resizer = useTemplateRef<HTMLDivElement>("resizer");
 
 // The store-owned entries array for this column is the fetch sink - shared, reachable by the focus pane
@@ -214,12 +223,53 @@ const scope = computed<HierarchyScope>(() => {
  * There is no place to put it in the database and no reliable validation possible */
 const canCreateNodes = computed<boolean>(() => scope.value.kind === "top" || scope.value.kind === "children");
 
+/** Moving items out of or into this column needs a place in the database, like creating. Not while the listing is stale. */
+const canMoveItems = computed<boolean>(() => canCreateNodes.value && !isReloading.value);
+
+/** Whether hierarchy items are dragged over this column (not over one of its Collections) and it accepts them */
+const isDropTarget = shallowRef<boolean>(false);
+
 // Getters, not the objects themselves: `updateLevels` replaces the whole level on navigation, and a
 // captured reference would keep sending the previous level's query (the column is reused by index,
 // not remounted).
 const { hasMore, fetchFirstPage, fetchNextPage, createEntryFromNode } = useHierarchyChildren(scope, entries, state, {
   filters: () => levels.value[props.index].query.filters,
   sort: () => levels.value[props.index].query.sort,
+});
+
+// The column background is a drop target for its parent, also over a Content. Not over a Collection: one that refuses
+// the items blocks the drop instead of passing it on to the column.
+watch([contentWrapper, scrollPane], ([wrapperElement, scrollElement], _, onCleanup) => {
+  if (!wrapperElement || !scrollElement) {
+    return;
+  }
+
+  onCleanup(
+    combine(
+      dropTargetForElements({
+        element: wrapperElement,
+        canDrop: ({ source, input }) =>
+          isHierarchyDrag(source.data) &&
+          canMoveItems.value &&
+          !isOverCollection(input) &&
+          canDropOn(source.data, getMoveTarget()),
+        onDragEnter: () => {
+          isDropTarget.value = true;
+        },
+        onDragLeave: () => {
+          isDropTarget.value = false;
+        },
+        onDrop: ({ source }) => {
+          isDropTarget.value = false;
+
+          if (isHierarchyDrag(source.data)) {
+            void moveTo(source.data, getMoveTarget());
+          }
+        },
+      }),
+      autoScrollForElements({ element: scrollElement, canScroll: ({ source }) => isHierarchyDrag(source.data) }),
+    ),
+  );
 });
 
 useEventListener(resizer, "mousedown", startResize);
@@ -558,6 +608,27 @@ function getItemId(uuid: string): string {
 }
 
 /**
+ * This column as the target of a move: its items go into the column's parent, at the first column to the top level.
+ *
+ * @returns {HierarchyMoveTarget} The target.
+ */
+function getMoveTarget(): HierarchyMoveTarget {
+  return { parent: parentCollection.value, columnIndex: props.index };
+}
+
+/**
+ * Whether the pointer is over a Collection item. Those are drop targets of their own.
+ *
+ * @param {Input} input - The pointer input of the drag.
+ * @returns {boolean} `true` over a Collection item.
+ */
+function isOverCollection(input: Input): boolean {
+  const element: Element | null = getElementFromPointWithoutHoneypot({ x: input.clientX, y: input.clientY });
+
+  return !!element?.closest(".hierarchy-item.collection");
+}
+
+/**
  * Selects an item, adds it to the selection (Cmd/Ctrl) or selects a range (Shift), and makes it the cursor. A modifier
  * selection in a column other than the one holding the multiselection starts over with a plain selection, so a
  * selection never spans several columns. Ignored while the column reloads (the overlay only blocks the mouse).
@@ -759,7 +830,7 @@ function endResize(): void {
       @apply="handleApplyFilters"
       @clear="handleClearFilters"
     />
-    <div class="content-wrapper">
+    <div ref="content-wrapper" class="content-wrapper" :class="{ 'is-drop-target': isDropTarget }">
       <LoadingSpinner v-if="isReloading" :size="20" color="grey" />
       <div
         ref="scroll-pane"
@@ -777,6 +848,8 @@ function endResize(): void {
             :id="getItemId(entry.node.properties.uuid)"
             :entry="entry"
             :selection="getEntrySelection(entry)"
+            :depth="props.index"
+            :can-drag="canMoveItems"
             @item-selected="handleItemSelected"
           ></HierarchyItem>
         </template>

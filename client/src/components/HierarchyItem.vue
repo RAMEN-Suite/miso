@@ -1,6 +1,9 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, shallowRef, useTemplateRef, watch } from "vue";
 import { detectPlatform } from "@tanstack/vue-hotkeys";
+import { combine } from "@atlaskit/pragmatic-drag-and-drop/combine";
+import { draggable, dropTargetForElements } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
+import type { CleanupFn } from "@atlaskit/pragmatic-drag-and-drop/types";
 import { CollectionNode, HierarchyEntry, IconSpec, SelectionModifiers } from "../models/types";
 import { resolveNodeIcon } from "../config/icons";
 import RAMENNodeIcon from "./RAMENNodeIcon.vue";
@@ -8,6 +11,8 @@ import { useTagsStore } from "../store/tags";
 import { normalizeTagColor } from "../config/tags";
 import { getTypeLabelText } from "../utils/helper/modelHelper";
 import { useConfigStore } from "../store/config";
+import { isHierarchyDrag, useHierarchyDragDrop } from "../composables/useHierarchyDragDrop";
+import { HierarchyMoveTarget } from "../utils/helper/hierarchyMove";
 
 const emit = defineEmits<{
   itemSelected: [uuid: string, modifiers: SelectionModifiers];
@@ -20,12 +25,27 @@ const props = defineProps<{
    * item or a multiselection), `unemphasized` for the selected items along the path in the other columns.
    */
   selection: "emphasized" | "unemphasized" | null;
+  /** The column the item is listed in */
+  depth: number;
+  /** Whether the column allows dragging its items (see `canStartDrag` for the conditions that apply everywhere) */
+  canDrag: boolean;
 }>();
 
 const isMac: boolean = detectPlatform() === "mac";
 
 const { entryIndex, tags } = useTagsStore();
 const { getModelContext } = useConfigStore();
+const { draggedData, canDropOn, canStartDrag, createDragData, moveTo } = useHierarchyDragDrop();
+
+const item = useTemplateRef<HTMLDivElement>("item");
+
+/** Whether hierarchy items are dragged over this item and it accepts them */
+const isDropTarget = shallowRef<boolean>(false);
+
+/** Whether the item is part of the running drag */
+const isDragged = computed<boolean>(
+  () => draggedData.value?.items.some((node) => node.properties.uuid === props.entry.node.properties.uuid) ?? false,
+);
 
 const isCollection = computed<boolean>(() => props.entry.meta.baseLabel === "Collection");
 const icon = computed<IconSpec>(() => resolveNodeIcon(props.entry.node));
@@ -43,7 +63,56 @@ const displayText = computed<string>(() => {
   return getTypeLabelText(getModelContext(), props.entry.node);
 });
 
+// Collections are drop targets. One refusing the items blocks the drop, the column doesn't take it (see HierarchyColumn).
+watch(item, (element, _, onCleanup) => {
+  if (!element) {
+    return;
+  }
+
+  const cleanups: CleanupFn[] = [
+    draggable({
+      element,
+      canDrag: () => props.canDrag && canStartDrag(),
+      // A copy: the drag data must be a plain record
+      getInitialData: () => ({ ...createDragData(props.entry.node, props.depth) }),
+    }),
+  ];
+
+  if (isCollection.value) {
+    cleanups.push(
+      dropTargetForElements({
+        element,
+        canDrop: ({ source }) => isHierarchyDrag(source.data) && canDropOn(source.data, getMoveTarget()),
+        onDragEnter: () => {
+          isDropTarget.value = true;
+        },
+        onDragLeave: () => {
+          isDropTarget.value = false;
+        },
+        onDrop: ({ source }) => {
+          isDropTarget.value = false;
+
+          if (isHierarchyDrag(source.data)) {
+            void moveTo(source.data, getMoveTarget());
+          }
+        },
+      }),
+    );
+  }
+
+  onCleanup(combine(...cleanups));
+});
+
 const title = computed<string>(() => (isCollection.value ? `Open “${displayText.value}”` : "Show preview"));
+
+/**
+ * This item as the target of a move: its items go inside it.
+ *
+ * @returns {HierarchyMoveTarget} The target.
+ */
+function getMoveTarget(): HierarchyMoveTarget {
+  return { parent: props.entry.node, columnIndex: props.depth };
+}
 
 /**
  * Emits the click together with the held modifier keys. Keys are handled by the column's list.
@@ -62,14 +131,16 @@ function handleItemSelect(event: MouseEvent): void {
 <template>
   <!-- eslint-disable-next-line vuejs-accessibility/interactive-supports-focus, vuejs-accessibility/click-events-have-key-events -- The column's list holds the focus and handles the keys (aria-activedescendant) -->
   <div
+    ref="item"
     class="hierarchy-item p-1 select-none"
-    draggable="true"
     role="treeitem"
     :class="{
       emphasized: props.selection === 'emphasized',
       unemphasized: props.selection === 'unemphasized',
       collection: isCollection,
       content: !isCollection,
+      'is-dragged': isDragged,
+      'is-drop-target': isDropTarget,
     }"
     :data-node-uuid="props.entry.node.properties.uuid"
     :title="title"

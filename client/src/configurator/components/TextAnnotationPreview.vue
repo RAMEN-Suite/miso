@@ -80,7 +80,7 @@ function mountMarker(element: Element | ComponentPublicInstance | null, properti
       Block classifications are shown as tags and lines next to their blocks, not with highlights or markers.
     </p>
     <template v-else>
-      <div class="flex gap-2">
+      <div class="flex flex-wrap gap-2">
         <InputText
           v-if="extent === 'range'"
           v-model="annotatedText"
@@ -99,8 +99,9 @@ function mountMarker(element: Element | ComponentPublicInstance | null, properti
         />
       </div>
       <div class="tiptap-editor-pane rounded border border-slate-200 px-4 py-1">
-        <div v-for="row in rows" :key="row.label" class="flex items-baseline gap-4">
-          <p class="flex-1">
+        <!-- The label below the line, so the preview fits a narrow column -->
+        <div v-for="row in rows" :key="row.label" class="flex flex-col py-1">
+          <p class="my-0!">
             Lorem ipsum
             <template v-if="extent === 'range'">
               <span :style="getHighlightStyle(editorAppearance, row.properties)">{{ annotatedText }}</span> amet, consectetur.
@@ -109,7 +110,7 @@ function mountMarker(element: Element | ComponentPublicInstance | null, properti
               <span :ref="(element) => mountMarker(element, row.properties)" /> dolor sit amet, consectetur.
             </template>
           </p>
-          <small class="w-48 shrink-0 text-slate-500 truncate" :title="row.label">{{ row.label }}</small>
+          <small class="text-slate-500 truncate" :title="row.label">{{ row.label }}</small>
         </div>
       </div>
     </template>

@@ -37,6 +37,7 @@ import {
 import { shapeIconOf } from "../utils/elementIcons";
 import { useTimedHighlight } from "../state/useTimedHighlight";
 import { isShownAtField, type FindingField } from "../utils/findingFields";
+import { STICKY_BELOW_SECTION_HEADING } from "../utils/formLayout";
 import { NOT_CONFIGURED_HINT } from "../utils/glossary";
 import { MEDIUM_ICONS } from "../utils/media";
 import { EMPTY_ENTRY_PT, withEmptySuggestion } from "../utils/selectEntries";
@@ -132,10 +133,10 @@ const ownFindings = computed<ConfigFinding[]>(() => findings.value.filter((findi
 
 /** The controls the form shows now, which can show findings */
 const shownFields = computed<Set<FindingField>>(() => {
-  const fields = new Set<FindingField>(["attributes"]);
+  const fields = new Set<FindingField>(["attributes", "shortcut"]);
 
   if (textCarriers.value.length > 0) {
-    fields.add("group").add("shortcut").add("extent");
+    fields.add("group").add("extent");
 
     if (!mapping.value && extent.value !== "blocks") {
       fields.add("styling").add("variants");
@@ -272,107 +273,119 @@ function setTextStyle<K extends keyof TextAnnotationAppearance>(key: K, value: T
     </section>
 
     <!-- A mapped shape shows the icon of its native type -->
-    <section v-if="!mapping" class="grid grid-cols-[10rem_1fr] gap-x-3 gap-y-2 items-center">
-      <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -- No id as component prop currently -->
-      <label class="text-sm text-slate-600 flex items-center gap-1.5">Icon <TermHint term="icon" /></label>
+    <section v-if="!mapping" class="flex flex-col gap-2">
+      <SectionHeading class="font-medium gap-1.5">Icon <TermHint term="icon" /></SectionHeading>
       <IconSpecInputField :model-value="entry?.appearance?.icon" @update:model-value="setIcon" />
     </section>
 
+    <!-- For every editor, so above the settings per medium -->
+    <section class="flex flex-col gap-2">
+      <SectionHeading class="font-medium gap-1.5">Shortcut <TermHint term="shortcut" /></SectionHeading>
+      <InputText
+        aria-label="Shortcut"
+        :model-value="entry?.controls?.shortcut ?? ''"
+        size="small"
+        class="max-w-xs"
+        placeholder="e.g. Mod-Shift-e"
+        @update:model-value="setShortcut"
+      />
+      <FieldFindings :findings="ownFindings" :highlighted="highlightedFinding" field="shortcut" />
+    </section>
+
     <!-- Text Content: the text editor's settings, styling and preview -->
-    <section v-if="textCarriers.length > 0" class="flex flex-col gap-4 rounded border border-slate-200 p-4">
+    <div v-if="textCarriers.length > 0" class="flex flex-col gap-4 rounded border border-slate-200 p-4">
       <SectionHeading class="font-semibold gap-2"><i :class="MEDIUM_ICONS.text" class="text-slate-500" />Text</SectionHeading>
 
-      <div class="grid grid-cols-[10rem_1fr] gap-x-3 gap-y-2 items-center">
-        <!-- eslint-disable vuejs-accessibility/label-has-for -- Eslint config does not recognize PrimeVue's components; the controls have an aria-label -->
-        <label class="text-sm text-slate-600 flex items-center gap-1.5">Group <TermHint term="group" /></label>
-        <div class="flex flex-col gap-1">
-          <Select
-            aria-label="Group"
-            :model-value="mapping ? undefined : entry?.group"
-            :options="withEmptySuggestion(groupOptions)"
-            :pt="EMPTY_ENTRY_PT"
-            :disabled="!!mapping"
-            editable
-            size="small"
-            :placeholder="mapping || extent === 'blocks' ? 'Document tab' : 'other'"
-            @update:model-value="setGroup"
-          />
-          <FieldFindings :findings="ownFindings" :highlighted="highlightedFinding" field="group" />
-        </div>
+      <section class="flex flex-col gap-2">
+        <div class="grid grid-cols-[10rem_1fr] gap-x-3 gap-y-2 items-center">
+          <!-- eslint-disable vuejs-accessibility/label-has-for -- Eslint config does not recognize PrimeVue's components; the controls have an aria-label -->
+          <label class="text-sm text-slate-600 flex items-center gap-1.5">Group <TermHint term="group" /></label>
+          <div class="flex flex-col gap-1">
+            <Select
+              aria-label="Group"
+              :model-value="mapping ? undefined : entry?.group"
+              :options="withEmptySuggestion(groupOptions)"
+              :pt="EMPTY_ENTRY_PT"
+              :disabled="!!mapping"
+              editable
+              size="small"
+              :placeholder="mapping || extent === 'blocks' ? 'Document tab' : 'other'"
+              @update:model-value="setGroup"
+            />
+            <FieldFindings :findings="ownFindings" :highlighted="highlightedFinding" field="group" />
+          </div>
 
-        <label class="text-sm text-slate-600 flex items-center gap-1.5"> Shortcut <TermHint term="shortcut" /> </label>
-        <div class="flex flex-col gap-1">
-          <InputText
-            aria-label="Shortcut"
-            :model-value="entry?.controls?.shortcut ?? ''"
-            size="small"
-            placeholder="e.g. Mod-Shift-e"
-            @update:model-value="setShortcut"
-          />
-          <FieldFindings :findings="ownFindings" :highlighted="highlightedFinding" field="shortcut" />
+          <label class="text-sm text-slate-600 flex items-center gap-1.5 self-start pt-1.5">
+            Extent <TermHint term="extent" />
+          </label>
+          <div class="flex flex-col gap-1">
+            <SelectButton
+              :model-value="mapping ? extent : entry?.editors?.text?.extent"
+              aria-label="Extent"
+              :options="ANNOTATION_EXTENTS"
+              :disabled="!!mapping"
+              size="small"
+              class="self-start"
+              @update:model-value="setExtent"
+            >
+              <template #option="{ option }">
+                <span :title="EXTENT_DESCRIPTIONS[option as AnnotationExtent]">{{ option }}</span>
+              </template>
+            </SelectButton>
+            <small class="text-slate-500">{{ EXTENT_DESCRIPTIONS[extent] }}</small>
+            <FieldFindings :findings="ownFindings" :highlighted="highlightedFinding" field="extent" />
+          </div>
+          <!-- eslint-enable vuejs-accessibility/label-has-for -->
         </div>
+      </section>
 
-        <label class="text-sm text-slate-600 flex items-center gap-1.5 self-start pt-1.5">
-          Extent <TermHint term="extent" />
-        </label>
-        <div class="flex flex-col gap-1">
-          <SelectButton
-            :model-value="mapping ? extent : entry?.editors?.text?.extent"
-            aria-label="Extent"
-            :options="ANNOTATION_EXTENTS"
-            :disabled="!!mapping"
-            size="small"
-            class="self-start"
-            @update:model-value="setExtent"
+      <!-- Mapped shapes are document structure: no styling, nothing to preview -->
+      <section v-if="!mapping" class="flex flex-col gap-2 @container">
+        <!-- Styling and variants next to the preview, which stays in view while they scroll; stacked when narrow -->
+        <div class="grid grid-cols-1 gap-6 @3xl:grid-cols-[minmax(0,1fr)_minmax(16rem,22rem)]">
+          <div v-if="extent !== 'blocks'" class="flex flex-col gap-4 min-w-0">
+            <div class="flex flex-col gap-2">
+              <h4 class="font-medium flex items-center gap-1.5">
+                {{ extent === "range" ? "Highlight" : "Marker" }}
+                <TermHint :term="extent === 'range' ? 'highlight' : 'marker'" />
+              </h4>
+              <FieldFindings :findings="ownFindings" :highlighted="highlightedFinding" field="styling" />
+              <HighlightStyleInput
+                v-if="extent === 'range'"
+                :model-value="textAppearance?.highlight"
+                @update:model-value="setTextStyle('highlight', $event)"
+              />
+              <MarkerInput
+                v-else
+                :model-value="textAppearance?.marker"
+                :properties="properties"
+                @update:model-value="setTextStyle('marker', $event)"
+              />
+            </div>
+
+            <div class="flex flex-col gap-2">
+              <h4 class="font-medium flex items-center gap-1.5">Variants <TermHint term="variants" /></h4>
+              <FieldFindings :findings="ownFindings" :highlighted="highlightedFinding" field="variants" />
+              <VariantsEditor
+                :model-value="textAppearance?.variants"
+                :properties="properties"
+                :extent="extent"
+                @update:model-value="setTextStyle('variants', $event)"
+              />
+            </div>
+          </div>
+
+          <div
+            class="flex flex-col gap-2 self-start @3xl:sticky"
+            :class="{ '@3xl:col-span-2': extent === 'blocks' }"
+            :style="{ top: STICKY_BELOW_SECTION_HEADING }"
           >
-            <template #option="{ option }">
-              <span :title="EXTENT_DESCRIPTIONS[option as AnnotationExtent]">{{ option }}</span>
-            </template>
-          </SelectButton>
-          <small class="text-slate-500">{{ EXTENT_DESCRIPTIONS[extent] }}</small>
-          <FieldFindings :findings="ownFindings" :highlighted="highlightedFinding" field="extent" />
+            <h4 class="font-medium">Preview</h4>
+            <TextAnnotationPreview :shape="shape" :settings="entry?.editors?.text" />
+          </div>
         </div>
-
-        <!-- eslint-enable vuejs-accessibility/label-has-for -->
-      </div>
-
-      <template v-if="!mapping && extent !== 'blocks'">
-        <div class="flex flex-col gap-2">
-          <h4 class="font-medium flex items-center gap-1.5">
-            Styling <TermHint :term="extent === 'range' ? 'highlight' : 'marker'" />
-          </h4>
-          <FieldFindings :findings="ownFindings" :highlighted="highlightedFinding" field="styling" />
-          <HighlightStyleInput
-            v-if="extent === 'range'"
-            :model-value="textAppearance?.highlight"
-            @update:model-value="setTextStyle('highlight', $event)"
-          />
-          <MarkerInput
-            v-else
-            :model-value="textAppearance?.marker"
-            :properties="properties"
-            @update:model-value="setTextStyle('marker', $event)"
-          />
-        </div>
-
-        <div class="flex flex-col gap-2">
-          <h4 class="font-medium flex items-center gap-1.5">Variants <TermHint term="variants" /></h4>
-          <FieldFindings :findings="ownFindings" :highlighted="highlightedFinding" field="variants" />
-          <VariantsEditor
-            :model-value="textAppearance?.variants"
-            :properties="properties"
-            :extent="extent"
-            @update:model-value="setTextStyle('variants', $event)"
-          />
-        </div>
-      </template>
-
-      <!-- Mapped shapes are document structure, there is nothing to preview -->
-      <div v-if="!mapping" class="flex flex-col gap-2">
-        <h4 class="font-medium">Preview</h4>
-        <TextAnnotationPreview :shape="shape" :settings="entry?.editors?.text" />
-      </div>
-    </section>
+      </section>
+    </div>
 
     <!-- Image Content: no image editor yet, so nothing to configure or preview -->
     <section v-if="imageCarriers.length > 0" class="flex flex-col gap-2 rounded border border-slate-200 p-4">

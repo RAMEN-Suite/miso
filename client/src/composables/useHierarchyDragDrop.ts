@@ -100,6 +100,18 @@ const animatedRows = shallowRef<RowAnimation[]>([]);
 const springLoading = shallowRef<SpringLoading | null>(null);
 
 /**
+ * The Collection row under the pointer, see `HierarchyItem`.
+ *
+ * @param {Input} input - The current input of the drag.
+ * @returns {HTMLElement | null} The row, `null` if the pointer is elsewhere.
+ */
+export function getCollectionRowAt(input: Input): HTMLElement | null {
+  const element: Element | null = getElementFromPointWithoutHoneypot({ x: input.clientX, y: input.clientY });
+
+  return element?.closest<HTMLElement>(".hierarchy-item.collection") ?? null;
+}
+
+/**
  * The drop mode for the current input: `link` while Alt/Option is held, else `move`.
  *
  * @param {Input} input - The current input of the drag.
@@ -117,18 +129,6 @@ function getDropMode(input: Input): HierarchyDropMode {
  */
 export function isHierarchyDrag(data: object): data is HierarchyDragData {
   return "kind" in data && data.kind === "hierarchy-items";
-}
-
-/**
- * The Collection row under the pointer, see `HierarchyItem`.
- *
- * @param {Input} input - The current input of the drag.
- * @returns {HTMLElement | null} The row, `null` if the pointer is elsewhere.
- */
-export function getCollectionRowAt(input: Input): HTMLElement | null {
-  const element: Element | null = getElementFromPointWithoutHoneypot({ x: input.clientX, y: input.clientY });
-
-  return element?.closest<HTMLElement>(".hierarchy-item.collection") ?? null;
 }
 
 /**
@@ -158,10 +158,9 @@ export function useHierarchyDragDrop() {
     root,
     selectedUuids,
     addEntriesToLevel,
-    removeEntriesFromLevel,
+    removeFromLevel,
     selectItem,
     setParentCount,
-    updatePath,
   } = useHierarchyStore();
 
   /**
@@ -352,6 +351,16 @@ export function useHierarchyDragDrop() {
   }
 
   /**
+   * The parent of a column's items.
+   *
+   * @param {number} depth - The column.
+   * @returns {HierarchyNode | null} The parent, `null` for the first column.
+   */
+  function getColumnParent(depth: number): HierarchyNode | null {
+    return levels.value[depth - 1]?.activeItem ?? null;
+  }
+
+  /**
    * The column that lists a parent's children: the one after the parent's column, or the first column for the top
    * level of the database root.
    *
@@ -364,16 +373,6 @@ export function useHierarchyDragDrop() {
     }
 
     return levels.value.findIndex((level) => level.parentUuid === parent.properties.uuid);
-  }
-
-  /**
-   * The parent of a column's items.
-   *
-   * @param {number} depth - The column.
-   * @returns {HierarchyNode | null} The parent, `null` for the first column.
-   */
-  function getColumnParent(depth: number): HierarchyNode | null {
-    return levels.value[depth - 1]?.activeItem ?? null;
   }
 
   /**
@@ -537,8 +536,7 @@ export function useHierarchyDragDrop() {
   }
 
   /**
-   * Removes moved items from the column listing them (looked up again, the columns may have changed) and cuts the path
-   * there if it ran through one of them or the multiselection is there.
+   * Removes moved items from the column listing them, looked up again: the columns may have changed.
    *
    * @param {HierarchyNode | null} sourceParent - The parent the items were listed under.
    * @param {Set<string>} uuids - The moved items.
@@ -551,13 +549,7 @@ export function useHierarchyDragDrop() {
       return;
     }
 
-    const pathItemUuid: string | undefined = path.value[depth]?.properties.uuid;
-
-    removeEntriesFromLevel(depth, [...uuids]);
-
-    if (multiSelection.value?.depth === depth || (pathItemUuid && uuids.has(pathItemUuid))) {
-      updatePath(path.value.slice(0, depth));
-    }
+    removeFromLevel(depth, [...uuids]);
   }
 
   /**

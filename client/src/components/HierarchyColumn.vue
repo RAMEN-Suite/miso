@@ -26,7 +26,7 @@ import { useSmartViewsStore } from "../store/smartViews";
 import { useConfigStore } from "../store/config";
 import FilterableMenu from "./FilterableMenu.vue";
 import FilterPopover from "./FilterPopover.vue";
-import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef, watch, WritableComputedRef } from "vue";
+import { computed, nextTick, onMounted, ref, useTemplateRef, watch, WritableComputedRef } from "vue";
 import { useAppStore } from "../store/app";
 import { until, useDebounceFn, useEventListener, useInfiniteScroll } from "@vueuse/core";
 import { useIsScrolling } from "../composables/useIsScrolling";
@@ -41,14 +41,9 @@ import { FIXED_FOOTER_MODAL_PROPS } from "../config/modals.ts";
 import LoadingSpinner from "./LoadingSpinner.vue";
 import { canBePartOf, getAttributeConfig, getClassifierRef, isList } from "../utils/helper/modelHelper";
 import { SYSTEM_ATTRIBUTE_DISPLAY, SYSTEM_ATTRIBUTES } from "../config/systemAttributes";
-import { combine } from "@atlaskit/pragmatic-drag-and-drop/combine";
 import { autoScrollForElements } from "@atlaskit/pragmatic-drag-and-drop-auto-scroll/element";
-import {
-  getCollectionRowAt,
-  HierarchyDropMode,
-  isHierarchyDrag,
-  useHierarchyDragDrop,
-} from "../composables/useHierarchyDragDrop";
+import { getCollectionRowAt, isHierarchyDrag, useHierarchyDragDrop } from "../composables/useHierarchyDragDrop";
+import { useHierarchyDropTarget } from "../composables/useHierarchyDropTarget";
 import { HierarchyMoveTarget } from "../utils/helper/hierarchyMove";
 
 /**
@@ -75,7 +70,7 @@ const { levels, root, multiSelection, path, selectedUuids, clearSelectionFrom, r
   useHierarchyStore();
 const { getTagEntryUuids } = useTagsStore();
 const { getSmartViewScope } = useSmartViewsStore();
-const { canMoveFromLevel, isSavingInto, registerDropTarget } = useHierarchyDragDrop();
+const { canMoveFromLevel } = useHierarchyDragDrop();
 
 /** Derived state from the store. Shorthand since multiple use cases in the component */
 const state = computed<LevelState>(() => levels.value[props.index]?.state);
@@ -226,11 +221,13 @@ const canCreateNodes = computed<boolean>(() => scope.value.kind === "top" || sco
 /** Whether items may be moved out of or into this column, see `canMoveFromLevel` */
 const canMoveItems = computed<boolean>(() => canMoveFromLevel(props.index));
 
-/** What a drop on the column background would do, `null` if nothing it accepts is dragged over it */
-const dropMode = shallowRef<HierarchyDropMode | null>(null);
-
-/** Whether a move into this column is being saved */
-const isSaving = computed<boolean>(() => isSavingInto(getMoveTarget()));
+// The background takes drops into the column's parent, also over a Content. Not over a Collection: a refusing one must
+// block the drop, not pass it on.
+const { dropMode, isSaving } = useHierarchyDropTarget(
+  contentWrapper,
+  getMoveTarget,
+  (input) => canMoveItems.value && !getCollectionRowAt(input),
+);
 
 // Getters, not the objects themselves: `updateLevels` replaces the whole level on navigation, and a
 // captured reference would keep sending the previous level's query (the column is reused by index,
@@ -240,26 +237,12 @@ const { hasMore, fetchFirstPage, fetchNextPage, createEntryFromNode } = useHiera
   sort: () => levels.value[props.index].query.sort,
 });
 
-// The background takes drops into the column's parent, also over a Content. Not over a Collection: a refusing one must
-// block the drop, not pass it on.
-watch([contentWrapper, scrollPane], ([wrapperElement, scrollElement], _, onCleanup) => {
-  if (!wrapperElement || !scrollElement) {
+watch(scrollPane, (element, _, onCleanup) => {
+  if (!element) {
     return;
   }
 
-  onCleanup(
-    combine(
-      registerDropTarget({
-        element: wrapperElement,
-        getTarget: getMoveTarget,
-        canDrop: (input) => canMoveItems.value && !getCollectionRowAt(input),
-        onModeChange: (mode) => {
-          dropMode.value = mode;
-        },
-      }),
-      autoScrollForElements({ element: scrollElement, canScroll: ({ source }) => isHierarchyDrag(source.data) }),
-    ),
-  );
+  onCleanup(autoScrollForElements({ element, canScroll: ({ source }) => isHierarchyDrag(source.data) }));
 });
 
 useEventListener(resizer, "mousedown", startResize);
@@ -907,20 +890,11 @@ function endResize(): void {
   flex-grow: 1;
   min-height: 0;
   border-radius: 4px;
+  --drop-tint: 8%;
 
-  &.is-drop-target,
+  /* The whole column pulsing would be too much */
   &.is-saving {
-    outline: 2px solid var(--p-primary-color);
-    outline-offset: -2px;
-    background-color: color-mix(in srgb, var(--p-primary-color) 8%, transparent);
-  }
-
-  &.is-link-target {
-    outline-style: dashed;
-  }
-
-  &.is-saving {
-    cursor: progress;
+    animation: none;
   }
 }
 

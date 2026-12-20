@@ -24,7 +24,7 @@ export function useDeleteHierarchySelection() {
   const dialog: ReturnType<typeof useDialog> = useDialog();
 
   const { addToastMessage, createModalInstance, destroyModalInstance } = useAppStore();
-  const { hasPendingUpdates, multiSelection, path, removeEntriesFromLevel, updatePath } = useHierarchyStore();
+  const { hasPendingUpdates, multiSelection, path, removeFromLevel } = useHierarchyStore();
   const { removeItemsFromAllTags } = useTagsStore();
   const { forgetCut } = useHierarchyDragDrop();
 
@@ -79,8 +79,7 @@ export function useDeleteHierarchySelection() {
   }
 
   /**
-   * Removes the deleted items from their column, from all tags and from a cut, and focuses the parent. The path is cut at the
-   * column, since its item there was part of the deleted selection.
+   * Removes the deleted items from their column (which focuses the parent), from all tags and from a cut.
    *
    * @param {DeletionTarget} target - What was deleted.
    * @param {string[]} deletedUuids - What the server deleted; includes descendants removed with the selection.
@@ -91,10 +90,9 @@ export function useDeleteHierarchySelection() {
 
     addToastMessage({ severity: "success", summary: "Deleted", detail, life: 2000 });
 
-    removeEntriesFromLevel(target.depth, deletedUuids);
+    removeFromLevel(target.depth, deletedUuids);
     removeItemsFromAllTags(deletedUuids);
     forgetCut(deletedUuids);
-    updatePath(path.value.slice(0, target.depth));
   }
 
   return { deleteSelection };

@@ -415,18 +415,21 @@ function createStore() {
     }
 
     /**
-     * Removes entries from a column without refetching, e.g. after deletion.
+     * Removes items from a column without refetching (after a move or delete). Cuts the path there if it ran through one
+     * of them or the multiselection is there.
      *
      * @param {number} depth - The level index.
-     * @param {string[]} uuids - The UUIDs of the entries to remove.
+     * @param {string[]} uuids - The UUIDs of the items to remove.
      * @returns {void} This function does not return a value.
      */
-    function removeEntriesFromLevel(depth: number, uuids: string[]): void {
+    function removeFromLevel(depth: number, uuids: string[]): void {
       const level: Level | undefined = levels.value[depth];
 
       if (!level) {
         return;
       }
+
+      const pathItemUuid: string | undefined = path.value[depth]?.properties.uuid;
 
       const removable = new Set<string>(uuids);
       const remaining: HierarchyEntry[] = level.entries.filter((e: HierarchyEntry) => !removable.has(e.node.properties.uuid));
@@ -439,6 +442,10 @@ function createStore() {
       }
 
       level.entries = remaining;
+
+      if (multiSelection.value?.depth === depth || (pathItemUuid && removable.has(pathItemUuid))) {
+        updatePath(path.value.slice(0, depth));
+      }
     }
 
     /**
@@ -709,7 +716,7 @@ function createStore() {
       createDefaultQuery,
       findEntriesInHierarchy,
       initialize,
-      removeEntriesFromLevel,
+      removeFromLevel,
       resetQuery,
       selectAll,
       selectItem,

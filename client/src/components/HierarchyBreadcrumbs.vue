@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, shallowRef, useTemplateRef, watch } from "vue";
+import { computed } from "vue";
 import Breadcrumb from "primevue/breadcrumb";
 import { HierarchyPath, IconSpec } from "../models/types";
 import { MenuItem } from "primevue/menuitem";
@@ -7,10 +7,7 @@ import { ellipsize } from "../utils/helper/helper";
 import { resolveNodeIcon } from "../config/icons";
 import { useConfigStore } from "../store/config";
 import { getBaseNodeLabel, getTypeLabelText } from "../utils/helper/modelHelper";
-import RAMENNodeIcon from "./RAMENNodeIcon.vue";
-import { combine } from "@atlaskit/pragmatic-drag-and-drop/combine";
-import type { CleanupFn } from "@atlaskit/pragmatic-drag-and-drop/types";
-import { HierarchyDropMode, useHierarchyDragDrop } from "../composables/useHierarchyDragDrop";
+import HierarchyCrumb from "./HierarchyCrumb.vue";
 import { HierarchyMoveTarget } from "../utils/helper/hierarchyMove";
 import { useHierarchyStore } from "../store/hierarchy";
 
@@ -25,9 +22,6 @@ interface BreadcrumbMenuItem extends Omit<MenuItem, "icon"> {
   color?: string;
 }
 
-/** A crumb: the index of its path item, or `home` */
-type CrumbKey = number | "home";
-
 const props = defineProps<{
   home?: BreadcrumbMenuItem;
   path: HierarchyPath;
@@ -39,12 +33,6 @@ const emit = defineEmits(["itemClicked", "homeClicked"]);
 
 const { getModelContext } = useConfigStore();
 const { root } = useHierarchyStore();
-const { isSavingInto, registerDropTarget } = useHierarchyDragDrop();
-
-const section = useTemplateRef<HTMLDivElement>("section");
-
-/** The crumb under an accepted drag and what a drop would do, `null` if none */
-const dropCrumb = shallowRef<{ key: CrumbKey; mode: HierarchyDropMode } | null>(null);
 
 const LABEL_MAX_LENGTH: number = 30;
 
@@ -72,71 +60,24 @@ const breadcrumbItems = computed<BreadcrumbMenuItem[]>(() =>
   }),
 );
 
-// Crumbs are drop targets like their items; found by attribute since the library renders them.
-watch(
-  [section, () => props.acceptsDrops, breadcrumbItems],
-  ([element, acceptsDrops], _, onCleanup) => {
-    if (!element || !acceptsDrops) {
-      return;
-    }
-
-    const cleanups: CleanupFn[] = [...element.querySelectorAll<HTMLElement>("[data-crumb]")].map((crumb) => {
-      const key: CrumbKey = crumb.dataset.crumb === "home" ? "home" : Number(crumb.dataset.crumb);
-
-      return registerDropTarget({
-        element: crumb,
-        getTarget: () => getCrumbTarget(key),
-        // Only this crumb's own mark is cleared, the pointer may already be over the next one
-        onModeChange: (mode) => {
-          // A new object only on a change: the breadcrumb re-renders for each
-          if (mode && (dropCrumb.value?.key !== key || dropCrumb.value.mode !== mode)) {
-            dropCrumb.value = { key, mode };
-          } else if (!mode && dropCrumb.value?.key === key) {
-            dropCrumb.value = null;
-          }
-        },
-      });
-    });
-
-    onCleanup(combine(...cleanups));
-  },
-  { flush: "post" },
-);
-
-/**
- * The classes of a crumb for a drop onto it.
- *
- * @param {CrumbKey} key - The crumb.
- * @returns {Record<string, boolean>} The classes.
- */
-function getCrumbDropClasses(key: CrumbKey): Record<string, boolean> {
-  const isTarget: boolean = dropCrumb.value?.key === key;
-
-  return {
-    "is-drop-target": isTarget,
-    "is-link-target": isTarget && dropCrumb.value?.mode === "link",
-    "is-saving": isSavingInto(getCrumbTarget(key)),
-  };
-}
-
 /**
  * A crumb as a drop target, the same as its item in the columns. Home is the top level, only for the database root.
  *
- * @param {CrumbKey} key - The crumb.
+ * @param {number | undefined} index - The index of the crumb's path item, `undefined` for home.
  * @returns {HierarchyMoveTarget | null} The target, `null` if the crumb is none.
  */
-function getCrumbTarget(key: CrumbKey): HierarchyMoveTarget | null {
+function getCrumbTarget(index: number | undefined): HierarchyMoveTarget | null {
   if (!props.acceptsDrops) {
     return null;
   }
 
-  if (key === "home") {
+  if (index === undefined) {
     return root.value.kind === "database" ? { parent: null, columnIndex: 0 } : null;
   }
 
-  const parent = props.path[key];
+  const parent = props.path[index];
 
-  return parent ? { parent, columnIndex: key } : null;
+  return parent ? { parent, columnIndex: index } : null;
 }
 
 /**
@@ -152,7 +93,7 @@ function isFixedSizeItem(item: MenuItem): boolean {
 </script>
 
 <template>
-  <div ref="section" class="breadcrumbs-section p-1 min-w-0 max-w-full">
+  <div class="breadcrumbs-section p-1 min-w-0 max-w-full">
     <Breadcrumb
       :home="home as MenuItem"
       :model="breadcrumbItems as MenuItem[]"
@@ -165,32 +106,28 @@ function isFixedSizeItem(item: MenuItem): boolean {
         list: {
           class: 'min-h-6',
         },
-        item: ({ context }) => {
-          const key: CrumbKey = context.item.index ?? 'home';
-
-          return {
-            title: context.item.title,
-            class: [isFixedSizeItem(context.item) ? 'shrink-0' : 'min-w-0', 'crumb', getCrumbDropClasses(key)],
-            'data-crumb': key,
-          };
-        },
+        item: ({ context }) => ({
+          title: context.item.title,
+          class: [isFixedSizeItem(context.item) ? 'shrink-0' : 'min-w-0'],
+        }),
         itemLink: ({ context }) => {
           return {
             class: ['gap-2', 'min-w-0', 'max-w-full'],
             style: context.item.color ? { color: context.item.color } : undefined,
           };
         },
-        itemLabel: {
-          class: 'truncate min-w-0 leading-6',
-        },
         separator: {
           class: 'shrink-0',
         },
       }"
     >
-      <template #itemicon="{ item }">
-        <i v-if="typeof item.icon === 'string'" class="shrink-0" :class="item.icon"></i>
-        <RAMENNodeIcon v-else :spec="(item as BreadcrumbMenuItem).icon" />
+      <template #item="{ item, label, props: itemProps }">
+        <HierarchyCrumb
+          :icon="(item as BreadcrumbMenuItem).icon"
+          :label="typeof label === 'string' ? label : undefined"
+          :link-props="itemProps.action"
+          :get-target="() => getCrumbTarget(item.index)"
+        />
       </template>
       <template #separator>
         <i class="icon-chevron-right" aria-hidden="true"></i>
@@ -198,39 +135,3 @@ function isFixedSizeItem(item: MenuItem): boolean {
     </Breadcrumb>
   </div>
 </template>
-
-<style scoped>
-/* Room for the drop outline, which sits inside the crumb: the list clips anything outside */
-:deep(.crumb) {
-  padding: 2px 4px;
-  border-radius: 4px;
-
-  &.is-drop-target,
-  &.is-saving {
-    outline: 2px solid var(--p-primary-color);
-    outline-offset: -2px;
-    background-color: color-mix(in srgb, var(--p-primary-color) 12%, transparent);
-  }
-
-  &.is-link-target {
-    outline-style: dashed;
-  }
-
-  &.is-saving {
-    cursor: progress;
-    animation: saving-pulse 0.8s ease-in-out infinite alternate;
-  }
-}
-
-@keyframes saving-pulse {
-  to {
-    opacity: 0.55;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  :deep(.crumb.is-saving) {
-    animation: none;
-  }
-}
-</style>

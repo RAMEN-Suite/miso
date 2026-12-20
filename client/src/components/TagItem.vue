@@ -271,9 +271,7 @@ function tagItems(data: HierarchyDragData): void {
   }
 
   &.is-drop-target {
-    outline: 2px solid var(--tag-color);
-    outline-offset: -2px;
-    background-color: color-mix(in srgb, var(--tag-color) 12%, transparent);
+    --drop-color: var(--tag-color);
   }
 
   /* The menu button stays out of the way until the row is hovered or keyboard-focused */

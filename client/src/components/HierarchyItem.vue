@@ -1,9 +1,7 @@
 <script setup lang="ts">
-import { computed, shallowRef, useTemplateRef, watch } from "vue";
+import { computed, useTemplateRef, watch } from "vue";
 import { detectPlatform } from "@tanstack/vue-hotkeys";
-import { combine } from "@atlaskit/pragmatic-drag-and-drop/combine";
 import { draggable } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
-import type { CleanupFn } from "@atlaskit/pragmatic-drag-and-drop/types";
 import { CollectionNode, HierarchyEntry, IconSpec, SelectionModifiers } from "../models/types";
 import { resolveNodeIcon } from "../config/icons";
 import RAMENNodeIcon from "./RAMENNodeIcon.vue";
@@ -12,7 +10,8 @@ import { useTagsStore } from "../store/tags";
 import { normalizeTagColor } from "../config/tags";
 import { getTypeLabelText } from "../utils/helper/modelHelper";
 import { useConfigStore } from "../store/config";
-import { HierarchyDropMode, HierarchyRowAnimation, useHierarchyDragDrop } from "../composables/useHierarchyDragDrop";
+import { HierarchyRowAnimation, useHierarchyDragDrop } from "../composables/useHierarchyDragDrop";
+import { useHierarchyDropTarget } from "../composables/useHierarchyDropTarget";
 import { HierarchyMoveTarget } from "../utils/helper/hierarchyMove";
 
 const emit = defineEmits<{
@@ -36,21 +35,9 @@ const isMac: boolean = detectPlatform() === "mac";
 
 const { entryIndex, tags } = useTagsStore();
 const { getModelContext } = useConfigStore();
-const {
-  canStartDrag,
-  createDragData,
-  getRowAnimation,
-  isItemDimmed,
-  isSavingInto,
-  isSpringLoading,
-  registerDropTarget,
-  setDragPreview,
-} = useHierarchyDragDrop();
+const { canStartDrag, createDragData, getRowAnimation, isItemDimmed, isSpringLoading, setDragPreview } = useHierarchyDragDrop();
 
 const item = useTemplateRef<HTMLDivElement>("item");
-
-/** What a drop on this item would do, `null` if nothing it accepts is dragged over it */
-const dropMode = shallowRef<HierarchyDropMode | null>(null);
 
 /** Whether the item is dragged, cut, or moved by the write being saved */
 const isDimmed = computed<boolean>(() => isItemDimmed(props.entry.node.properties.uuid));
@@ -61,10 +48,13 @@ const rowAnimation = computed<HierarchyRowAnimation | null>(() => getRowAnimatio
 /** Whether a drag rests on the item, which opens it when it stays */
 const isOpening = computed<boolean>(() => isSpringLoading(props.entry.node.properties.uuid, props.depth));
 
-/** Whether a move into this item is being saved */
-const isSaving = computed<boolean>(() => isSavingInto(getMoveTarget()));
-
 const isCollection = computed<boolean>(() => props.entry.meta.baseLabel === "Collection");
+
+// Collections are drop targets; a refusing one blocks the drop (see HierarchyColumn)
+const { dropMode, isSaving } = useHierarchyDropTarget(
+  computed(() => (isCollection.value ? item.value : null)),
+  getMoveTarget,
+);
 
 const icon = computed<IconSpec>(() => resolveNodeIcon(props.entry.node));
 const tagColors = computed<string[]>(() => {
@@ -81,13 +71,12 @@ const displayText = computed<string>(() => {
   return getTypeLabelText(getModelContext(), props.entry.node);
 });
 
-// Collections are drop targets; a refusing one blocks the drop (see HierarchyColumn).
 watch(item, (element, _, onCleanup) => {
   if (!element) {
     return;
   }
 
-  const cleanups: CleanupFn[] = [
+  onCleanup(
     draggable({
       element,
       canDrag: () => props.canDrag && canStartDrag(),
@@ -95,21 +84,7 @@ watch(item, (element, _, onCleanup) => {
       getInitialData: () => ({ ...createDragData(props.entry.node, props.depth) }),
       onGenerateDragPreview: setDragPreview,
     }),
-  ];
-
-  if (isCollection.value) {
-    cleanups.push(
-      registerDropTarget({
-        element,
-        getTarget: getMoveTarget,
-        onModeChange: (mode) => {
-          dropMode.value = mode;
-        },
-      }),
-    );
-  }
-
-  onCleanup(combine(...cleanups));
+  );
 });
 
 const title = computed<string>(() => (isCollection.value ? `Open “${displayText.value}”` : "Show preview"));
@@ -211,29 +186,15 @@ function handleItemSelect(event: MouseEvent): void {
     opacity: 0.6;
   }
 
-  &.is-drop-target,
-  &.is-saving {
-    outline: 2px solid var(--p-primary-color);
-    outline-offset: -2px;
-    border-radius: 4px;
-    background-color: color-mix(in srgb, var(--p-primary-color) 12%, transparent);
-  }
-
-  /* Linking adds a parent, moving replaces it */
-  &.is-link-target {
-    outline-style: dashed;
-  }
-
   /* The selected item is filled with the primary color already */
   &.emphasized.is-drop-target,
   &.emphasized.is-saving {
     outline-color: var(--p-primary-contrast-color);
-    background-color: var(--p-primary-color);
+    box-shadow: none;
   }
 
   &.is-saving {
     cursor: progress;
-    animation: saving-pulse 0.8s ease-in-out infinite alternate;
   }
 
   &.is-opening:not(.is-drop-target) {
@@ -291,14 +252,7 @@ function handleItemSelect(event: MouseEvent): void {
   }
 }
 
-@keyframes saving-pulse {
-  to {
-    opacity: 0.55;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .hierarchy-item.is-saving,
   .hierarchy-item.is-entering,
   .hierarchy-item.is-leaving {
     animation: none;

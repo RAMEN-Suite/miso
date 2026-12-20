@@ -53,7 +53,7 @@ const deleteMessage = computed<string>(
     `${subject.value} will be deleted, together with everything inside and all annotations. This can NOT be undone. Are you sure?`,
 );
 
-/** That deleted elements also vanish from the other Collections they are in (a link is not a copy) */
+/** Warns that deleted elements also disappear from their other Collections */
 const linkedMessage = computed<string>(() => {
   const linked: HierarchyNode[] = nodes.value.filter((node: HierarchyNode) => (node.meta?.parentCount ?? 0) > 1);
 

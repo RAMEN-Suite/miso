@@ -43,9 +43,12 @@ import { canBePartOf, getAttributeConfig, getClassifierRef, isList } from "../ut
 import { SYSTEM_ATTRIBUTE_DISPLAY, SYSTEM_ATTRIBUTES } from "../config/systemAttributes";
 import { combine } from "@atlaskit/pragmatic-drag-and-drop/combine";
 import { autoScrollForElements } from "@atlaskit/pragmatic-drag-and-drop-auto-scroll/element";
-import { getElementFromPointWithoutHoneypot } from "@atlaskit/pragmatic-drag-and-drop/get-element-from-point-without-honey-pot";
-import type { Input } from "@atlaskit/pragmatic-drag-and-drop/types";
-import { HierarchyDropMode, isHierarchyDrag, useHierarchyDragDrop } from "../composables/useHierarchyDragDrop";
+import {
+  getCollectionRowAt,
+  HierarchyDropMode,
+  isHierarchyDrag,
+  useHierarchyDragDrop,
+} from "../composables/useHierarchyDragDrop";
 import { HierarchyMoveTarget } from "../utils/helper/hierarchyMove";
 
 /**
@@ -112,9 +115,7 @@ const filterPopover = useTemplateRef<InstanceType<typeof FilterPopover>>("filter
 const sortButton = useTemplateRef<{ $el: HTMLElement }>("sort-button");
 
 /** The parent of new nodes: the active item of the previous column, always a Collection (Contents have no columns) */
-const parentCollection = computed<HierarchyNode | null>(() =>
-  props.index > 0 ? (levels.value[props.index - 1]?.activeItem ?? null) : null,
-);
+const parentCollection = computed<HierarchyNode | null>(() => levels.value[props.index - 1]?.activeItem ?? null);
 
 /** Classifier ref of the parent Collection; `null` at the top level or if it can't be resolved */
 const parentClassifierRef = computed<string | null>(() =>
@@ -225,10 +226,7 @@ const canCreateNodes = computed<boolean>(() => scope.value.kind === "top" || sco
 /** Whether items may be moved out of or into this column, see `canMoveFromLevel` */
 const canMoveItems = computed<boolean>(() => canMoveFromLevel(props.index));
 
-/**
- * What a drop of the hierarchy items dragged over this column (not over one of its Collections) would do, `null` if
- * none are or it doesn't accept them
- */
+/** What a drop on the column background would do, `null` if nothing it accepts is dragged over it */
 const dropMode = shallowRef<HierarchyDropMode | null>(null);
 
 /** Whether a move into this column is being saved */
@@ -242,8 +240,8 @@ const { hasMore, fetchFirstPage, fetchNextPage, createEntryFromNode } = useHiera
   sort: () => levels.value[props.index].query.sort,
 });
 
-// The column background is a drop target for its parent, also over a Content. Not over a Collection: one that refuses
-// the items blocks the drop instead of passing it on to the column.
+// The background takes drops into the column's parent, also over a Content. Not over a Collection: a refusing one must
+// block the drop, not pass it on.
 watch([contentWrapper, scrollPane], ([wrapperElement, scrollElement], _, onCleanup) => {
   if (!wrapperElement || !scrollElement) {
     return;
@@ -254,7 +252,7 @@ watch([contentWrapper, scrollPane], ([wrapperElement, scrollElement], _, onClean
       registerDropTarget({
         element: wrapperElement,
         getTarget: getMoveTarget,
-        canDrop: (input) => canMoveItems.value && !isOverCollection(input),
+        canDrop: (input) => canMoveItems.value && !getCollectionRowAt(input),
         onModeChange: (mode) => {
           dropMode.value = mode;
         },
@@ -608,18 +606,6 @@ function getItemId(uuid: string): string {
  */
 function getMoveTarget(): HierarchyMoveTarget {
   return { parent: parentCollection.value, columnIndex: props.index };
-}
-
-/**
- * Whether the pointer is over a Collection item. Those are drop targets of their own.
- *
- * @param {Input} input - The pointer input of the drag.
- * @returns {boolean} `true` over a Collection item.
- */
-function isOverCollection(input: Input): boolean {
-  const element: Element | null = getElementFromPointWithoutHoneypot({ x: input.clientX, y: input.clientY });
-
-  return !!element?.closest(".hierarchy-item.collection");
 }
 
 /**

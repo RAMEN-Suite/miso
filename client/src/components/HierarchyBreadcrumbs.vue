@@ -43,7 +43,7 @@ const { isSavingInto, registerDropTarget } = useHierarchyDragDrop();
 
 const section = useTemplateRef<HTMLDivElement>("section");
 
-/** The crumb hierarchy items are dragged over and what a drop would do, `null` if none or it doesn't accept them */
+/** The crumb under an accepted drag and what a drop would do, `null` if none */
 const dropCrumb = shallowRef<{ key: CrumbKey; mode: HierarchyDropMode } | null>(null);
 
 const LABEL_MAX_LENGTH: number = 30;
@@ -72,7 +72,7 @@ const breadcrumbItems = computed<BreadcrumbMenuItem[]>(() =>
   }),
 );
 
-// Each crumb is a drop target like the item it stands for. Found by attribute, the crumbs are rendered by the library.
+// Crumbs are drop targets like their items; found by attribute since the library renders them.
 watch(
   [section, () => props.acceptsDrops, breadcrumbItems],
   ([element, acceptsDrops], _, onCleanup) => {
@@ -88,9 +88,10 @@ watch(
         getTarget: () => getCrumbTarget(key),
         // Only this crumb's own mark is cleared, the pointer may already be over the next one
         onModeChange: (mode) => {
-          if (mode) {
+          // A new object only on a change: the breadcrumb re-renders for each
+          if (mode && (dropCrumb.value?.key !== key || dropCrumb.value.mode !== mode)) {
             dropCrumb.value = { key, mode };
-          } else if (dropCrumb.value?.key === key) {
+          } else if (!mode && dropCrumb.value?.key === key) {
             dropCrumb.value = null;
           }
         },
@@ -119,8 +120,7 @@ function getCrumbDropClasses(key: CrumbKey): Record<string, boolean> {
 }
 
 /**
- * A crumb as the target of a drop: the same target as its item in the columns. Home is the top level, but only for
- * the database root, a tag or smart view has no place in the database.
+ * A crumb as a drop target, the same as its item in the columns. Home is the top level, only for the database root.
  *
  * @param {CrumbKey} key - The crumb.
  * @returns {HierarchyMoveTarget | null} The target, `null` if the crumb is none.

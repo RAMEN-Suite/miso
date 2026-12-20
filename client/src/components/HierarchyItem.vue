@@ -7,6 +7,7 @@ import type { CleanupFn } from "@atlaskit/pragmatic-drag-and-drop/types";
 import { CollectionNode, HierarchyEntry, IconSpec, SelectionModifiers } from "../models/types";
 import { resolveNodeIcon } from "../config/icons";
 import RAMENNodeIcon from "./RAMENNodeIcon.vue";
+import ParentCountHint from "./ParentCountHint.vue";
 import { useTagsStore } from "../store/tags";
 import { normalizeTagColor } from "../config/tags";
 import { getTypeLabelText } from "../utils/helper/modelHelper";
@@ -48,7 +49,7 @@ const {
 
 const item = useTemplateRef<HTMLDivElement>("item");
 
-/** What a drop of the hierarchy items dragged over this item would do, `null` if none are or it doesn't accept them */
+/** What a drop on this item would do, `null` if nothing it accepts is dragged over it */
 const dropMode = shallowRef<HierarchyDropMode | null>(null);
 
 /** Whether the item is dragged, cut, or moved by the write being saved */
@@ -65,12 +66,6 @@ const isSaving = computed<boolean>(() => isSavingInto(getMoveTarget()));
 
 const isCollection = computed<boolean>(() => props.entry.meta.baseLabel === "Collection");
 
-/** The number of Collections the item is in, if more than one (it is linked) */
-const linkedCount = computed<number | null>(() => {
-  const parentCount: number = props.entry.node.meta?.parentCount ?? 0;
-
-  return parentCount > 1 ? parentCount : null;
-});
 const icon = computed<IconSpec>(() => resolveNodeIcon(props.entry.node));
 const tagColors = computed<string[]>(() => {
   const tagUuids: string[] = entryIndex.value.get(props.entry.node.properties.uuid) ?? [];
@@ -86,7 +81,7 @@ const displayText = computed<string>(() => {
   return getTypeLabelText(getModelContext(), props.entry.node);
 });
 
-// Collections are drop targets. One refusing the items blocks the drop, the column doesn't take it (see HierarchyColumn).
+// Collections are drop targets; a refusing one blocks the drop (see HierarchyColumn).
 watch(item, (element, _, onCleanup) => {
   if (!element) {
     return;
@@ -174,16 +169,7 @@ function handleItemSelect(event: MouseEvent): void {
           {{ displayText }}
         </div>
       </div>
-      <span
-        v-if="linkedCount !== null"
-        class="linked flex items-center shrink-0"
-        role="img"
-        :title="`In ${linkedCount} collections`"
-        :aria-label="`In ${linkedCount} collections`"
-      >
-        <i class="icon-folders" aria-hidden="true" />
-        <span class="linked-count" aria-hidden="true">{{ linkedCount }}</span>
-      </span>
+      <ParentCountHint :node="props.entry.node" class="linked shrink-0" />
       <div class="tags flex">
         <span v-for="color in tagColors" :key="color" class="tag-dot" :style="{ backgroundColor: color }"></span>
       </div>
@@ -264,10 +250,6 @@ function handleItemSelect(event: MouseEvent): void {
   }
 }
 
-/*
- * Right after a drop the rows grow in or collapse, so the rows below move along (200 ms, as ROW_ANIMATION_MS). Rows are
- * one line high; max-height can't be animated from or to none, so its full value is a bit above the row height.
- */
 .hierarchy-item.is-entering {
   overflow: hidden;
   animation: row-expand 200ms ease;
@@ -347,7 +329,7 @@ function handleItemSelect(event: MouseEvent): void {
 }
 
 .chevron,
-.linked {
+.hierarchy-item .linked {
   font-size: 0.75rem;
   color: hsl(0, 0%, 45%);
 }
@@ -364,13 +346,13 @@ function handleItemSelect(event: MouseEvent): void {
   }
 }
 
-.linked {
+.hierarchy-item .linked {
   gap: 2px;
+}
 
-  .linked-count {
-    font-size: 0.7rem;
-    font-variant-numeric: tabular-nums;
-    line-height: 1;
-  }
+.hierarchy-item .linked :deep(span) {
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
 }
 </style>

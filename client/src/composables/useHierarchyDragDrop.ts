@@ -45,12 +45,6 @@ interface HierarchyDropTarget {
   onModeChange: (mode: HierarchyDropMode | null) => void;
 }
 
-/** How a saved drop is reported */
-interface DropOptions {
-  /** No success toast, e.g. for a paste: the cut elements were dimmed, their disappearing is the feedback */
-  silent?: boolean;
-}
-
 /** Rows of one column that grow in after a drop inserted them, or shrink away before a move removes them */
 interface RowAnimation {
   kind: HierarchyRowAnimation;
@@ -83,16 +77,24 @@ const isMoving = computed<boolean>(() => pendingMove.value !== null);
 /** The cut items waiting for a paste (Mod+X / Mod+V, the keyboard way to move). In memory only. */
 const cutData = shallowRef<HierarchyDragData | null>(null);
 
+/** The dragged, cut, or moving items (a link being saved leaves them in place) */
+const dimmedUuids = computed<Set<string>>(() => {
+  const moved: HierarchyDragData | null = pendingMove.value?.mode === "move" ? pendingMove.value.data : null;
+
+  return new Set(
+    [draggedData.value, cutData.value, moved].flatMap(
+      (data) => data?.items.map((item: HierarchyNode) => item.properties.uuid) ?? [],
+    ),
+  );
+});
+
 /** How long the rows of a drop grow in or shrink away, as in the CSS of `HierarchyItem` */
 const ROW_ANIMATION_MS = 200 as const;
 
 /** How long a drag rests on a Collection row before it opens, as Finder's spring loading */
 const SPRING_LOADING_MS = 700 as const;
 
-/**
- * The rows a drop inserts (growing in) or takes out (shrinking away) of a column, while they animate. Only drops
- * animate; loading, filtering, creating and deleting stay instant.
- */
+/** The rows of a drop that grow in or shrink away while they animate. Only drops animate. */
 const animatedRows = shallowRef<RowAnimation[]>([]);
 
 const springLoading = shallowRef<SpringLoading | null>(null);
@@ -115,6 +117,18 @@ function getDropMode(input: Input): HierarchyDropMode {
  */
 export function isHierarchyDrag(data: object): data is HierarchyDragData {
   return "kind" in data && data.kind === "hierarchy-items";
+}
+
+/**
+ * The Collection row under the pointer, see `HierarchyItem`.
+ *
+ * @param {Input} input - The current input of the drag.
+ * @returns {HTMLElement | null} The row, `null` if the pointer is elsewhere.
+ */
+export function getCollectionRowAt(input: Input): HTMLElement | null {
+  const element: Element | null = getElementFromPointWithoutHoneypot({ x: input.clientX, y: input.clientY });
+
+  return element?.closest<HTMLElement>(".hierarchy-item.collection") ?? null;
 }
 
 /**
@@ -166,17 +180,14 @@ export function useHierarchyDragDrop() {
   }
 
   /**
-   * Updates the columns after a move or link without refetching: the items are put at the top of the column listing
-   * the new parent's children, if one is shown. A move also takes them out of the column listing them now (looked up
-   * again, the columns may have changed since a cut) and cuts the path there if it ran through a moved item, which
-   * also ends a multiselection there, after the rows shrank away. Updates the items' number of parents (a target the
-   * open column already lists them under adds none; unknown otherwise, so counted as new) and ends a cut of them.
+   * Updates the columns after a saved move or link without refetching: adds the items to the target's column, lets
+   * them shrink out of the source column on a move (see {@linkcode removeFromSource}), updates their number of parents
+   * and ends a cut of them.
    *
    * @param {PendingMove} move - What was moved or linked, where to and how.
-   * @param {DropOptions} options - How the drop is reported.
    * @returns {void} This function does not return a value.
    */
-  function applyDrop({ data, target, mode }: PendingMove, options: DropOptions): void {
+  function applyDrop({ data, target, mode }: PendingMove): void {
     const uuids = new Set<string>(data.items.map((item: HierarchyNode) => item.properties.uuid));
     const context: ModelContext = getModelContext();
 
@@ -213,17 +224,6 @@ export function useHierarchyDragDrop() {
     }
 
     forgetCut([...uuids]);
-
-    if (options.silent) {
-      return;
-    }
-
-    addToastMessage({
-      severity: "success",
-      summary: mode === "move" ? "Moved" : "Linked",
-      detail: data.items.length > 1 ? `${data.items.length} elements` : "",
-      life: 2000,
-    });
   }
 
   /**
@@ -242,8 +242,8 @@ export function useHierarchyDragDrop() {
   }
 
   /**
-   * Whether the items of a column may be moved, and whether items may be moved into it: it needs a place in the
-   * database (a `PART_OF` level, not the first column of a tag or smart view) and a listing that isn't reloading.
+   * Whether items may be moved out of or into a column: it has a place in the database (not the first column of a tag
+   * or smart view) and isn't reloading.
    *
    * @param {number} depth - The column.
    * @returns {boolean} `true` if moving is possible there.
@@ -255,8 +255,7 @@ export function useHierarchyDragDrop() {
   }
 
   /**
-   * Whether a drag or cut may start: not while a move or an update of the focus pane is being saved. Where it may
-   * start is decided by {@linkcode canMoveFromLevel}.
+   * Whether a drag or cut may start: not while a move or a focus pane update is being saved.
    *
    * @returns {boolean} `true` if dragging is possible.
    */
@@ -278,13 +277,12 @@ export function useHierarchyDragDrop() {
     return {
       kind: "hierarchy-items",
       items: isInMultiSelection && multiSelection.value ? [...multiSelection.value.items] : [node],
-      sourceParent: depth > 0 ? (levels.value[depth - 1]?.activeItem ?? null) : null,
+      sourceParent: getColumnParent(depth),
     };
   }
 
   /**
-   * Cuts the multiselection, or else the focused item, for a later paste (see {@linkcode pasteCut}). Not where moving
-   * isn't possible. Replaces an earlier cut. The cut items are dimmed, there is no toast.
+   * Cuts the multiselection, or else the focused item, for {@linkcode pasteCut}. Replaces an earlier cut.
    *
    * @returns {void} This function does not return a value.
    */
@@ -300,24 +298,17 @@ export function useHierarchyDragDrop() {
   }
 
   /**
-   * Moves the dragged items to a target, or links them to it, in one write and updates the columns. Does nothing while
-   * another move or link is being saved or if the target doesn't accept the items (anymore). A failed write changes
-   * nothing and shows the error.
+   * Moves or links the items to a target in one write and updates the columns. Does nothing if the target doesn't
+   * accept them (anymore); a failed write shows the error.
    *
    * @param {HierarchyDragData} data - The drag data.
    * @param {HierarchyMoveTarget} target - Where the items go.
    * @param {HierarchyDropMode} mode - What the drop does.
-   * @param {DropOptions} [options] - How a saved drop is reported.
-   * @returns {Promise<void>} Resolves when the drop is saved and shown, or failed.
+   * @returns {Promise<boolean>} Resolves to `true` once the drop is saved and shown.
    */
-  async function dropOn(
-    data: HierarchyDragData,
-    target: HierarchyMoveTarget,
-    mode: HierarchyDropMode,
-    options: DropOptions = {},
-  ): Promise<void> {
+  async function dropOn(data: HierarchyDragData, target: HierarchyMoveTarget, mode: HierarchyDropMode): Promise<boolean> {
     if (!canDropOn(data, target, mode)) {
-      return;
+      return false;
     }
 
     const context: ModelContext = getModelContext();
@@ -338,12 +329,14 @@ export function useHierarchyDragDrop() {
         life: 8000,
       });
 
-      return;
+      return false;
     } finally {
       pendingMove.value = null;
     }
 
-    applyDrop(move, options);
+    applyDrop(move);
+
+    return true;
   }
 
   /**
@@ -374,6 +367,16 @@ export function useHierarchyDragDrop() {
   }
 
   /**
+   * The parent of a column's items.
+   *
+   * @param {number} depth - The column.
+   * @returns {HierarchyNode | null} The parent, `null` for the first column.
+   */
+  function getColumnParent(depth: number): HierarchyNode | null {
+    return levels.value[depth - 1]?.activeItem ?? null;
+  }
+
+  /**
    * Where a paste goes, following the drop rules: into the focused item if it is a Collection, else into the column
    * holding the focus or the multiselection (its parent), and to the top level if nothing is selected.
    *
@@ -391,7 +394,7 @@ export function useHierarchyDragDrop() {
       return null;
     }
 
-    return { parent: depth > 0 ? (levels.value[depth - 1]?.activeItem ?? null) : null, columnIndex: depth };
+    return { parent: getColumnParent(depth), columnIndex: depth };
   }
 
   /**
@@ -414,11 +417,7 @@ export function useHierarchyDragDrop() {
    * @returns {boolean} `true` if the item is dimmed.
    */
   function isItemDimmed(uuid: string): boolean {
-    const moved: HierarchyDragData | null = pendingMove.value?.mode === "move" ? pendingMove.value.data : null;
-
-    return [draggedData.value, cutData.value, moved].some(
-      (data) => data?.items.some((item: HierarchyNode) => item.properties.uuid === uuid) ?? false,
-    );
+    return dimmedUuids.value.has(uuid);
   }
 
   /**
@@ -443,9 +442,8 @@ export function useHierarchyDragDrop() {
   }
 
   /**
-   * Moves the cut items to the paste target (see {@linkcode getPasteTarget}), without a success toast. A target that
-   * doesn't take them keeps the cut; after the write, successful or not, the cut is over (a failure means it is
-   * outdated).
+   * Moves the cut items to the paste target (see {@linkcode getPasteTarget}), without a success toast: the dimmed items
+   * disappearing is the feedback. A refusing target keeps the cut; after the write, saved or failed, it ends.
    *
    * @returns {Promise<void>} Resolves when the move is saved and shown, or failed.
    */
@@ -464,13 +462,13 @@ export function useHierarchyDragDrop() {
       return;
     }
 
-    await dropOn(data, target, "move", { silent: true });
+    await dropOn(data, target, "move");
     forgetCut();
   }
 
   /**
-   * Tracks the running drag of hierarchy items in {@linkcode draggedData}. Register once, in the view; a cancelled
-   * drag or a drag source removed during the drag also ends it.
+   * Tracks the running hierarchy drag in {@linkcode draggedData} and drives spring loading. Register once, in the view;
+   * a cancelled drag or a drag source removed during the drag also ends it.
    *
    * @returns {CleanupFn} Removes the monitor.
    */
@@ -517,16 +515,30 @@ export function useHierarchyDragDrop() {
 
         onModeChange(null);
 
-        if (target && isHierarchyDrag(source.data)) {
-          void dropOn(source.data, target, getDropMode(location.current.input));
+        if (!target || !isHierarchyDrag(source.data)) {
+          return;
         }
+
+        const mode: HierarchyDropMode = getDropMode(location.current.input);
+        const count: number = source.data.items.length;
+
+        void dropOn(source.data, target, mode).then((saved: boolean) => {
+          if (saved) {
+            addToastMessage({
+              severity: "success",
+              summary: mode === "move" ? "Moved" : "Linked",
+              detail: count > 1 ? `${count} elements` : "",
+              life: 2000,
+            });
+          }
+        });
       },
     });
   }
 
   /**
-   * Takes moved items out of the column listing them (looked up again, the columns may have changed in the meantime)
-   * and cuts the path there if it ran through one of them, which also ends a multiselection there.
+   * Removes moved items from the column listing them (looked up again, the columns may have changed) and cuts the path
+   * there if it ran through one of them or the multiselection is there.
    *
    * @param {HierarchyNode | null} sourceParent - The parent the items were listed under.
    * @param {Set<string>} uuids - The moved items.
@@ -549,8 +561,8 @@ export function useHierarchyDragDrop() {
   }
 
   /**
-   * Shows "3 elements" next to the pointer as the drag image of a multiselection. A single item keeps the browser's image
-   * of its row. Rendered outside the component, so the styles are inline.
+   * Shows "3 elements" as the drag image of a multiselection; a single item keeps its row's image. Rendered outside the
+   * component, hence inline styles.
    *
    * @param {ElementEventPayloadMap["onGenerateDragPreview"]} payload - The payload of `onGenerateDragPreview`.
    * @returns {void} This function does not return a value.
@@ -584,22 +596,18 @@ export function useHierarchyDragDrop() {
   }
 
   /**
-   * Spring loading: a drag resting on a Collection row for {@linkcode SPRING_LOADING_MS} opens it, so deeper Collections
-   * are reachable without letting go. Also a Collection refusing the drop opens, as it may hold accepting ones. Not the
-   * open path item, a dragged item, or while a move is saved.
+   * Spring loading: opens the Collection row a drag rests on after {@linkcode SPRING_LOADING_MS}, also one refusing the
+   * drop (it may hold accepting ones). Not the open path item, a dragged item, or while a move is saved.
    *
    * @param {Input} input - The current input of the drag.
    * @returns {void} This function does not return a value.
    */
   function updateSpringLoading(input: Input): void {
-    const row: HTMLElement | null =
-      getElementFromPointWithoutHoneypot({ x: input.clientX, y: input.clientY })?.closest<HTMLElement>(
-        ".hierarchy-item.collection",
-      ) ?? null;
+    const row: HTMLElement | null = getCollectionRowAt(input);
     const uuid: string | undefined = row?.dataset.nodeUuid;
     const depth: number = Number(row?.dataset.depth);
 
-    if (springLoading.value && springLoading.value.uuid === uuid && springLoading.value.depth === depth) {
+    if (uuid && isSpringLoading(uuid, depth)) {
       return;
     }
 
@@ -633,7 +641,6 @@ export function useHierarchyDragDrop() {
   return {
     cutData: readonly(cutData),
     draggedData: readonly(draggedData),
-    isMoving,
     canMoveFromLevel,
     canStartDrag,
     createDragData,

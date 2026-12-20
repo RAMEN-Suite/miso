@@ -10,10 +10,7 @@ import { relationRefOf } from "./writePayload";
  * @packageDocumentation
  */
 
-/**
- * Items of one listing that are moved together, and where they come from. No column index: with cut and paste, the
- * columns may have changed until the move.
- */
+/** Items of one listing moved together, and their parent. No column index: the columns may change before a paste. */
 export interface HierarchyMove {
   items: HierarchyNode[];
   /** The parent the items are listed under, `null` for the top level */
@@ -29,10 +26,9 @@ export interface HierarchyMoveTarget {
 }
 
 /**
- * Whether all items may be linked to the target as an additional parent: the same rules as for a move (see
- * {@linkcode canMoveTo}), but only from a Collection into a Collection. The top level is no parent, so there is nothing
- * to keep: a link from it would be a move, and one to it would change nothing. The current parent is refused as well;
- * other parents the items already have are left to the server, which keeps one relation.
+ * Whether all items may be linked to the target as an additional parent: like {@linkcode canMoveTo}, but only from a
+ * Collection into a Collection (the top level is no parent). Other parents the items already have are left to the
+ * server, which keeps one relation.
  *
  * @param {ModelContext} context - The model context.
  * @param {HierarchyMove} move - The items and where they are listed.
@@ -45,10 +41,9 @@ export function canLinkTo(context: ModelContext, move: HierarchyMove, target: Hi
 }
 
 /**
- * Whether all items of a move may go to the target: the model allows each of them there (see {@linkcode canBePartOf}),
- * the target is a Collection other than the current parent and the items themselves, and it isn't shown below a moved
- * item. The top level only takes items without another parent: a move replaces one parent, so the others would stay.
- * Cycles through items that aren't shown are left to the server.
+ * Whether all items may move to the target: the model allows each there (see {@linkcode canBePartOf}), and the target
+ * is a Collection other than the source, not a moved item and not shown below one. The top level takes no items with
+ * another parent (a move replaces only one). Cycles through hidden items are left to the server.
  *
  * @param {ModelContext} context - The model context.
  * @param {HierarchyMove} move - The items and where they come from.
@@ -88,11 +83,10 @@ export function canMoveTo(context: ModelContext, move: HierarchyMove, target: Hi
     }
   }
 
-  return move.items.every((item) => {
-    const itemRef: string | null = getClassifierRef(context, item);
+  // Once per type: called on every dragover
+  const itemRefs = new Set<string | null>(move.items.map((item) => getClassifierRef(context, item)));
 
-    return itemRef !== null && canBePartOf(context, itemRef, parentRef);
-  });
+  return [...itemRefs].every((itemRef) => itemRef !== null && canBePartOf(context, itemRef, parentRef));
 }
 
 /**

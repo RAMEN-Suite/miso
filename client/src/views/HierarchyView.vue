@@ -35,7 +35,7 @@ const {
   updatePath,
 } = useHierarchyStore();
 const { deleteSelection } = useDeleteHierarchySelection();
-const { cutData, draggedData, isMoving, cutSelection, forgetCut, pasteCut, registerDragMonitor } = useHierarchyDragDrop();
+const { cutData, draggedData, canStartDrag, cutSelection, forgetCut, pasteCut, registerDragMonitor } = useHierarchyDragDrop();
 const { getSmartView } = useSmartViewsStore();
 const { getTag } = useTagsStore();
 
@@ -69,15 +69,9 @@ useEventListener(window, "beforeunload", (event: BeforeUnloadEvent) => {
 // Hotkeys only fire while the focus is inside the columns (not in their search inputs) and no modal is open
 const canUseHotkeys = (): boolean => openModals.value.length === 0;
 const canUseEscapeHotkey = (): boolean => canUseHotkeys() && (!!multiSelection.value || !!cutData.value);
-const canUseDeleteHotkeys = (): boolean =>
-  canUseHotkeys() &&
-  !hasPendingUpdates.value &&
-  !draggedData.value &&
-  !isMoving.value &&
-  (!!multiSelection.value || path.value.length > 0);
-
 // Cut and paste: the keyboard way to move
-const canUseCutHotkeys = (): boolean => canUseHotkeys() && !hasPendingUpdates.value && !draggedData.value && !isMoving.value;
+const canUseCutHotkeys = (): boolean => canUseHotkeys() && !draggedData.value && canStartDrag();
+const canUseDeleteHotkeys = (): boolean => canUseCutHotkeys() && (!!multiSelection.value || path.value.length > 0);
 
 const hotkeyOptions = { target: columnsContainer, ignoreInputs: true };
 

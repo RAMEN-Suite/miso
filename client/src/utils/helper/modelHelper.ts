@@ -111,9 +111,8 @@ export function canAddCarriedAnnotation(
 }
 
 /**
- * Whether a node of a type may be part of a Collection of another type: a `PART_OF` is declared between them, not only
- * allowed through RAMEN's base relation. Without a parent, whether it may stand at the top level (see
- * {@linkcode requiresParent}).
+ * Whether a node type may be part of a Collection type (a declared `PART_OF`, not only RAMEN's base relation), or,
+ * without a parent, stand at the top level (see {@linkcode requiresParent}).
  *
  * @param {ModelContext} context - The model context.
  * @param {string} nodeRef - Classifier ref of the node.

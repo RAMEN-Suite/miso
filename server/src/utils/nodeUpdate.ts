@@ -296,8 +296,8 @@ export function buildSubgraphUpdateQuery(): string {
       RETURN count(n) AS updated
   }
 
-  // Remove relationships. A removed PART_OF that isn't there (anymore) means the element was moved or removed since it
-  // was read, unless one of its ends is deleted by this write. The aggregation keeps one row when nothing is removed.
+  // Remove relationships. A removed PART_OF that no longer exists (and has no end deleted by this write) means the
+  // element changed since it was read. The aggregation keeps one row when nothing is removed.
   CALL () {
       UNWIND $remove AS edge
 

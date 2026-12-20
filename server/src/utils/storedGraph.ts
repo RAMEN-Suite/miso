@@ -5,6 +5,7 @@ import type {
   ElementDiagnostic,
   ElementGraph,
   ElementNode,
+  ElementNodeMeta,
   ElementRelation,
   ElementResponse,
   Fingerprint,
@@ -14,7 +15,7 @@ import type {
   NodeUpdateObject,
   RefResolution,
 } from "../models/types.js";
-import { fromStoredObjects, fromStoredSelector, toNativeTypes } from "./helper.js";
+import { fromStoredObjects, fromStoredSelector, toNativeTypes, valueToNativeType } from "./helper.js";
 import { ELEMENT_DIAGNOSTIC_CODE } from "./instanceMapper.js";
 import {
   familyRefOf,
@@ -47,6 +48,8 @@ export interface StoredGraphNode {
   properties: BaseNodeProperties & Record<string, unknown>;
   /** See {@linkcode fingerprintOf}, if read with `outgoing` */
   fingerprint?: Fingerprint;
+  /** See {@linkcode ElementNodeMeta}, if read with `parentCount` */
+  meta?: ElementNodeMeta;
 }
 
 /** A relationship by its stored type */
@@ -70,6 +73,8 @@ export interface StoredNodeRecord {
   nodeLabels: string[];
   /** For the fingerprint: the outgoing relationships as `TYPE>uuid`, see {@linkcode storedNodeCypher} */
   outgoing?: string[];
+  /** Collections and Contents: the number of Collections the node is `PART_OF` (a Neo4j integer), see {@linkcode parentCountCypher} */
+  parentCount?: unknown;
 }
 
 /** The relationship type that connects an annotation to the node it annotates (a RAMEN base relation) */
@@ -97,6 +102,7 @@ export function addStoredNode(graph: StoredGraph, record: StoredNodeRecord): voi
       nodeLabels: record.nodeLabels,
       properties,
       ...(record.outgoing && { fingerprint: fingerprintOf(properties, record.outgoing) }),
+      ...(record.parentCount !== undefined && { meta: { parentCount: Number(valueToNativeType(record.parentCount)) } }),
     });
   }
 }
@@ -156,6 +162,16 @@ export function fingerprintOf(properties: Record<string, unknown>, outgoing: str
   return createHash("sha1")
     .update(JSON.stringify(sortKeys({ properties, relations: [...outgoing].sort() })))
     .digest("hex");
+}
+
+/**
+ * A Cypher count of the Collections a node is `PART_OF`, for {@linkcode StoredNodeRecord.parentCount}.
+ *
+ * @param {string} variable - Name of the node variable.
+ * @returns {string} The count expression.
+ */
+export function parentCountCypher(variable: string): string {
+  return `COUNT { (${variable})-[:PART_OF]->(:Collection) }`;
 }
 
 /**
@@ -257,6 +273,7 @@ export function toElementGraph(
       nodeLabels: node.nodeLabels,
       properties: node.properties,
       ...(node.fingerprint && { fingerprint: node.fingerprint }),
+      ...(node.meta && { meta: node.meta }),
     };
     let element: ElementNode;
     let problem: string | undefined = labelResolution.problem;

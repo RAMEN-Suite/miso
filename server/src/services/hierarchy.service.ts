@@ -2,7 +2,7 @@ import { int, QueryResult } from "neo4j-driver";
 import Neo4jDriver from "../database/neo4j.js";
 import { orderDirection } from "../utils/cypher.js";
 import { valueToNativeType } from "../utils/helper.js";
-import { StoredGraphRelation, StoredNodeRecord, toElementResponse } from "../utils/storedGraph.js";
+import { parentCountCypher, StoredGraphRelation, StoredNodeRecord, toElementResponse } from "../utils/storedGraph.js";
 import { baseNodePattern } from "../utils/ramen.js";
 import { CURSOR_VERSION, encodeCursor, HierarchyCursor } from "../utils/cursor.js";
 import { orphanedAnnotationsCypher, orphanedDescendantsCypher } from "../utils/nodeUpdate.js";
@@ -136,8 +136,8 @@ export default class HierarchyService {
    *
    * @param {HierarchyScope} scope - Which set of nodes to list.
    * @param {HierarchyListOptions} options - Filter, sort, limit and cursor parameters.
-   * @return {Promise<PaginationResult<ElementResponse>>} A page of nodes (in listing order, no relations) plus
-   * pagination info.
+   * @return {Promise<PaginationResult<ElementResponse>>} A page of nodes (in listing order, with their `parentCount`, no
+   * relations) plus pagination info.
    */
   public async listNodes(scope: HierarchyScope, options: HierarchyListOptions): Promise<PaginationResult<ElementResponse>> {
     const { filters, sort, order, limit, cursor, signature, properties, context } = options;
@@ -191,7 +191,7 @@ export default class HierarchyService {
       LIMIT $limit
 
       RETURN collect({
-          node: { nodeLabels: labels(n), properties: n {.*} },
+          node: { nodeLabels: labels(n), properties: n {.*}, parentCount: ${parentCountCypher("n")} },
           groupRank: groupRank,
           sortValue: sortValue
       }) AS children
@@ -218,7 +218,7 @@ export default class HierarchyService {
 
     const totalRecords: number = countResult.records[0]?.get("totalRecords") ?? 0;
     const rawChildren: {
-      node: { nodeLabels: string[]; properties: { uuid: string; [key: string]: unknown } };
+      node: { nodeLabels: string[]; properties: { uuid: string; [key: string]: unknown }; parentCount: unknown };
       groupRank: number;
       sortValue: unknown;
     }[] = dataResult.records[0]?.get("children") ?? [];

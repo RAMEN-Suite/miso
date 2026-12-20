@@ -53,6 +53,14 @@ export interface ElementNode {
   properties: BaseNodeProperties & Record<string, unknown>;
   /** Sent back for `modified` and `deleted` nodes */
   fingerprint?: Fingerprint;
+  /** Reads only: what the graph says about the node, beyond its own data. Writes ignore it. */
+  meta?: ElementNodeMeta;
+}
+
+/** Facts about a node's place in the graph, computed on reads (not stored) */
+export interface ElementNodeMeta {
+  /** Collections and Contents: the number of Collections the node is part of */
+  parentCount?: number;
 }
 
 /** A relation in the element format. Relations have no id of their own: they are identified by `from`, `relationRef` and `to`. */

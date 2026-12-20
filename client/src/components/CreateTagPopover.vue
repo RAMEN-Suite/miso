@@ -117,7 +117,7 @@ function handleSubmit(): void {
     <form class="tag-form flex flex-col gap-4" @submit.prevent="handleSubmit">
       <div class="flex flex-col gap-1">
         <!-- eslint-disable vuejs-accessibility/label-has-for -- Eslint config does not recognize PrimeVue's component -->
-        <label for="tag-label" class="text-sm font-semibold">Label</label>
+        <label for="tag-label" class="text-sm font-semibold">Name</label>
         <InputText
           id="tag-label"
           ref="label-input"
@@ -131,7 +131,7 @@ function handleSubmit(): void {
 
         <small v-if="hasDuplicateLabel" class="duplicate-hint flex items-center gap-1">
           <i class="icon-alert-circle" />
-          <span>A tag with this label already exists.</span>
+          <span>A tag with this name already exists.</span>
         </small>
       </div>
 

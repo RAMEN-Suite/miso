@@ -167,8 +167,8 @@ function buildTableMenuItems(): MenuItem[] {
       ],
     },
     {
-      label: "Remove",
-      title: "Remove row or column",
+      label: "Delete",
+      title: "Delete row or column",
       icon: "icon-minus",
       disabled: !inTable,
       items: [
@@ -234,12 +234,12 @@ function openTableMenu(event: Event): void {
     <TabList>
       <Tab
         value="structure"
-        title="Structure elements (paragraphs, lists, tables etc.) and their labels (opener, closer, salute etc.)"
+        title="Structure elements (paragraphs, lists, tables etc.) and their classifications"
         v-bind="tabProps"
       >
         <span class="flex items-center gap-1.5"><i class="icon-file-text" />Document</span>
       </Tab>
-      <Tab value="annotations" title="Annotations (persons, places, transcriptions)" v-bind="tabProps">
+      <Tab value="annotations" title="Annotations" v-bind="tabProps">
         <span class="flex items-center gap-1.5"><i class="icon-highlighter" />Annotations</span>
       </Tab>
     </TabList>

@@ -96,7 +96,7 @@ function handleEditAnnotation(): void {
   const instance: DynamicDialogInstance = dialog.open(AnnotationDetailsModal, {
     props: {
       ...ANNOTATION_MODAL_PROPS,
-      header: `Edit ${props.annotation.node.properties.type} annotation`,
+      header: `Edit annotation: ${props.annotation.node.properties.type}`,
     },
 
     data: { annotation: props.annotation, mode: "edit" },
@@ -207,7 +207,7 @@ function updateData(updated: Annotation): void {
       <Button
         :icon="`icon-chevron-${isCollapsed ? 'down' : 'up'}`"
         severity="secondary"
-        title="Toggle full view"
+        title="Expand or collapse"
         rounded
         text
         size="small"

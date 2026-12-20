@@ -110,9 +110,9 @@ const collectionFields: ComputedRef<ModelAttribute[]> = computed(() => {
     : [];
 });
 
-/** The Collection's type label shown in UI texts (e.g. "Letter"), "entry" if it has none. */
+/** The Collection's type label shown in UI texts (e.g. "Letter"), "element" if it has none. */
 const displayLabel = computed<string>(
-  () => filterBaseNodeLabels(temporaryWorkData.value.collection.nodeLabels).join(", ") || "entry",
+  () => filterBaseNodeLabels(temporaryWorkData.value.collection.nodeLabels).join(", ") || "element",
 );
 
 const availableAnnotationShapes: ComputedRef<ModelAnnotationShape[]> = computed(() =>
@@ -277,7 +277,7 @@ function handleAnnotationButtonClick(shape: ModelAnnotationShape): void {
   addRelation(changed, carrierRelationOf(newAnnotation));
 
   if (annotationHasConstraints(shape)) {
-    openAnnotationModal(changed, newAnnotation.properties.uuid, `Add new ${shape.type} annotation`);
+    openAnnotationModal(changed, newAnnotation.properties.uuid, `Add annotation: ${shape.type}`);
   } else {
     annotationCreationRunning.value = true;
 
@@ -347,7 +347,7 @@ function handleDeleteAnnotation(uuid: string, event: Event): void {
   confirm.require({
     group: "annotation-delete",
     target: event.currentTarget as HTMLElement,
-    message: `Delete this “${annotation.properties.type}” annotation?`,
+    message: `Delete annotation “${annotation.properties.type}”?`,
   });
 }
 
@@ -368,12 +368,12 @@ function handleEditAnnotation(uuid: string): void {
     addToastMessage({
       severity: "warn",
       summary: "Annotation type not configured",
-      detail: `"${annotation.properties.type}" annotations can't be edited, since the type is not configured for this ${displayLabel.value}.`,
+      detail: `"${annotation.properties.type}" annotations can't be edited, since the type is not configured for ${displayLabel.value}.`,
     });
     return;
   }
 
-  openAnnotationModal(cloneDeep(graph.value), uuid, `Edit ${annotation.properties.type} annotation`);
+  openAnnotationModal(cloneDeep(graph.value), uuid, `Edit annotation: ${annotation.properties.type}`);
 }
 
 /**
@@ -464,7 +464,7 @@ function validateLabel(value: unknown): string | null {
             severity="secondary"
             icon="icon-external-link"
             size="small"
-            :title="`View this ${displayLabel} on the website`"
+            title="View on the website"
           />
         </div>
       </div>
@@ -572,7 +572,7 @@ function validateLabel(value: unknown): string | null {
         :disabled="hasPendingUpdates"
         icon="icon-trash"
         size="small"
-        :title="`Delete this ${displayLabel}`"
+        :title="`Delete ${displayLabel}`"
         text
         severity="danger"
         @click="deleteSelection"

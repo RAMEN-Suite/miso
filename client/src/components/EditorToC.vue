@@ -151,7 +151,7 @@ function handleProblemsHide(): void {
     toggleable
     :toggle-button-props="{
       severity: 'secondary',
-      title: 'Toggle full view',
+      title: 'Expand or collapse',
       rounded: true,
       text: true,
     }"

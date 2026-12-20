@@ -93,7 +93,7 @@ function handleDeleteItem(itemIndex: number): void {
         <!-- The item buttons keep the focus in the input (`mousedown.prevent`), so leaving it doesn't save before the click changed the list -->
         <Button
           v-if="isEditable"
-          title="Delete item"
+          title="Delete value"
           class="delete-item"
           :style="{ width: '1rem', height: '1rem', padding: '10px' }"
           severity="danger"
@@ -112,9 +112,9 @@ function handleDeleteItem(itemIndex: number): void {
       icon="icon-plus"
       size="small"
       severity="secondary"
-      label="Add item"
+      label="Add value"
       :disabled="props.disabled || (maxItems !== undefined && itemCount >= maxItems)"
-      :title="`Add new ${getValueType(context, props.attribute)} item`"
+      title="Add value"
       @mousedown.prevent
       @click="handleAddItem"
     />

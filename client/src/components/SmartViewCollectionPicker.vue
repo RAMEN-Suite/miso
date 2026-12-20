@@ -64,8 +64,8 @@ function handleSelect(item: CollectionNode | ContentNode | EntityNode): void {
     <button
       type="button"
       class="chip-remove inline-flex shrink-0 items-center justify-center size-6 rounded-full bg-transparent cursor-pointer"
-      title="Remove this collection"
-      aria-label="Remove this collection"
+      title="Remove from search"
+      aria-label="Remove from search"
       @click="handleRemove"
     >
       <i class="icon-x" />

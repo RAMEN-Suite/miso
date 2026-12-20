@@ -257,13 +257,13 @@ defineExpose({ sync });
     <InputGroup>
       <InputGroupAddon :id="`${instanceId}-search-target`" class="search-addon">
         <i class="icon-search" />
-        <span>Label / text</span>
+        <span>Name / text</span>
       </InputGroupAddon>
       <InputText
         v-model="search"
         size="small"
-        placeholder="Label or text..."
-        title="Matches labels and the full text"
+        placeholder="Name or text..."
+        title="Matches names and the full text"
         :aria-labelledby="`${instanceId}-search-target`"
         class="w-full"
       />
@@ -282,7 +282,7 @@ defineExpose({ sync });
         <Button
           label="Add rule"
           icon="icon-plus"
-          title="Add new filter rule"
+          title="Add filter rule"
           severity="success"
           text
           size="small"

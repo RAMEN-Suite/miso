@@ -87,7 +87,7 @@ function handleEditFromPopover(event: MouseEvent): void {
       variant="text"
       size="small"
       :aria-label="`Delete ${label}`"
-      :title="props.required ? `The model requires at least this ${label}` : `Delete ${label}`"
+      :title="props.required ? `Required by the model: ${label}` : `Delete ${label}`"
       :disabled="props.disabled || props.required"
       @click="emit('delete', $event)"
     />

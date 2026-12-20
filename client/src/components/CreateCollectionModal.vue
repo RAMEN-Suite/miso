@@ -120,7 +120,7 @@ async function handleSubmit() {
     <!-- eslint-disable vuejs-accessibility/no-autofocus -- Intended initial focus inside modal -->
     <CollectionLabelInput
       v-model:label="newCollectionNode.properties.label"
-      :placeholder="`Provide a ${nodeType.name} label`"
+      placeholder="Enter a name"
       :disabled="isLoading"
       autofocus
     />

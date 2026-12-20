@@ -17,7 +17,7 @@ const { selectedOptions } = useFilterStore();
 
 const collapseModeOptions: { value: CardCollapseMode; label: string; icon: string }[] = [
   { value: "collapsed", label: "Show preview", icon: "icon-rows-3" },
-  { value: "expanded", label: "Show full view", icon: "icon-panel-top-open" },
+  { value: "expanded", label: "Show in full", icon: "icon-panel-top-open" },
 ];
 
 /** How cards appear when they were not toggled by hand. */

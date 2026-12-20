@@ -85,7 +85,7 @@ export function useDeleteHierarchySelection() {
    * @returns {void} This function does not return a value.
    */
   function handleSuccessfulDeletion(target: DeletionTarget, deletedUuids: string[]): void {
-    const detail: string = target.items.length > 1 ? `${target.items.length} items` : "";
+    const detail: string = target.items.length > 1 ? `${target.items.length} elements` : "";
 
     addToastMessage({ severity: "success", summary: "Deleted", detail, life: 2000 });
 

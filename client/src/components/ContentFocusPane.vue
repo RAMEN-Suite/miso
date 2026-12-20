@@ -146,14 +146,14 @@ function withAllProperties(content: ContentNode): ContentNode {
         text
         label="Open in Editor"
         severity="contrast"
-        :title="`Open this ${displayLabel} in the Editor`"
+        title="Open in the editor"
       />
       <Button
         :disabled="hasPendingUpdates"
         icon="icon-trash"
         size="small"
         text
-        :title="`Delete this ${displayLabel}`"
+        :title="`Delete ${displayLabel}`"
         severity="danger"
         @click="deleteSelection"
       ></Button>

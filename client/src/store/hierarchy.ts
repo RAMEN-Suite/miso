@@ -375,8 +375,8 @@ function createStore() {
 
         addToastMessage({
           severity: "error",
-          summary: "Entry not loaded",
-          detail: getErrorMessage(error, "The selected entry could not be loaded."),
+          summary: "Element not loaded",
+          detail: getErrorMessage(error, "The selected element could not be loaded."),
           life: 8000,
         });
       }

@@ -336,8 +336,8 @@ async function handleSaveChanges(): Promise<void> {
 
     addToastMessage({
       severity: "warn",
-      summary: "Empty block",
-      detail: "Some nodes do not contain text or children. Please delete them or add text: " + joined,
+      summary: "Empty structure elements",
+      detail: "Some structure elements contain no text. Please delete them or add text: " + joined,
       life: 3000,
     });
 
@@ -464,7 +464,7 @@ function showParseIssues(issues: StandoffParseIssue[]): void {
       severity: "warn",
       summary: "Document structure was repaired",
       detail:
-        `${warnings.length} text passage(s) belonged to no structural element and were merged into a neighbouring one. ` +
+        `${warnings.length} text passage(s) belonged to no structure element and were merged into a neighbouring one. ` +
         PARSE_ISSUE_CONSEQUENCES[PARSE_ISSUE_CODE.GAP_CLAMPED],
       life: 6000,
     });

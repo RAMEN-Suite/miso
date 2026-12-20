@@ -250,7 +250,7 @@ function handleDetailsClick(line: PositionedLine): void {
   const instance: DynamicDialogInstance = dialog.open(AnnotationDetailsModal, {
     props: {
       ...ANNOTATION_MODAL_PROPS,
-      header: `Edit ${annotation.node.properties.type} annotation`,
+      header: `Edit annotation: ${annotation.node.properties.type}`,
     },
 
     data: { annotation, mode: "edit" },

@@ -154,8 +154,8 @@ function handleTagToggle(option: TagOption): void {
       <button
         type="button"
         class="tag-pill-remove"
-        :title="`Remove tag '${option.tag.label}'`"
-        :aria-label="`Remove tag '${option.tag.label}'`"
+        :title="`Remove tag “${option.tag.label}” from this element`"
+        :aria-label="`Remove tag “${option.tag.label}” from this element`"
         @click="handleTagRemove(option)"
       >
         <i class="icon-x"></i>
@@ -242,7 +242,7 @@ function handleTagToggle(option: TagOption): void {
     >
       <small v-if="hasDuplicateLabel" class="duplicate-hint flex items-center gap-1">
         <i class="icon-alert-circle" />
-        <span>A tag with this label already exists.</span>
+        <span>A tag with this name already exists.</span>
       </small>
 
       <Button v-else-if="canCreate" type="submit" size="small" severity="secondary" class="justify-start!">

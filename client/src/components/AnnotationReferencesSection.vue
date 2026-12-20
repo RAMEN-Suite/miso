@@ -82,7 +82,6 @@ defineExpose({ addButton });
  */
 function createAddMenuGroup(baseNodeLabel: ReferenceNodeLabel, nodeTypes: NodeTypeOption[]): NodeMenuItem {
   return {
-    label: baseNodeLabel,
     items: nodeTypes.map((nodeType: NodeTypeOption) => ({
       label: nodeType.name,
       icon: resolveNodeIcon(nodeType),
@@ -298,14 +297,14 @@ function handleAddNodeClick(event: PointerEvent): void {
     v-if="props.mode === 'edit' && canHaveReferences"
     ref="addButton"
     type="button"
-    label="Add Reference"
+    label="Add reference"
     icon="icon-plus"
     class="w-full"
     severity="secondary"
     aria-haspopup="true"
     aria-controls="references_overlay_menu"
     :disabled="props.disabled || addMenuItems.length === 0"
-    :title="addMenuItems.length > 0 ? 'Add new reference' : 'No more references allowed for this annotation type'"
+    :title="addMenuItems.length > 0 ? 'Add reference' : 'No more references allowed for this annotation type'"
     @click="handleAddNodeClick"
   />
   <ul v-if="props.mode === 'edit' && missingReferenceHints.length > 0" class="missing-references mt-1 text-sm">

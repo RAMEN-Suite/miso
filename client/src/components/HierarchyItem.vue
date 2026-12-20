@@ -43,10 +43,7 @@ const displayText = computed<string>(() => {
   return getTypeLabelText(getModelContext(), props.entry.node);
 });
 
-// A Content's display text is its type label (e.g. "Letter"), the project's name for it
-const title = computed<string>(() =>
-  isCollection.value ? `Open "${displayText.value}"` : `Show preview of this ${displayText.value || "text"}`,
-);
+const title = computed<string>(() => (isCollection.value ? `Open “${displayText.value}”` : "Show preview"));
 
 /**
  * Emits the click together with the held modifier keys. Keys are handled by the column's list.

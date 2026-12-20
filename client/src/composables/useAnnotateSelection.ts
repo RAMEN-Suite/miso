@@ -106,7 +106,7 @@ export function useAnnotateSelection() {
         const instance: DynamicDialogInstance = dialog.open(AnnotationDetailsModal, {
           props: {
             ...ANNOTATION_MODAL_PROPS,
-            header: `Add new ${newAnnotationTemplate.node.properties.type} annotation`,
+            header: `Add annotation: ${newAnnotationTemplate.node.properties.type}`,
           },
           data: {
             annotation: newAnnotationTemplate,
@@ -184,7 +184,7 @@ export function useAnnotateSelection() {
         const instance: DynamicDialogInstance = dialog.open(AnnotationDetailsModal, {
           props: {
             ...ANNOTATION_MODAL_PROPS,
-            header: `Add new ${newAnnotationTemplate.node.properties.type} annotation`,
+            header: `Add annotation: ${newAnnotationTemplate.node.properties.type}`,
           },
           data: {
             annotation: newAnnotationTemplate,

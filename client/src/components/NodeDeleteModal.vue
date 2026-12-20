@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, inject, Ref, ref, watch } from "vue";
 import Button from "primevue/button";
-import { HierarchyNode } from "../models/types";
+import { CollectionNode, HierarchyNode } from "../models/types";
 import { useAppStore } from "../store/app";
-import { getErrorMessage } from "../utils/helper/error";
 import { useConfigStore } from "../store/config";
-import { getClassifierRef } from "../utils/helper/modelHelper";
+import { getErrorMessage } from "../utils/helper/error";
+import { getBaseNodeLabel, getTypeLabelText } from "../utils/helper/modelHelper";
 import { useRoute } from "vue-router";
 import { DynamicDialogInstance } from "primevue/dynamicdialogoptions";
 
@@ -29,26 +29,35 @@ const nodes = computed<HierarchyNode[]>(() => {
   return dialogRef?.value?.data?.nodes ?? [];
 });
 
-/** What is deleted, as the subject of a sentence: its most specific type (e.g. "This Corpus"), or the number of entries */
+/**
+ * What is deleted, as the subject of a sentence: the number of elements, or the quoted name of one element (a text's
+ * name is its type label, as in the hierarchy).
+ */
 const subject = computed<string>(() => {
-  if (nodes.value.length > 1) {
-    return `${nodes.value.length} entries`;
+  const node: HierarchyNode | undefined = nodes.value[0];
+
+  if (nodes.value.length > 1 || !node) {
+    return `${nodes.value.length} elements`;
   }
 
-  const classifierRef: string | null = nodes.value[0] ? getClassifierRef(getModelContext(), nodes.value[0]) : null;
-  const typeName: string | undefined = classifierRef
-    ? getModelContext().model.getNodeLineage(classifierRef).at(-1)?.name
-    : undefined;
+  const name: string =
+    getBaseNodeLabel(getModelContext(), node) === "Collection"
+      ? (node as CollectionNode).properties.label
+      : getTypeLabelText(getModelContext(), node);
 
-  return `This ${typeName ?? "entry"}`;
+  return `“${name}”`;
 });
-
-/** The pronoun for {@linkcode subject} */
-const pronoun = computed<string>(() => (nodes.value.length > 1 ? "them" : "it"));
 
 const deleteMessage = computed<string>(
   () =>
-    `${subject.value} will be deleted, together with everything inside ${pronoun.value} and all annotations. This can NOT be undone. Are you sure?`,
+    `${subject.value} will be deleted, together with everything inside and all annotations. This can NOT be undone. Are you sure?`,
+);
+
+/** Why nothing was deleted when other data depends on the selection */
+const dependencyMessage = computed<string>(() =>
+  nodes.value.length > 1
+    ? `${subject.value} can't be deleted, because other data depends on them.`
+    : `${subject.value} can't be deleted, because other data depends on this element.`,
 );
 
 watch(() => route.path, closeModal);
@@ -81,14 +90,7 @@ async function handleSubmitClick(): Promise<void> {
     emit("deleted", deletedUuids);
   } catch (error: unknown) {
     console.error("Error deleting:", error);
-    showMessage(
-      "error",
-      getErrorMessage(
-        error,
-        "Nothing was deleted.",
-        `${subject.value} can't be deleted, because other data depends on ${pronoun.value}.`,
-      ),
-    );
+    showMessage("error", getErrorMessage(error, "Nothing was deleted.", dependencyMessage.value));
   } finally {
     asyncOperationRunning.value = false;
   }

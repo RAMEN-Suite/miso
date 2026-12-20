@@ -360,7 +360,7 @@ defineExpose({ focus });
         :size="props.size === 'small' ? 'small' : undefined"
         severity="secondary"
         :outlined="variant === 'outlined'"
-        :title="`Searching ${typeName} nodes. Click to search another type`"
+        :title="`Searching in ${typeName}. Click to search another type`"
         @click="labelMenu?.toggle($event)"
       >
         <RAMENNodeIcon :spec="resolveNodeIcon({ nodeLabels: [], classifierRef: props.classifierRef })" />
@@ -372,7 +372,7 @@ defineExpose({ focus });
         </template>
       </FilterableMenu>
     </template>
-    <InputGroupAddon v-else class="w-12" :title="`Searching ${typeName} nodes`">
+    <InputGroupAddon v-else class="w-12" :title="`Searching in ${typeName}`">
       <RAMENNodeIcon :spec="resolveNodeIcon({ nodeLabels: [], classifierRef: props.classifierRef })" />
     </InputGroupAddon>
     <AutoComplete

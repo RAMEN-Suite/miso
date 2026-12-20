@@ -10,7 +10,7 @@ withDefaults(
     disabled?: boolean;
   }>(),
   {
-    placeholder: "No label provided",
+    placeholder: "No name provided",
     subtle: false,
     disabled: false,
   },
@@ -79,7 +79,7 @@ function handleInput(event: Event): void {
     :class="{ 'is-subtle': subtle, 'is-disabled': disabled }"
     :contenteditable="disabled ? 'false' : 'true'"
     role="textbox"
-    aria-label="Label"
+    aria-label="Name"
     :tabindex="disabled ? -1 : 0"
     aria-multiline="false"
     :aria-disabled="disabled"

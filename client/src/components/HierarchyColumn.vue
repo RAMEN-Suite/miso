@@ -127,7 +127,6 @@ const addMenuItems = computed<NodeMenuItem[]>(() => {
 
   return groups
     .map(({ kind, baseNodeRef }) => ({
-      label: kind,
       icon: resolveNodeIcon({ classifierRef: baseNodeRef, nodeLabels: [] }),
       items: getNodeTypeOptions(baseNodeRef, partOfRef)
         .filter((nodeType) => parentCollection.value !== null || !requiresParent(getModelContext(), nodeType.classifierRef))
@@ -326,7 +325,7 @@ function openCreateModal(kind: "Collection" | "Content", nodeType: NodeTypeOptio
   const instance: DynamicDialogInstance = dialog.open(modalComponent, {
     props: {
       ...FIXED_FOOTER_MODAL_PROPS,
-      header: `Create new ${nodeType.name}`,
+      header: `Create ${nodeType.name}`,
       style: { width: "420px" },
     },
     data: { parentCollection: parentCollection.value, nodeType },
@@ -726,7 +725,7 @@ function endResize(): void {
         class="w-full"
         spellcheck="false"
         placeholder="Search..."
-        title="Filter by label or text"
+        title="Filter by name or text"
         @update:model-value="debouncedRefetchAfterQueryChange"
       />
       <Button size="small" severity="secondary" title="Filter the listing" class="shrink-0" @click="toggleFilterPopover">
@@ -790,7 +789,7 @@ function endResize(): void {
         class="add-button"
         severity="secondary"
         icon="icon-plus"
-        title="Add Collection or Content"
+        title="Add collection or text"
         @click="handleAddClick"
       />
       <FilterableMenu v-if="canCreateNodes" ref="add-menu" :model="addMenuItems as MenuItem[]">

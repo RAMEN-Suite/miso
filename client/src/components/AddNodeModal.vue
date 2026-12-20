@@ -94,11 +94,11 @@ function submitNode(picked: PickedNode): void {
           <div class="flex flex-col items-center gap-2">
             <span>No results found</span>
             <Button
-              :label="`Create new ${nodeType.name}`"
+              :label="`Create ${nodeType.name}`"
               icon="icon-plus"
               severity="secondary"
               size="small"
-              :title="`Create a new ${nodeType.name} node`"
+              :title="`Create ${nodeType.name}`"
               @click="openCreateForm(search)"
             />
           </div>
@@ -111,11 +111,11 @@ function submitNode(picked: PickedNode): void {
         </Divider>
 
         <Button
-          :label="`Create new ${nodeType.name}`"
+          :label="`Create ${nodeType.name}`"
           icon="icon-plus"
           severity="secondary"
           class="w-full"
-          :title="`Create a new ${nodeType.name} node`"
+          :title="`Create ${nodeType.name}`"
           @click="openCreateForm('')"
         />
       </template>

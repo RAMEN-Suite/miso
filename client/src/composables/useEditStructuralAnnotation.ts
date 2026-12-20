@@ -72,7 +72,7 @@ export function useEditStructuralAnnotation() {
     const instance: DynamicDialogInstance = dialog.open(AnnotationDetailsModal, {
       props: {
         ...ANNOTATION_MODAL_PROPS,
-        header: `Edit ${shape.type} annotation`,
+        header: `Edit annotation: ${shape.type}`,
       },
       data: {
         annotation,

@@ -81,7 +81,7 @@ function handleSubmit(): void {
 
 <template>
   <div ref="form" class="form-container flex flex-col gap-4 py-2">
-    <CollectionLabelInput v-model:label="newEntityNode.properties.label" :placeholder="`Provide a ${nodeType.name} label`" />
+    <CollectionLabelInput v-model:label="newEntityNode.properties.label" placeholder="Enter a name" />
 
     <div class="form-body flex flex-col gap-1 px-1">
       <FormPropertiesSection v-model="newEntityNode.properties" :fields="entityFields" mode="edit" />

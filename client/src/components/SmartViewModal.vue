@@ -98,8 +98,8 @@ function handleSubmit(): void {
             v-model="label"
             class="title-input w-full py-0.5 bg-transparent outline-none"
             spellcheck="false"
-            :placeholder="editedUuid ? 'Name this view' : 'New smart view'"
-            aria-label="Smart view name"
+            :placeholder="editedUuid ? 'Name this view' : 'New view'"
+            aria-label="View name"
             autofocus
           />
           <!-- eslint-enable vuejs-accessibility/no-autofocus -->

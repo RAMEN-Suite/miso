@@ -141,7 +141,7 @@ function handleOpenSmartViewModal(view?: DeepReadonly<SmartView>): void {
       showHeader: false,
       pt: {
         ...BASE_MODAL_PROPS.pt,
-        root: { "aria-label": view ? `Edit smart view "${view.label}"` : "Create a new smart view" },
+        root: { "aria-label": view ? `Edit view “${view.label}”` : "Create view" },
         content: { style: { padding: "0" } },
       },
     },
@@ -181,7 +181,7 @@ function handleSmartViewSaved(uuid: string): void {
 function handleDeleteSmartView(view: DeepReadonly<SmartView>): void {
   confirm.require({
     header: "Delete view",
-    message: `Delete the view "${view.label}"? The nodes it lists are not affected.`,
+    message: `Delete the view "${view.label}"? The elements it lists are not affected.`,
     icon: "icon-alert-triangle",
     rejectProps: { label: "Cancel", severity: "secondary", autofocus: true },
     acceptProps: { label: "Delete", severity: "danger" },

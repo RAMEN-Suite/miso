@@ -21,7 +21,7 @@ const { getNodeTypeOptions } = useConfigStore();
 const canSearchInside: boolean = getNodeTypeOptions(BASE_NODE_REF.Collection).length > 0;
 
 const modeOptions: { label: string; value: SmartViewScope["kind"]; icon: string; hint: string }[] = [
-  { label: "Everywhere", value: "all", icon: "icon-globe", hint: "All collections and contents" },
+  { label: "Everywhere", value: "all", icon: "icon-globe", hint: "All collections and texts" },
   {
     label: "Inside a collection",
     value: "descendants",

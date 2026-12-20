@@ -184,17 +184,17 @@ function setShortcut(shortcut: string | undefined): void {
  * Sets the extent. The styles of the current extent are set aside (the schema allows each extent only its own kind)
  * and the ones set aside for the new extent come back, so switching back and forth loses nothing.
  *
- * @param {AnnotationExtent | null | undefined} value - The extent, empty for the default (range).
+ * @param {AnnotationExtent} value - The extent.
  */
-function setExtent(value: AnnotationExtent | null | undefined): void {
+function setExtent(value: AnnotationExtent): void {
   edit((target) => {
     for (const kind of styleKindsOf(target.editors?.text?.extent ?? "range")) {
       setStylesAside(props.shapeRef, target, kind);
     }
 
-    setTextSettings(target, value ?? undefined, textAppearanceOf(target.editors?.text));
+    setTextSettings(target, value, textAppearanceOf(target.editors?.text));
 
-    for (const kind of styleKindsOf(value ?? "range")) {
+    for (const kind of styleKindsOf(value)) {
       bringBackStyles(props.shapeRef, target, kind);
     }
   });
@@ -320,7 +320,8 @@ function setTextStyle<K extends keyof TextAnnotationAppearance>(key: K, value: T
           </label>
           <div class="flex flex-col gap-1">
             <SelectButton
-              :model-value="mapping ? extent : entry?.editors?.text?.extent"
+              :model-value="extent"
+              :allow-empty="false"
               aria-label="Extent"
               :options="ANNOTATION_EXTENTS"
               :disabled="!!mapping"

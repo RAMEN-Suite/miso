@@ -12,7 +12,7 @@ import { normalizeTagColor } from "../config/tags";
 import { getTypeLabelText } from "../utils/helper/modelHelper";
 import { useConfigStore } from "../store/config";
 import { isHierarchyDrag, useHierarchyDragDrop } from "../composables/useHierarchyDragDrop";
-import { HierarchyMoveTarget } from "../utils/helper/hierarchyMove";
+import { HierarchyMoveTarget, isSameMoveTarget } from "../utils/helper/hierarchyMove";
 
 const emit = defineEmits<{
   itemSelected: [uuid: string, modifiers: SelectionModifiers];
@@ -35,17 +35,23 @@ const isMac: boolean = detectPlatform() === "mac";
 
 const { entryIndex, tags } = useTagsStore();
 const { getModelContext } = useConfigStore();
-const { draggedData, canDropOn, canStartDrag, createDragData, moveTo } = useHierarchyDragDrop();
+const { draggedData, pendingMove, canDropOn, canStartDrag, createDragData, moveTo, setDragPreview } = useHierarchyDragDrop();
 
 const item = useTemplateRef<HTMLDivElement>("item");
 
 /** Whether hierarchy items are dragged over this item and it accepts them */
 const isDropTarget = shallowRef<boolean>(false);
 
-/** Whether the item is part of the running drag */
+/** Whether the item is part of the running drag, or of the move being saved */
 const isDragged = computed<boolean>(
-  () => draggedData.value?.items.some((node) => node.properties.uuid === props.entry.node.properties.uuid) ?? false,
+  () =>
+    (draggedData.value ?? pendingMove.value?.data)?.items.some(
+      (node) => node.properties.uuid === props.entry.node.properties.uuid,
+    ) ?? false,
 );
+
+/** Whether a move into this item is being saved */
+const isSaving = computed<boolean>(() => !!pendingMove.value && isSameMoveTarget(pendingMove.value.target, getMoveTarget()));
 
 const isCollection = computed<boolean>(() => props.entry.meta.baseLabel === "Collection");
 const icon = computed<IconSpec>(() => resolveNodeIcon(props.entry.node));
@@ -75,6 +81,7 @@ watch(item, (element, _, onCleanup) => {
       canDrag: () => props.canDrag && canStartDrag(),
       // A copy: the drag data must be a plain record
       getInitialData: () => ({ ...createDragData(props.entry.node, props.depth) }),
+      onGenerateDragPreview: setDragPreview,
     }),
   ];
 
@@ -141,6 +148,7 @@ function handleItemSelect(event: MouseEvent): void {
       content: !isCollection,
       'is-dragged': isDragged,
       'is-drop-target': isDropTarget,
+      'is-saving': isSaving,
     }"
     :data-node-uuid="props.entry.node.properties.uuid"
     :title="title"
@@ -187,6 +195,42 @@ function handleItemSelect(event: MouseEvent): void {
     .tag-dot {
       box-shadow: 0 0 0 1.5px var(--p-primary-contrast-color);
     }
+  }
+
+  &.is-dragged {
+    opacity: 0.6;
+  }
+
+  &.is-drop-target,
+  &.is-saving {
+    outline: 2px solid var(--p-primary-color);
+    outline-offset: -2px;
+    border-radius: 4px;
+    background-color: color-mix(in srgb, var(--p-primary-color) 12%, transparent);
+  }
+
+  /* The selected item is filled with the primary color already */
+  &.emphasized.is-drop-target,
+  &.emphasized.is-saving {
+    outline-color: var(--p-primary-contrast-color);
+    background-color: var(--p-primary-color);
+  }
+
+  &.is-saving {
+    cursor: progress;
+    animation: saving-pulse 0.8s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes saving-pulse {
+  to {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hierarchy-item.is-saving {
+    animation: none;
   }
 }
 

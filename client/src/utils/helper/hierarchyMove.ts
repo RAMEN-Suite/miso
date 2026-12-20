@@ -74,6 +74,17 @@ export function canMoveTo(context: ModelContext, move: HierarchyMove, target: Hi
 }
 
 /**
+ * Whether two move targets are the same: the same parent in the same column.
+ *
+ * @param {HierarchyMoveTarget} a - A target.
+ * @param {HierarchyMoveTarget} b - Another target.
+ * @returns {boolean} `true` if they are the same.
+ */
+export function isSameMoveTarget(a: HierarchyMoveTarget, b: HierarchyMoveTarget): boolean {
+  return a.columnIndex === b.columnIndex && a.parent?.properties.uuid === b.parent?.properties.uuid;
+}
+
+/**
  * The graph of a move: the items and both parents as `unchanged` nodes, each item's `PART_OF` to the source parent
  * `removed` and one to the new parent `added`. Other parents of the items stay.
  *

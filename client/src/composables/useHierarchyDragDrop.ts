@@ -1,5 +1,8 @@
-import { readonly, shallowRef } from "vue";
+import { computed, readonly, shallowRef } from "vue";
 import { monitorForElements } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
+import type { ElementEventPayloadMap } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
+import { pointerOutsideOfPreview } from "@atlaskit/pragmatic-drag-and-drop/element/pointer-outside-of-preview";
+import { setCustomNativeDragPreview } from "@atlaskit/pragmatic-drag-and-drop/element/set-custom-native-drag-preview";
 import type { CleanupFn } from "@atlaskit/pragmatic-drag-and-drop/types";
 import { HierarchyEntry, HierarchyNode, ModelContext } from "../models/types";
 import { useAppStore } from "../store/app";
@@ -11,11 +14,19 @@ import { getErrorMessage } from "../utils/helper/error";
 /** The drag data of hierarchy items; `kind` tells it apart from other drags */
 export type HierarchyDragData = HierarchyMove & { kind: "hierarchy-items" };
 
+/** A move that is being saved */
+interface PendingMove {
+  data: HierarchyDragData;
+  target: HierarchyMoveTarget;
+}
+
 /** The data of the running hierarchy drag, set by the monitor (see `registerDragMonitor`) */
 const draggedData = shallowRef<HierarchyDragData | null>(null);
 
-/** Whether a move is being saved. Blocks new drags and drops. */
-const isMoving = shallowRef<boolean>(false);
+/** The move being saved. Blocks new drags and drops; its items and target stay marked until it is done. */
+const pendingMove = shallowRef<PendingMove | null>(null);
+
+const isMoving = computed<boolean>(() => pendingMove.value !== null);
 
 /**
  * Whether drag data belongs to a drag of hierarchy items.
@@ -77,7 +88,7 @@ export function useHierarchyDragDrop() {
     addToastMessage({
       severity: "success",
       summary: "Moved",
-      detail: data.items.length > 1 ? `${data.items.length} items` : "",
+      detail: data.items.length > 1 ? `${data.items.length} elements` : "",
       life: 2000,
     });
   }
@@ -154,7 +165,7 @@ export function useHierarchyDragDrop() {
 
     const context: ModelContext = getModelContext();
 
-    isMoving.value = true;
+    pendingMove.value = { data, target };
 
     try {
       await api.saveGraph(toMoveGraph(context, data, target.parent));
@@ -163,16 +174,51 @@ export function useHierarchyDragDrop() {
       addToastMessage({
         severity: "error",
         summary: "Not moved",
-        detail: getErrorMessage(error, "The items could not be moved."),
+        detail: getErrorMessage(error, "The elements could not be moved."),
         life: 8000,
       });
 
       return;
     } finally {
-      isMoving.value = false;
+      pendingMove.value = null;
     }
 
     applyMove(data, target);
+  }
+
+  /**
+   * Shows "3 elements" next to the pointer as the drag image of a multiselection. A single item keeps the browser's image
+   * of its row. Rendered outside the component, so the styles are inline.
+   *
+   * @param {ElementEventPayloadMap["onGenerateDragPreview"]} payload - The payload of `onGenerateDragPreview`.
+   * @returns {void} This function does not return a value.
+   */
+  function setDragPreview({ source, nativeSetDragImage }: ElementEventPayloadMap["onGenerateDragPreview"]): void {
+    if (!isHierarchyDrag(source.data) || source.data.items.length < 2) {
+      return;
+    }
+
+    const count: number = source.data.items.length;
+
+    setCustomNativeDragPreview({
+      nativeSetDragImage,
+      getOffset: pointerOutsideOfPreview({ x: "12px", y: "8px" }),
+      render: ({ container }) => {
+        const badge: HTMLDivElement = document.createElement("div");
+
+        badge.textContent = `${count} elements`;
+        Object.assign(badge.style, {
+          padding: "0.25rem 0.5rem",
+          borderRadius: "4px",
+          backgroundColor: "var(--p-primary-color)",
+          color: "var(--p-primary-contrast-color)",
+          fontSize: "0.85rem",
+          fontWeight: "600",
+        } satisfies Partial<CSSStyleDeclaration>);
+
+        container.append(badge);
+      },
+    });
   }
 
   /**
@@ -195,11 +241,14 @@ export function useHierarchyDragDrop() {
 
   return {
     draggedData: readonly(draggedData),
-    isMoving: readonly(isMoving),
+    isMoving,
+    // Read-only, without `DeepReadonly` typing
+    pendingMove: computed<PendingMove | null>(() => pendingMove.value),
     canDropOn,
     canStartDrag,
     createDragData,
     moveTo,
     registerDragMonitor,
+    setDragPreview,
   };
 }

@@ -47,7 +47,7 @@ import { autoScrollForElements } from "@atlaskit/pragmatic-drag-and-drop-auto-sc
 import { getElementFromPointWithoutHoneypot } from "@atlaskit/pragmatic-drag-and-drop/get-element-from-point-without-honey-pot";
 import type { Input } from "@atlaskit/pragmatic-drag-and-drop/types";
 import { isHierarchyDrag, useHierarchyDragDrop } from "../composables/useHierarchyDragDrop";
-import { HierarchyMoveTarget } from "../utils/helper/hierarchyMove";
+import { HierarchyMoveTarget, isSameMoveTarget } from "../utils/helper/hierarchyMove";
 
 /**
  * Extends the PrimeVue `MenuItem` interface to allow for more flexible icon specifications.
@@ -73,7 +73,7 @@ const { levels, root, multiSelection, path, selectedUuids, clearSelectionFrom, r
   useHierarchyStore();
 const { getTagEntryUuids } = useTagsStore();
 const { getSmartViewScope } = useSmartViewsStore();
-const { canDropOn, moveTo } = useHierarchyDragDrop();
+const { pendingMove, canDropOn, moveTo } = useHierarchyDragDrop();
 
 /** Derived state from the store. Shorthand since multiple use cases in the component */
 const state = computed<LevelState>(() => levels.value[props.index]?.state);
@@ -228,6 +228,9 @@ const canMoveItems = computed<boolean>(() => canCreateNodes.value && !isReloadin
 
 /** Whether hierarchy items are dragged over this column (not over one of its Collections) and it accepts them */
 const isDropTarget = shallowRef<boolean>(false);
+
+/** Whether a move into this column is being saved */
+const isSaving = computed<boolean>(() => !!pendingMove.value && isSameMoveTarget(pendingMove.value.target, getMoveTarget()));
 
 // Getters, not the objects themselves: `updateLevels` replaces the whole level on navigation, and a
 // captured reference would keep sending the previous level's query (the column is reused by index,
@@ -830,7 +833,7 @@ function endResize(): void {
       @apply="handleApplyFilters"
       @clear="handleClearFilters"
     />
-    <div ref="content-wrapper" class="content-wrapper" :class="{ 'is-drop-target': isDropTarget }">
+    <div ref="content-wrapper" class="content-wrapper" :class="{ 'is-drop-target': isDropTarget, 'is-saving': isSaving }">
       <LoadingSpinner v-if="isReloading" :size="20" color="grey" />
       <div
         ref="scroll-pane"
@@ -862,7 +865,7 @@ function endResize(): void {
         class="add-button"
         severity="secondary"
         icon="icon-plus"
-        title="Add collection or text"
+        title="Add new element"
         @click="handleAddClick"
       />
       <FilterableMenu v-if="canCreateNodes" ref="add-menu" :model="addMenuItems as MenuItem[]">
@@ -918,6 +921,18 @@ function endResize(): void {
   display: flex;
   flex-grow: 1;
   min-height: 0;
+  border-radius: 4px;
+
+  &.is-drop-target,
+  &.is-saving {
+    outline: 2px solid var(--p-primary-color);
+    outline-offset: -2px;
+    background-color: color-mix(in srgb, var(--p-primary-color) 8%, transparent);
+  }
+
+  &.is-saving {
+    cursor: progress;
+  }
 }
 
 .content {

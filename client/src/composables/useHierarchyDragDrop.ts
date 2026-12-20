@@ -109,7 +109,8 @@ export function useHierarchyDragDrop() {
    * Updates the columns after a move or link without refetching: the items are put at the top of the column listing
    * the new parent's children, if one is shown. A move also takes them out of the column listing them now (looked up
    * again, the columns may have changed since a cut) and cuts the path there if it ran through a moved item, which
-   * also ends a multiselection there. Updates the items' number of parents and ends a cut of them.
+   * also ends a multiselection there. Updates the items' number of parents (a target the open column already lists
+   * them under adds none; unknown otherwise, so counted as new) and ends a cut of them.
    *
    * @param {PendingMove} move - What was moved or linked, where to and how.
    * @param {DropOptions} options - How the drop is reported.
@@ -118,8 +119,13 @@ export function useHierarchyDragDrop() {
   function applyDrop({ data, target, mode }: PendingMove, options: DropOptions): void {
     const uuids = new Set<string>(data.items.map((item: HierarchyNode) => item.properties.uuid));
     const context: ModelContext = getModelContext();
-    // A link adds a parent; a move swaps one, the top level being none
-    const parentDelta: number = mode === "link" ? 1 : Number(target.parent !== null) - Number(data.sourceParent !== null);
+    const sourceDepth: number = getListingDepth(data.sourceParent);
+    const targetDepth: number = getListingDepth(target.parent);
+    // Items the open target column already lists were in the target before: the server kept that relation
+    const listedInTarget = new Set<string>(
+      target.parent ? (levels.value[targetDepth]?.entries ?? []).map((entry: HierarchyEntry) => entry.node.properties.uuid) : [],
+    );
+    const removedParents: number = mode === "move" && data.sourceParent ? 1 : 0;
     const items: HierarchyNode[] = data.items.map((item: HierarchyNode) => {
       const parentCount: number | undefined = item.meta?.parentCount;
 
@@ -127,13 +133,14 @@ export function useHierarchyDragDrop() {
         return item;
       }
 
-      setParentCount(item.properties.uuid, parentCount + parentDelta);
+      const addedParents: number = target.parent && !listedInTarget.has(item.properties.uuid) ? 1 : 0;
+      const newCount: number = parentCount + addedParents - removedParents;
 
-      return { ...item, meta: { ...item.meta, parentCount: parentCount + parentDelta } };
+      setParentCount(item.properties.uuid, newCount);
+
+      return { ...item, meta: { ...item.meta, parentCount: newCount } };
     });
     const entries: HierarchyEntry[] = items.map((item: HierarchyNode) => toHierarchyEntry(context, item));
-    const sourceDepth: number = getListingDepth(data.sourceParent);
-    const targetDepth: number = getListingDepth(target.parent);
 
     if (mode === "move" && sourceDepth !== -1) {
       const pathItemUuid: string | undefined = path.value[sourceDepth]?.properties.uuid;

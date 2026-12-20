@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { ElementStatus } from "../models/types";
-import { Tag } from "primevue";
 import { capitalize } from "../utils/helper/helper";
 
 const props = withDefaults(
@@ -10,52 +9,50 @@ const props = withDefaults(
     badgeStyle?: "character" | "dot";
   }>(),
   {
-    badgeStyle: "character",
+    badgeStyle: "dot",
   },
 );
 
+/** The color of each status; `unchanged` shows no badge */
+const STATUS_COLORS: Record<ElementStatus, string> = {
+  added: "var(--p-green-600)",
+  created: "var(--p-green-600)",
+  deleted: "var(--p-red-600)",
+  modified: "var(--p-orange-500)",
+  removed: "var(--p-red-600)",
+  unchanged: "transparent",
+};
+
 const capital = computed<string>(() => props.status.charAt(0).toUpperCase());
 const htmlTitle = computed<string>(() => capitalize(props.status));
-
-const severity = computed<string>(() => {
-  switch (props.status) {
-    case "added":
-      return "success";
-    case "created":
-      return "success";
-    case "removed":
-      return "danger";
-    case "modified":
-      return "warn";
-    default:
-      return "secondary";
-  }
-});
+const color = computed<string>(() => STATUS_COLORS[props.status]);
 </script>
 
 <template>
-  <Tag
+  <span
     v-if="props.status !== 'unchanged'"
-    :class="`tag-${props.badgeStyle}`"
-    :value="props.badgeStyle === 'character' ? capital : ''"
+    :class="`badge-${props.badgeStyle}`"
+    :style="{ '--badge-color': color }"
     :title="htmlTitle"
-    :severity="severity"
-  />
+    role="img"
+    :aria-label="htmlTitle"
+    >{{ props.badgeStyle === "character" ? capital : "" }}</span
+  >
 </template>
 
 <style scoped>
-.tag-character {
-  font-size: 0.7rem;
-  padding: 2px 4px;
-  line-height: 100%;
-  width: 16px;
-  height: 16px;
+.badge-character {
+  color: var(--badge-color);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1;
 }
 
-.tag-dot {
+.badge-dot {
+  display: inline-block;
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  padding: 0;
+  background-color: var(--badge-color);
 }
 </style>

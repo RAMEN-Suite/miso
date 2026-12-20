@@ -76,6 +76,7 @@ function handleSelectContainer(event: PointerEvent | KeyboardEvent): void {
         icon="icon-x"
         size="small"
         severity="danger"
+        outlined
         class="ml-auto"
         title="Remove reference"
         :disabled="props.disabled"

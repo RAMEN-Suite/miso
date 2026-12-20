@@ -3,6 +3,7 @@ import { dropTargetForElements, monitorForElements } from "@atlaskit/pragmatic-d
 import type { ElementEventPayloadMap } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
 import { pointerOutsideOfPreview } from "@atlaskit/pragmatic-drag-and-drop/element/pointer-outside-of-preview";
 import { setCustomNativeDragPreview } from "@atlaskit/pragmatic-drag-and-drop/element/set-custom-native-drag-preview";
+import { getElementFromPointWithoutHoneypot } from "@atlaskit/pragmatic-drag-and-drop/get-element-from-point-without-honey-pot";
 import type { CleanupFn, Input } from "@atlaskit/pragmatic-drag-and-drop/types";
 import { HierarchyEntry, HierarchyNode, ModelContext } from "../models/types";
 import { useAppStore } from "../store/app";
@@ -57,6 +58,13 @@ interface RowAnimation {
   uuids: Set<string>;
 }
 
+/** The Collection row a drag rests on, opened when the timer ends (see `updateSpringLoading`) */
+interface SpringLoading {
+  uuid: string;
+  depth: number;
+  timer: ReturnType<typeof setTimeout>;
+}
+
 /** A move or link that is being saved */
 interface PendingMove {
   data: HierarchyDragData;
@@ -76,13 +84,18 @@ const isMoving = computed<boolean>(() => pendingMove.value !== null);
 const cutData = shallowRef<HierarchyDragData | null>(null);
 
 /** How long the rows of a drop grow in or shrink away, as in the CSS of `HierarchyItem` */
-const ROW_ANIMATION_MS = 200;
+const ROW_ANIMATION_MS = 200 as const;
+
+/** How long a drag rests on a Collection row before it opens, as Finder's spring loading */
+const SPRING_LOADING_MS = 700 as const;
 
 /**
  * The rows a drop inserts (growing in) or takes out (shrinking away) of a column, while they animate. Only drops
  * animate; loading, filtering, creating and deleting stay instant.
  */
 const animatedRows = shallowRef<RowAnimation[]>([]);
+
+const springLoading = shallowRef<SpringLoading | null>(null);
 
 /**
  * The drop mode for the current input: `link` while Alt/Option is held, else `move`.
@@ -105,6 +118,18 @@ export function isHierarchyDrag(data: object): data is HierarchyDragData {
 }
 
 /**
+ * Stops the timer that would open the Collection row a drag rests on.
+ *
+ * @returns {void} This function does not return a value.
+ */
+function stopSpringLoading(): void {
+  if (springLoading.value) {
+    clearTimeout(springLoading.value.timer);
+    springLoading.value = null;
+  }
+}
+
+/**
  * Drag and drop and cut and paste of hierarchy items: the drag data, the drop checks and the move. The model rules and
  * the graph are in `hierarchyMove`; this adds the view state (selection, columns) and the save.
  */
@@ -120,6 +145,7 @@ export function useHierarchyDragDrop() {
     selectedUuids,
     addEntriesToLevel,
     removeEntriesFromLevel,
+    selectItem,
     setParentCount,
     updatePath,
   } = useHierarchyStore();
@@ -396,6 +422,17 @@ export function useHierarchyDragDrop() {
   }
 
   /**
+   * Whether a drag rests on a Collection row that opens when it stays (spring loading), whether or not it takes the drop.
+   *
+   * @param {string} uuid - The row's uuid.
+   * @param {number} depth - The row's column.
+   * @returns {boolean} `true` while the row waits to open.
+   */
+  function isSpringLoading(uuid: string, depth: number): boolean {
+    return springLoading.value?.uuid === uuid && springLoading.value.depth === depth;
+  }
+
+  /**
    * Whether a move or link into a target is being saved.
    *
    * @param {HierarchyMoveTarget | null} target - The target.
@@ -443,7 +480,9 @@ export function useHierarchyDragDrop() {
       onDragStart: ({ source }) => {
         draggedData.value = isHierarchyDrag(source.data) ? source.data : null;
       },
+      onDrag: ({ location }) => updateSpringLoading(location.current.input),
       onDrop: () => {
+        stopSpringLoading();
         draggedData.value = null;
       },
     });
@@ -544,6 +583,53 @@ export function useHierarchyDragDrop() {
     });
   }
 
+  /**
+   * Spring loading: a drag resting on a Collection row for {@linkcode SPRING_LOADING_MS} opens it, so deeper Collections
+   * are reachable without letting go. Also a Collection refusing the drop opens, as it may hold accepting ones. Not the
+   * open path item, a dragged item, or while a move is saved.
+   *
+   * @param {Input} input - The current input of the drag.
+   * @returns {void} This function does not return a value.
+   */
+  function updateSpringLoading(input: Input): void {
+    const row: HTMLElement | null =
+      getElementFromPointWithoutHoneypot({ x: input.clientX, y: input.clientY })?.closest<HTMLElement>(
+        ".hierarchy-item.collection",
+      ) ?? null;
+    const uuid: string | undefined = row?.dataset.nodeUuid;
+    const depth: number = Number(row?.dataset.depth);
+
+    if (springLoading.value && springLoading.value.uuid === uuid && springLoading.value.depth === depth) {
+      return;
+    }
+
+    stopSpringLoading();
+
+    if (
+      !uuid ||
+      Number.isNaN(depth) ||
+      isMoving.value ||
+      path.value[depth]?.properties.uuid === uuid ||
+      draggedData.value?.items.some((item: HierarchyNode) => item.properties.uuid === uuid)
+    ) {
+      return;
+    }
+
+    const open = (): void => {
+      springLoading.value = null;
+
+      const entry: HierarchyEntry | undefined = levels.value[depth]?.entries.find(
+        (other: HierarchyEntry) => other.node.properties.uuid === uuid,
+      );
+
+      if (entry) {
+        selectItem(entry.node, depth);
+      }
+    };
+
+    springLoading.value = { uuid, depth, timer: setTimeout(open, SPRING_LOADING_MS) };
+  }
+
   return {
     cutData: readonly(cutData),
     draggedData: readonly(draggedData),
@@ -556,6 +642,7 @@ export function useHierarchyDragDrop() {
     getRowAnimation,
     isItemDimmed,
     isSavingInto,
+    isSpringLoading,
     pasteCut,
     registerDragMonitor,
     registerDropTarget,

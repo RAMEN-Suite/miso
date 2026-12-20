@@ -35,8 +35,16 @@ const isMac: boolean = detectPlatform() === "mac";
 
 const { entryIndex, tags } = useTagsStore();
 const { getModelContext } = useConfigStore();
-const { canStartDrag, createDragData, getRowAnimation, isItemDimmed, isSavingInto, registerDropTarget, setDragPreview } =
-  useHierarchyDragDrop();
+const {
+  canStartDrag,
+  createDragData,
+  getRowAnimation,
+  isItemDimmed,
+  isSavingInto,
+  isSpringLoading,
+  registerDropTarget,
+  setDragPreview,
+} = useHierarchyDragDrop();
 
 const item = useTemplateRef<HTMLDivElement>("item");
 
@@ -48,6 +56,9 @@ const isDimmed = computed<boolean>(() => isItemDimmed(props.entry.node.propertie
 
 /** Growing in or shrinking away right after a drop */
 const rowAnimation = computed<HierarchyRowAnimation | null>(() => getRowAnimation(props.entry.node.properties.uuid, props.depth));
+
+/** Whether a drag rests on the item, which opens it when it stays */
+const isOpening = computed<boolean>(() => isSpringLoading(props.entry.node.properties.uuid, props.depth));
 
 /** Whether a move into this item is being saved */
 const isSaving = computed<boolean>(() => isSavingInto(getMoveTarget()));
@@ -148,8 +159,10 @@ function handleItemSelect(event: MouseEvent): void {
       'is-drop-target': dropMode !== null,
       'is-link-target': dropMode === 'link',
       'is-saving': isSaving,
+      'is-opening': isOpening,
     }"
     :data-node-uuid="props.entry.node.properties.uuid"
+    :data-depth="props.depth"
     :title="title"
     :aria-selected="props.selection !== null"
     @click="handleItemSelect"
@@ -235,6 +248,19 @@ function handleItemSelect(event: MouseEvent): void {
   &.is-saving {
     cursor: progress;
     animation: saving-pulse 0.8s ease-in-out infinite alternate;
+  }
+
+  &.is-opening:not(.is-drop-target) {
+    background-color: var(--p-surface-200);
+  }
+
+  &.is-opening .chevron {
+    color: var(--p-primary-color);
+    transform: translateX(3px);
+  }
+
+  &.emphasized.is-opening .chevron {
+    color: inherit;
   }
 }
 
@@ -324,6 +350,18 @@ function handleItemSelect(event: MouseEvent): void {
 .linked {
   font-size: 0.75rem;
   color: hsl(0, 0%, 45%);
+}
+
+.chevron {
+  transition:
+    color 150ms ease,
+    transform 150ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chevron {
+    transition: none;
+  }
 }
 
 .linked {

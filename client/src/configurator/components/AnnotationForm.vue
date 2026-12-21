@@ -347,7 +347,7 @@ function setTextStyle<K extends keyof TextAnnotationAppearance>(key: K, value: T
           <div v-if="extent !== 'blocks'" class="flex flex-col gap-4 min-w-0">
             <div class="flex flex-col gap-2">
               <h4 class="font-medium flex items-center gap-1.5">
-                {{ extent === "range" ? "Highlight" : "Marker" }}
+                Styling
                 <TermHint :term="extent === 'range' ? 'highlight' : 'marker'" />
               </h4>
               <FieldFindings :findings="ownFindings" :highlighted="highlightedFinding" field="styling" />

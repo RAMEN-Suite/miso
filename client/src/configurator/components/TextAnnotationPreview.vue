@@ -25,7 +25,6 @@ const props = defineProps<{
 
 const extent = computed<AnnotationExtent>(() => props.settings?.extent ?? "range");
 
-const annotatedText = ref<string>("dolor sit");
 const sampleFormula = ref<string>("\\frac{a}{b}");
 
 /** The appearance as the editor reads it (property names) */
@@ -80,31 +79,21 @@ function mountMarker(element: Element | ComponentPublicInstance | null, properti
       Block classifications are shown as tags and lines next to their blocks, not with highlights or markers.
     </p>
     <template v-else>
-      <div class="flex flex-wrap gap-2">
-        <InputText
-          v-if="extent === 'range'"
-          v-model="annotatedText"
-          size="small"
-          class="flex-1"
-          placeholder="Annotated text"
-          aria-label="Annotated text"
-        />
-        <InputText
-          v-if="mathProperties.length > 0"
-          v-model="sampleFormula"
-          size="small"
-          class="flex-1 font-mono"
-          placeholder="Sample LaTeX"
-          aria-label="Sample LaTeX"
-        />
-      </div>
+      <InputText
+        v-if="mathProperties.length > 0"
+        v-model="sampleFormula"
+        size="small"
+        class="font-mono"
+        placeholder="Sample LaTeX"
+        aria-label="Sample LaTeX"
+      />
       <div class="tiptap-editor-pane rounded border border-slate-200 px-4 py-1">
         <!-- The label below the line, so the preview fits a narrow column -->
         <div v-for="row in rows" :key="row.label" class="flex flex-col py-1">
           <p class="my-0!">
             Lorem ipsum
             <template v-if="extent === 'range'">
-              <span :style="getHighlightStyle(editorAppearance, row.properties)">{{ annotatedText }}</span> amet, consectetur.
+              <span :style="getHighlightStyle(editorAppearance, row.properties)">dolor sit</span> amet, consectetur.
             </template>
             <template v-else>
               <span :ref="(element) => mountMarker(element, row.properties)" /> dolor sit amet, consectetur.

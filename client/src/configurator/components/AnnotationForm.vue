@@ -293,7 +293,7 @@ function setTextStyle<K extends keyof TextAnnotationAppearance>(key: K, value: T
     </section>
 
     <!-- Text Content: the text editor's settings, styling and preview -->
-    <div v-if="textCarriers.length > 0" class="flex flex-col gap-4 rounded border border-slate-200 p-4">
+    <div v-if="textCarriers.length > 0" class="flex flex-col gap-4 rounded border border-slate-200 p-3">
       <SectionHeading class="font-semibold gap-2"><i :class="MEDIUM_ICONS.text" class="text-slate-500" />Text</SectionHeading>
 
       <section class="flex flex-col gap-2">
@@ -343,7 +343,7 @@ function setTextStyle<K extends keyof TextAnnotationAppearance>(key: K, value: T
       <!-- Mapped shapes are document structure: no styling, nothing to preview -->
       <section v-if="!mapping" class="flex flex-col gap-2 @container">
         <!-- Styling and variants next to the preview, which stays in view while they scroll; stacked when narrow -->
-        <div class="grid grid-cols-1 gap-6 @3xl:grid-cols-[minmax(0,1fr)_minmax(16rem,22rem)]">
+        <div class="grid grid-cols-1 gap-4 @2xl:grid-cols-[minmax(0,1fr)_minmax(14rem,20rem)]">
           <div v-if="extent !== 'blocks'" class="flex flex-col gap-4 min-w-0">
             <div class="flex flex-col gap-2">
               <h4 class="font-medium flex items-center gap-1.5">
@@ -377,8 +377,8 @@ function setTextStyle<K extends keyof TextAnnotationAppearance>(key: K, value: T
           </div>
 
           <div
-            class="flex flex-col gap-2 self-start @3xl:sticky"
-            :class="{ '@3xl:col-span-2': extent === 'blocks' }"
+            class="flex flex-col gap-2 self-start @2xl:sticky"
+            :class="{ '@2xl:col-span-2': extent === 'blocks' }"
             :style="{ top: STICKY_BELOW_SECTION_HEADING }"
           >
             <h4 class="font-medium">Preview</h4>
@@ -389,7 +389,7 @@ function setTextStyle<K extends keyof TextAnnotationAppearance>(key: K, value: T
     </div>
 
     <!-- Image Content: no image editor yet, so nothing to configure or preview -->
-    <section v-if="imageCarriers.length > 0" class="flex flex-col gap-2 rounded border border-slate-200 p-4">
+    <section v-if="imageCarriers.length > 0" class="flex flex-col gap-2 rounded border border-slate-200 p-3">
       <SectionHeading class="font-semibold gap-2"><i :class="MEDIUM_ICONS.image" class="text-slate-500" />Image</SectionHeading>
       <p class="text-sm text-slate-500">Settings and a preview for image annotations come with the image editor.</p>
     </section>

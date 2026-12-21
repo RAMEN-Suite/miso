@@ -165,7 +165,7 @@ function setValue(key: StyleKey, value: string | undefined): void {
       <h5 class="text-xs font-semibold uppercase tracking-wide text-slate-500 flex items-center gap-1.5">
         <i class="icon-type text-sm" />Text
       </h5>
-      <div class="grid grid-cols-[6rem_1fr] gap-x-3 gap-y-2 items-center">
+      <div class="grid grid-cols-[5rem_1fr] gap-x-2 gap-y-2 items-center">
         <label class="text-sm text-slate-600">Color</label>
         <ColorPickInput
           :model-value="modelValue?.color"
@@ -218,7 +218,7 @@ function setValue(key: StyleKey, value: string | undefined): void {
       <h5 class="text-xs font-semibold uppercase tracking-wide text-slate-500 flex items-center gap-1.5">
         <i class="icon-paint-bucket text-sm" />Background
       </h5>
-      <div class="grid grid-cols-[6rem_1fr] gap-x-3 gap-y-2 items-center">
+      <div class="grid grid-cols-[5rem_1fr] gap-x-2 gap-y-2 items-center">
         <label class="text-sm text-slate-600">Color</label>
         <ColorPickInput
           :model-value="modelValue?.backgroundColor"
@@ -233,7 +233,7 @@ function setValue(key: StyleKey, value: string | undefined): void {
       <h5 class="text-xs font-semibold uppercase tracking-wide text-slate-500 flex items-center gap-1.5">
         <i class="icon-underline text-sm" />Line
       </h5>
-      <div class="grid grid-cols-[6rem_1fr] gap-x-3 gap-y-2 items-center">
+      <div class="grid grid-cols-[5rem_1fr] gap-x-2 gap-y-2 items-center">
         <label class="text-sm text-slate-600">Kind</label>
         <div class="flex flex-wrap items-center gap-2">
           <SelectButton

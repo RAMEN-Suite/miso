@@ -26,6 +26,18 @@ const isTreeScrolling = useIsScrolling(treeColumn);
 const isFormScrolling = useIsScrolling(formColumn);
 const isFindingsScrolling = useIsScrolling(findingsColumn);
 
+/** A side column whose width can be dragged */
+type SideColumn = "tree" | "findings";
+
+/** Width ranges in px; the findings column is narrow by default, so the form has room for settings and preview side by side */
+const MIN_WIDTH: Record<SideColumn, number> = { tree: 200, findings: 180 };
+const MAX_WIDTH: Record<SideColumn, number> = { tree: 480, findings: 560 };
+
+const widths = ref<Record<SideColumn, number>>({ tree: 256, findings: 224 });
+
+/** The column being resized */
+const resizing = ref<SideColumn>();
+
 /** The last error of an action, shown until the next one */
 const error = ref<string>();
 const isBusy = ref<boolean>(false);
@@ -104,6 +116,27 @@ function onApplyModel(options: ApplyModelOptions): void {
   }
 
   pendingModel.value = undefined;
+}
+
+/**
+ * Starts resizing a column; the pointer is captured, so dragging over the other columns keeps working.
+ *
+ * @param {SideColumn} column - The column.
+ * @param {PointerEvent} event - The pointer event on its border.
+ */
+function onResizeStart(column: SideColumn, event: PointerEvent): void {
+  (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+  resizing.value = column;
+}
+
+function onResizeMove(event: PointerEvent): void {
+  const column: SideColumn | undefined = resizing.value;
+
+  if (column) {
+    const width: number = column === "tree" ? event.clientX : window.innerWidth - event.clientX;
+
+    widths.value[column] = Math.min(MAX_WIDTH[column], Math.max(MIN_WIDTH[column], width));
+  }
 }
 
 function onExport(): void {
@@ -227,27 +260,49 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
       </div>
     </div>
 
-    <div v-else class="flex-1 min-h-0 grid grid-cols-[18rem_1fr_24rem]">
+    <div
+      v-else
+      class="flex-1 min-h-0 grid"
+      :class="{ 'select-none': resizing }"
+      :style="{ gridTemplateColumns: `${widths.tree}px auto minmax(0, 1fr) auto ${widths.findings}px` }"
+    >
       <!-- The columns show their scrollbar on demand and keep its space, so the content doesn't shift when it appears.
            No padding on the tree: its sticky lines would stick below it, with lines showing through. -->
-      <aside
-        ref="treeColumn"
-        class="overflow-auto scrollbar-on-demand border-r border-slate-200"
-        :class="{ 'is-scrolling': isTreeScrolling }"
-      >
+      <aside ref="treeColumn" class="overflow-auto scrollbar-on-demand" :class="{ 'is-scrolling': isTreeScrolling }">
         <ElementTree />
       </aside>
+      <!-- The columns' borders, wider than they look so they are easy to grab -->
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize the element list"
+        title="Drag to resize"
+        class="resizer"
+        :class="{ active: resizing === 'tree' }"
+        @pointerdown.prevent="onResizeStart('tree', $event)"
+        @pointermove="onResizeMove"
+        @pointerup="resizing = undefined"
+        @pointercancel="resizing = undefined"
+      />
       <main ref="formColumn" class="overflow-auto scrollbar-on-demand p-6" :class="{ 'is-scrolling': isFormScrolling }">
         <GeneralForm v-if="selection.kind === 'general'" />
         <TextEditorForm v-else-if="selection.kind === 'textEditor'" />
         <ClassifierForm v-else-if="selection.kind === 'classifier'" :key="`c:${selection.ref}`" :classifier-ref="selection.ref" />
         <AnnotationForm v-else :key="`a:${selection.ref}`" :shape-ref="selection.ref" />
       </main>
-      <aside
-        ref="findingsColumn"
-        class="overflow-auto scrollbar-on-demand border-l border-slate-200"
-        :class="{ 'is-scrolling': isFindingsScrolling }"
-      >
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize the findings column"
+        title="Drag to resize"
+        class="resizer"
+        :class="{ active: resizing === 'findings' }"
+        @pointerdown.prevent="onResizeStart('findings', $event)"
+        @pointermove="onResizeMove"
+        @pointerup="resizing = undefined"
+        @pointercancel="resizing = undefined"
+      />
+      <aside ref="findingsColumn" class="overflow-auto scrollbar-on-demand" :class="{ 'is-scrolling': isFindingsScrolling }">
         <FindingsPanel />
       </aside>
     </div>
@@ -255,3 +310,27 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
     <ModelUpdateDialog v-if="pendingModel" :pending="pendingModel" @cancel="pendingModel = undefined" @apply="onApplyModel" />
   </div>
 </template>
+
+<style scoped>
+.resizer {
+  position: relative;
+  z-index: 10;
+  width: 7px;
+  margin-inline: -3px;
+  cursor: col-resize;
+  touch-action: none;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0 3px;
+    background-color: var(--p-content-border-color);
+    transition: background-color 150ms;
+  }
+
+  &:hover::before,
+  &.active::before {
+    background-color: var(--p-primary-color);
+  }
+}
+</style>

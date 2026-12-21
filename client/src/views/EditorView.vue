@@ -431,6 +431,8 @@ function handleMouseDown(event: MouseEvent): void {
     return;
   }
 
+  event.preventDefault();
+
   activeResizer.value = side;
 
   window.addEventListener("mousemove", handleResize);

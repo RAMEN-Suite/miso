@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import InputText from "primevue/inputtext";
 import Select from "primevue/select";
 import SelectButton from "primevue/selectbutton";
@@ -24,7 +24,13 @@ import {
   type TextAnnotationAppearance,
 } from "../external";
 import { useConfigDraft } from "../state/useConfigDraft";
-import { attributeRowsOf, variantPropertiesOf, type AttributeRow, type VariantProperty } from "../utils/attributes";
+import {
+  attributeRowsOf,
+  variantPropertiesOf,
+  type AttributeRow,
+  type StylingCase,
+  type VariantProperty,
+} from "../utils/attributes";
 import {
   editAnnotationEntry,
   setSystemAttribute,
@@ -37,7 +43,6 @@ import {
 import { shapeIconOf } from "../utils/elementIcons";
 import { useTimedHighlight } from "../state/useTimedHighlight";
 import { isShownAtField, type FindingField } from "../utils/findingFields";
-import { STICKY_BELOW_SECTION_HEADING } from "../utils/formLayout";
 import { NOT_CONFIGURED_HINT } from "../utils/glossary";
 import { MEDIUM_ICONS } from "../utils/media";
 import { EMPTY_ENTRY_PT, withEmptySuggestion } from "../utils/selectEntries";
@@ -48,12 +53,10 @@ import FormHeader from "./FormHeader.vue";
 import SectionHeading from "./SectionHeading.vue";
 import FieldFindings from "./FieldFindings.vue";
 import FindingList from "./FindingList.vue";
-import HighlightStyleInput from "./HighlightStyleInput.vue";
 import IconSpecInputField from "./IconSpecInput.vue";
-import MarkerInput from "./MarkerInput.vue";
 import TermHint from "./TermHint.vue";
+import StylingTabs from "./StylingTabs.vue";
 import TextAnnotationPreview from "./TextAnnotationPreview.vue";
-import VariantsEditor from "./VariantsEditor.vue";
 
 const props = defineProps<{ shapeRef: string }>();
 
@@ -126,6 +129,9 @@ const textAppearance = computed<TextAnnotationAppearance | undefined>(() => text
 const groupOptions = computed<string[]>(() =>
   [...new Set(Object.values(draft.value?.elements.annotations ?? {}).flatMap((e) => (e.group ? [e.group] : [])))].sort(),
 );
+
+/** The styling case shown in the tabs (and the preview), `undefined` for the default */
+const selectedCase = ref<StylingCase>();
 
 const properties = computed<VariantProperty[]>(() => (shape.value ? variantPropertiesOf(ctx.value, shape.value) : []));
 
@@ -342,49 +348,29 @@ function setTextStyle<K extends keyof TextAnnotationAppearance>(key: K, value: T
 
       <!-- Mapped shapes are document structure: no styling, nothing to preview -->
       <section v-if="!mapping" class="flex flex-col gap-2 @container">
-        <!-- Styling and variants next to the preview, which stays in view while they scroll; stacked when narrow -->
-        <div class="grid grid-cols-1 gap-4 @2xl:grid-cols-[minmax(0,1fr)_minmax(14rem,20rem)]">
-          <div v-if="extent !== 'blocks'" class="flex flex-col gap-4 min-w-0">
-            <div class="flex flex-col gap-2">
-              <h4 class="font-medium flex items-center gap-1.5">
-                Styling
-                <TermHint :term="extent === 'range' ? 'highlight' : 'marker'" />
-              </h4>
-              <FieldFindings :findings="ownFindings" :highlighted="highlightedFinding" field="styling" />
-              <HighlightStyleInput
-                v-if="extent === 'range'"
-                :model-value="textAppearance?.highlight"
-                @update:model-value="setTextStyle('highlight', $event)"
-              />
-              <MarkerInput
-                v-else
-                :model-value="textAppearance?.marker"
-                :properties="properties"
-                @update:model-value="setTextStyle('marker', $event)"
-              />
-            </div>
-
-            <div class="flex flex-col gap-2">
-              <h4 class="font-medium flex items-center gap-1.5">Variants <TermHint term="variants" /></h4>
-              <FieldFindings :findings="ownFindings" :highlighted="highlightedFinding" field="variants" />
-              <VariantsEditor
-                :model-value="textAppearance?.variants"
-                :properties="properties"
-                :extent="extent"
-                @update:model-value="setTextStyle('variants', $event)"
-              />
-            </div>
-          </div>
-
-          <div
-            class="flex flex-col gap-2 self-start @2xl:sticky"
-            :class="{ '@2xl:col-span-2': extent === 'blocks' }"
-            :style="{ top: STICKY_BELOW_SECTION_HEADING }"
-          >
-            <h4 class="font-medium">Preview</h4>
-            <TextAnnotationPreview :shape="shape" :settings="entry?.editors?.text" />
-          </div>
-        </div>
+        <template v-if="extent !== 'blocks'">
+          <h4 class="font-medium flex items-center gap-1.5">
+            Styling
+            <TermHint :term="extent === 'range' ? 'highlight' : 'marker'" />
+          </h4>
+          <FieldFindings :findings="ownFindings" :highlighted="highlightedFinding" field="styling" />
+          <FieldFindings :findings="ownFindings" :highlighted="highlightedFinding" field="variants" />
+        </template>
+        <StylingTabs
+          v-if="extent !== 'blocks'"
+          v-model:selected="selectedCase"
+          :appearance="textAppearance"
+          :properties="properties"
+          :extent="extent"
+          @update:highlight="setTextStyle('highlight', $event)"
+          @update:marker="setTextStyle('marker', $event)"
+          @update:variants="setTextStyle('variants', $event)"
+        >
+          <template #preview>
+            <TextAnnotationPreview :shape="shape" :settings="entry?.editors?.text" :selected="selectedCase" />
+          </template>
+        </StylingTabs>
+        <TextAnnotationPreview v-else :shape="shape" :settings="entry?.editors?.text" :selected="undefined" />
       </section>
     </div>
 

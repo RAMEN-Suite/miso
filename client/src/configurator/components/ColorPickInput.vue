@@ -10,6 +10,9 @@ interface PickerColor {
   alpha: number;
 }
 
+/** The swatch of a color the picker can't show (beyond sRGB): neutral, so it doesn't pass for the value */
+const NEUTRAL_SWATCH = "#94a3b8";
+
 const props = defineProps<{
   modelValue: string | undefined;
   /** What the color is for, e.g. "Line color" */
@@ -88,16 +91,15 @@ function toPickerColor(value: string | undefined): PickerColor | undefined {
 
 <template>
   <div class="flex items-center gap-2 min-w-0">
-    <!-- Without a color the picker is faded: its black or white swatch is no value -->
     <input
       type="color"
       :aria-label="label"
       :title="label"
       class="w-8 h-8 shrink-0 cursor-pointer disabled:cursor-not-allowed"
-      :class="{ 'opacity-30': !modelValue }"
+      :class="{ 'opacity-30': !pickerColor }"
       :style="pickerColor && pickerColor.alpha < 1 ? { opacity: Math.max(pickerColor.alpha, 0.3) } : undefined"
       :disabled="disabled"
-      :value="pickerColor?.hex ?? '#000000'"
+      :value="pickerColor?.hex ?? (modelValue ? NEUTRAL_SWATCH : '#000000')"
       @input="onPick"
     />
     <span class="text-sm text-slate-500 truncate" :title="text">{{ text }}</span>

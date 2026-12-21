@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, type CSSProperties } from "vue";
 import SelectButton from "primevue/selectbutton";
 import ToggleButton from "primevue/togglebutton";
 import { HIGHLIGHT_STYLE_KEYS, type HighlightTextStyle } from "../external";
@@ -134,6 +134,24 @@ function selectedChoiceOf(row: ChoiceRow): string | undefined {
   return row.choices.some((choice) => choice.value === value) ? value : undefined;
 }
 
+/**
+ * The look an option gives, for its button label, e.g. an italic "Italic".
+ *
+ * @param {StyleKey} key - The property.
+ * @param {string} value - The option's CSS value, {@linkcode NORMAL} for none.
+ * @returns {CSSProperties} The inline style.
+ */
+function sampleStyleOf(key: StyleKey, value: string): CSSProperties {
+  if (value === NORMAL) {
+    return {};
+  } else if (key === "verticalAlign") {
+    // A lone word in a button has no line to be raised or lowered against, so it is shifted instead
+    return { position: "relative", top: value === "super" ? "-0.3em" : "0.3em" };
+  } else {
+    return { [key]: value };
+  }
+}
+
 /** Sets the line kinds, in the order of the buttons; none removes the line */
 function setLineKinds(values: string[] | null | undefined): void {
   setValue(
@@ -185,7 +203,9 @@ function setValue(key: StyleKey, value: string | undefined): void {
             :aria-label="toggle.label"
             size="small"
             @update:model-value="setValue(toggle.key, $event ? toggle.value : undefined)"
-          />
+          >
+            <span :style="sampleStyleOf(toggle.key, toggle.value)">{{ toggle.label }}</span>
+          </ToggleButton>
           <template v-for="toggle in TEXT_TOGGLES" :key="`custom-${toggle.key}`">
             <span v-if="customToggleValueOf(toggle)" class="text-xs text-slate-500">
               {{ toggle.label }}: Custom ({{ customToggleValueOf(toggle) }})
@@ -205,7 +225,11 @@ function setValue(key: StyleKey, value: string | undefined): void {
               :allow-empty="false"
               size="small"
               @update:model-value="setValue(row.key, $event)"
-            />
+            >
+              <template #option="{ option }">
+                <span :style="sampleStyleOf(row.key, option.value)">{{ option.label }}</span>
+              </template>
+            </SelectButton>
             <span v-if="selectedChoiceOf(row) === undefined" class="text-xs text-slate-500">
               Custom ({{ modelValue?.[row.key] }})
             </span>
@@ -245,7 +269,11 @@ function setValue(key: StyleKey, value: string | undefined): void {
             multiple
             size="small"
             @update:model-value="setLineKinds"
-          />
+          >
+            <template #option="{ option }">
+              <span :style="sampleStyleOf('textDecorationLine', option.value)">{{ option.label }}</span>
+            </template>
+          </SelectButton>
           <span v-if="customLine" class="text-xs text-slate-500">Custom ({{ customLine }})</span>
         </div>
 

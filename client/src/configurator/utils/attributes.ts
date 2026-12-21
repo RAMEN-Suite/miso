@@ -128,6 +128,12 @@ export interface VariantProperty {
   options?: string[];
 }
 
+/** A case of the styling: annotations whose attribute has a value; the default styling has none */
+export interface StylingCase {
+  attributeRef: string;
+  value: string;
+}
+
 /**
  * The properties of an annotation shape with their options.
  *

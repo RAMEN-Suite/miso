@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, useTemplateRef } from "vue";
 import Button from "primevue/button";
 import Checkbox from "primevue/checkbox";
 import Dialog from "primevue/dialog";
-import { formatFinding, type ConfigFinding } from "../external";
+import { formatFinding, useIsScrolling, type ConfigFinding } from "../external";
 import { useConfigDraft, type ApplyModelOptions, type PendingModel } from "../state/useConfigDraft";
 import FindingList from "./FindingList.vue";
 import ModelChangeList from "./ModelChangeList.vue";
@@ -14,6 +14,12 @@ const props = defineProps<{ pending: PendingModel }>();
 const emit = defineEmits<{ cancel: []; apply: [options: ApplyModelOptions] }>();
 
 const { findings } = useConfigDraft();
+
+const changeList = useTemplateRef<HTMLElement>("changeList");
+const findingList = useTemplateRef<HTMLElement>("findingList");
+
+const isChangeListScrolling = useIsScrolling(changeList);
+const isFindingListScrolling = useIsScrolling(findingList);
 
 const options = ref<ApplyModelOptions>({ refreshNameHints: true, pruneGoneEntries: true });
 
@@ -49,7 +55,11 @@ const migrationCount = computed<number>(() => props.pending.changes.filter((chan
           {{ migrationCount }} change(s) affect stored data: the data in Neo4j has to be migrated.
           <TermHint term="dataMigration" />
         </p>
-        <div class="max-h-[60vh] overflow-auto pr-1">
+        <div
+          ref="changeList"
+          class="max-h-[60vh] overflow-auto scrollbar-on-demand pr-1"
+          :class="{ 'is-scrolling': isChangeListScrolling }"
+        >
           <ModelChangeList :changes="pending.changes" />
         </div>
       </section>
@@ -59,7 +69,11 @@ const migrationCount = computed<number>(() => props.pending.changes.filter((chan
           {{ newFindings.length }} new finding(s), {{ resolvedCount }} resolved. Name hints and entries of removed elements can be
           handled on apply (below); the rest stays in the findings panel.
         </p>
-        <div class="max-h-[50vh] overflow-auto pr-1">
+        <div
+          ref="findingList"
+          class="max-h-[50vh] overflow-auto scrollbar-on-demand pr-1"
+          :class="{ 'is-scrolling': isFindingListScrolling }"
+        >
           <FindingList :findings="newFindings" with-path />
         </div>
       </section>

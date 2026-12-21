@@ -90,7 +90,7 @@ const highlightTextStyleSchema = z
 const markerStyleSchema = z
   .discriminatedUnion("kind", [iconStyleSchema, mathTextStyleSchema])
   .describe(
-    "What the editor shows at the position of the annotation: an icon, or a formula from one of its properties. Only for annotations with extent zeroPoint; without one, a crossed box is shown.",
+    "What the editor shows at the position of the annotation: an icon, or a formula from one of its attributes. Only for annotations with extent zeroPoint; without one, a crossed box is shown.",
   );
 
 /** The CSS properties a highlight can set (its keys without `kind`), from the schema */
@@ -161,7 +161,7 @@ export const nativeTypeSchema = z
 export const ANNOTATION_EXTENTS = annotationExtentSchema.options;
 
 const VARIANTS_DESCRIPTION: string =
-  "Different highlights or markers for annotations with certain property values, e.g. another color per hand. Later variants win.";
+  "Different highlights or markers for annotations with certain attribute values, e.g. another color per hand. Later variants win.";
 
 /**
  * The variants of a text appearance, with overrides of one kind of style (highlights for `range`, markers for

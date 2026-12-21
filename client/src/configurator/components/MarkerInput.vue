@@ -86,13 +86,13 @@ function onMathDisplay(display: MathDisplay | null | undefined): void {
     />
     <div v-else-if="kind === 'math'" class="flex items-center gap-2">
       <Select
-        aria-label="Property with the LaTeX notation"
+        aria-label="Attribute with the LaTeX notation"
         :model-value="modelValue?.kind === 'math' ? modelValue.property : undefined"
         :options="propertyOptions"
         option-label="label"
         option-value="value"
         :pt="EMPTY_ENTRY_PT"
-        placeholder="Property with the LaTeX notation"
+        placeholder="Attribute with the LaTeX notation"
         size="small"
         class="flex-1"
         @update:model-value="onMathProperty"

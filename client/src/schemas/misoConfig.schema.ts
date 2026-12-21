@@ -324,7 +324,7 @@ function checkMappings(model: RamenFile, mappings: ConfigMapping[]): ConfigFindi
       } else {
         problem(
           `${path}.attributes.${nativeAttribute}`,
-          `"${attributeRef}" is no property of the annotation shape "${shape.type}"`,
+          `"${attributeRef}" is no attribute of the annotation shape "${shape.type}"`,
           attributeRef,
         );
       }

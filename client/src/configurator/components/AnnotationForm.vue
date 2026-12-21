@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import InputText from "primevue/inputtext";
 import Select from "primevue/select";
 import SelectButton from "primevue/selectbutton";
@@ -24,7 +24,13 @@ import {
   type TextAnnotationAppearance,
 } from "../external";
 import { useConfigDraft } from "../state/useConfigDraft";
-import { attributeRowsOf, variantPropertiesOf, type AttributeRow, type VariantProperty } from "../utils/attributes";
+import {
+  attributeRowsOf,
+  variantPropertiesOf,
+  type AttributeRow,
+  type StylingCase,
+  type VariantProperty,
+} from "../utils/attributes";
 import {
   editAnnotationEntry,
   setSystemAttribute,
@@ -37,6 +43,7 @@ import {
 import { shapeIconOf } from "../utils/elementIcons";
 import { useTimedHighlight } from "../state/useTimedHighlight";
 import { isShownAtField, type FindingField } from "../utils/findingFields";
+import { NOT_CONFIGURED_HINT } from "../utils/glossary";
 import { MEDIUM_ICONS } from "../utils/media";
 import { EMPTY_ENTRY_PT, withEmptySuggestion } from "../utils/selectEntries";
 import AttributeTable from "./AttributeTable.vue";
@@ -46,12 +53,10 @@ import FormHeader from "./FormHeader.vue";
 import SectionHeading from "./SectionHeading.vue";
 import FieldFindings from "./FieldFindings.vue";
 import FindingList from "./FindingList.vue";
-import HighlightStyleInput from "./HighlightStyleInput.vue";
 import IconSpecInputField from "./IconSpecInput.vue";
-import MarkerInput from "./MarkerInput.vue";
 import TermHint from "./TermHint.vue";
+import StylingTabs from "./StylingTabs.vue";
 import TextAnnotationPreview from "./TextAnnotationPreview.vue";
-import VariantsEditor from "./VariantsEditor.vue";
 
 const props = defineProps<{ shapeRef: string }>();
 
@@ -125,16 +130,19 @@ const groupOptions = computed<string[]>(() =>
   [...new Set(Object.values(draft.value?.elements.annotations ?? {}).flatMap((e) => (e.group ? [e.group] : [])))].sort(),
 );
 
+/** The styling case shown in the tabs (and the preview), `undefined` for the default */
+const selectedCase = ref<StylingCase>();
+
 const properties = computed<VariantProperty[]>(() => (shape.value ? variantPropertiesOf(ctx.value, shape.value) : []));
 
 const ownFindings = computed<ConfigFinding[]>(() => findings.value.filter((finding) => finding.ref === props.shapeRef));
 
 /** The controls the form shows now, which can show findings */
 const shownFields = computed<Set<FindingField>>(() => {
-  const fields = new Set<FindingField>(["attributes"]);
+  const fields = new Set<FindingField>(["attributes", "shortcut"]);
 
   if (textCarriers.value.length > 0) {
-    fields.add("group").add("shortcut").add("extent");
+    fields.add("group").add("extent");
 
     if (!mapping.value && extent.value !== "blocks") {
       fields.add("styling").add("variants");
@@ -182,17 +190,17 @@ function setShortcut(shortcut: string | undefined): void {
  * Sets the extent. The styles of the current extent are set aside (the schema allows each extent only its own kind)
  * and the ones set aside for the new extent come back, so switching back and forth loses nothing.
  *
- * @param {AnnotationExtent | null | undefined} value - The extent, empty for the default (range).
+ * @param {AnnotationExtent} value - The extent.
  */
-function setExtent(value: AnnotationExtent | null | undefined): void {
+function setExtent(value: AnnotationExtent): void {
   edit((target) => {
     for (const kind of styleKindsOf(target.editors?.text?.extent ?? "range")) {
       setStylesAside(props.shapeRef, target, kind);
     }
 
-    setTextSettings(target, value ?? undefined, textAppearanceOf(target.editors?.text));
+    setTextSettings(target, value, textAppearanceOf(target.editors?.text));
 
-    for (const kind of styleKindsOf(value ?? "range")) {
+    for (const kind of styleKindsOf(value)) {
       bringBackStyles(props.shapeRef, target, kind);
     }
   });
@@ -228,6 +236,13 @@ function setTextStyle<K extends keyof TextAnnotationAppearance>(key: K, value: T
     <FormHeader>
       <h2 class="text-xl font-semibold flex items-center gap-2">
         <IconView v-if="icon" :spec="icon" :size="20" class="text-slate-500" />{{ shape.type }}
+        <i
+          v-if="!entry"
+          class="icon-circle-dashed text-base text-slate-400"
+          role="img"
+          :aria-label="NOT_CONFIGURED_HINT"
+          :title="NOT_CONFIGURED_HINT"
+        />
       </h2>
       <p class="text-sm text-slate-500">
         Annotation shape on
@@ -241,138 +256,126 @@ function setTextStyle<K extends keyof TextAnnotationAppearance>(key: K, value: T
       </p>
     </FormHeader>
 
-    <div v-if="mapping || !entry" class="flex flex-col gap-2">
-      <div
-        v-if="mapping"
-        class="flex items-center gap-2 rounded px-3 py-2 border-l-4 border-blue-500 bg-blue-50 text-sm text-blue-900"
-      >
-        <i class="icon-info shrink-0" />
-        <span class="flex-1">
-          Mapped to the native type
-          <ElementLink :to="{ kind: 'textEditor', focus: shapeRef }"
-            ><code>{{ mapping.native }}</code></ElementLink
-          >: extent, group and icon come from it.
-        </span>
-        <TermHint term="native" />
-      </div>
-      <p v-if="!entry" class="text-sm text-slate-500">
-        Not configured yet. Changing a setting creates its entry. <TermHint term="entry" />
-      </p>
+    <div
+      v-if="mapping"
+      class="flex items-center gap-2 rounded px-3 py-2 border-l-4 border-blue-500 bg-blue-50 text-sm text-blue-900"
+    >
+      <i class="icon-info shrink-0" />
+      <span class="flex-1">
+        Mapped to the native type
+        <ElementLink :to="{ kind: 'textEditor', focus: shapeRef }"
+          ><code>{{ mapping.native }}</code></ElementLink
+        >: extent, group and icon come from it.
+      </span>
+      <TermHint term="native" />
     </div>
 
     <FindingList :findings="topFindings" :highlighted="highlightedFinding" with-path />
 
     <section class="flex flex-col gap-2">
-      <SectionHeading class="font-medium">Properties</SectionHeading>
+      <SectionHeading class="font-medium">Attributes</SectionHeading>
       <AttributeTable :rows="attributeRows" :flagged-refs="flaggedAttributeRefs" @update:system="setSystem" />
       <FieldFindings :findings="ownFindings" :highlighted="highlightedFinding" field="attributes" />
     </section>
 
     <!-- A mapped shape shows the icon of its native type -->
-    <section v-if="!mapping" class="grid grid-cols-[10rem_1fr] gap-x-3 gap-y-2 items-center">
-      <!-- eslint-disable-next-line vuejs-accessibility/label-has-for -- No id as component prop currently -->
-      <label class="text-sm text-slate-600 flex items-center gap-1.5">Icon <TermHint term="icon" /></label>
+    <section v-if="!mapping" class="flex flex-col gap-2">
+      <SectionHeading class="font-medium gap-1.5">Icon <TermHint term="icon" /></SectionHeading>
       <IconSpecInputField :model-value="entry?.appearance?.icon" @update:model-value="setIcon" />
     </section>
 
-    <!-- Text Content: the text editor's settings, styling and preview -->
-    <section v-if="textCarriers.length > 0" class="flex flex-col gap-4 rounded border border-slate-200 p-4">
-      <SectionHeading class="font-semibold gap-2"><i :class="MEDIUM_ICONS.text" class="text-slate-500" />Text</SectionHeading>
-
-      <div class="grid grid-cols-[10rem_1fr] gap-x-3 gap-y-2 items-center">
-        <!-- eslint-disable vuejs-accessibility/label-has-for -- Eslint config does not recognize PrimeVue's components; the controls have an aria-label -->
-        <label class="text-sm text-slate-600 flex items-center gap-1.5">Group <TermHint term="group" /></label>
-        <div class="flex flex-col gap-1">
-          <Select
-            aria-label="Group"
-            :model-value="mapping ? undefined : entry?.group"
-            :options="withEmptySuggestion(groupOptions)"
-            :pt="EMPTY_ENTRY_PT"
-            :disabled="!!mapping"
-            editable
-            size="small"
-            :placeholder="mapping || extent === 'blocks' ? 'Document tab' : 'other'"
-            @update:model-value="setGroup"
-          />
-          <FieldFindings :findings="ownFindings" :highlighted="highlightedFinding" field="group" />
-        </div>
-
-        <label class="text-sm text-slate-600 flex items-center gap-1.5"> Shortcut <TermHint term="shortcut" /> </label>
-        <div class="flex flex-col gap-1">
-          <InputText
-            aria-label="Shortcut"
-            :model-value="entry?.controls?.shortcut ?? ''"
-            size="small"
-            placeholder="e.g. Mod-Shift-e"
-            @update:model-value="setShortcut"
-          />
-          <FieldFindings :findings="ownFindings" :highlighted="highlightedFinding" field="shortcut" />
-        </div>
-
-        <label class="text-sm text-slate-600 flex items-center gap-1.5 self-start pt-1.5">
-          Extent <TermHint term="extent" />
-        </label>
-        <div class="flex flex-col gap-1">
-          <SelectButton
-            :model-value="mapping ? extent : entry?.editors?.text?.extent"
-            aria-label="Extent"
-            :options="ANNOTATION_EXTENTS"
-            :disabled="!!mapping"
-            size="small"
-            class="self-start"
-            @update:model-value="setExtent"
-          >
-            <template #option="{ option }">
-              <span :title="EXTENT_DESCRIPTIONS[option as AnnotationExtent]">{{ option }}</span>
-            </template>
-          </SelectButton>
-          <small class="text-slate-500">{{ EXTENT_DESCRIPTIONS[extent] }}</small>
-          <FieldFindings :findings="ownFindings" :highlighted="highlightedFinding" field="extent" />
-        </div>
-
-        <!-- eslint-enable vuejs-accessibility/label-has-for -->
-      </div>
-
-      <template v-if="!mapping && extent !== 'blocks'">
-        <div class="flex flex-col gap-2">
-          <h4 class="font-medium flex items-center gap-1.5">
-            Styling <TermHint :term="extent === 'range' ? 'highlight' : 'marker'" />
-          </h4>
-          <FieldFindings :findings="ownFindings" :highlighted="highlightedFinding" field="styling" />
-          <HighlightStyleInput
-            v-if="extent === 'range'"
-            :model-value="textAppearance?.highlight"
-            @update:model-value="setTextStyle('highlight', $event)"
-          />
-          <MarkerInput
-            v-else
-            :model-value="textAppearance?.marker"
-            :properties="properties"
-            @update:model-value="setTextStyle('marker', $event)"
-          />
-        </div>
-
-        <div class="flex flex-col gap-2">
-          <h4 class="font-medium flex items-center gap-1.5">Variants <TermHint term="variants" /></h4>
-          <FieldFindings :findings="ownFindings" :highlighted="highlightedFinding" field="variants" />
-          <VariantsEditor
-            :model-value="textAppearance?.variants"
-            :properties="properties"
-            :extent="extent"
-            @update:model-value="setTextStyle('variants', $event)"
-          />
-        </div>
-      </template>
-
-      <!-- Mapped shapes are document structure, there is nothing to preview -->
-      <div v-if="!mapping" class="flex flex-col gap-2">
-        <h4 class="font-medium">Preview</h4>
-        <TextAnnotationPreview :shape="shape" :settings="entry?.editors?.text" />
-      </div>
+    <!-- For every editor, so above the settings per medium -->
+    <section class="flex flex-col gap-2">
+      <SectionHeading class="font-medium gap-1.5">Shortcut <TermHint term="shortcut" /></SectionHeading>
+      <InputText
+        aria-label="Shortcut"
+        :model-value="entry?.controls?.shortcut ?? ''"
+        size="small"
+        class="max-w-xs"
+        placeholder="e.g. Mod-Shift-e"
+        @update:model-value="setShortcut"
+      />
+      <FieldFindings :findings="ownFindings" :highlighted="highlightedFinding" field="shortcut" />
     </section>
 
+    <!-- Text Content: the text editor's settings, styling and preview -->
+    <div v-if="textCarriers.length > 0" class="flex flex-col gap-4 rounded border border-slate-200 p-3">
+      <SectionHeading class="font-semibold gap-2"><i :class="MEDIUM_ICONS.text" class="text-slate-500" />Text</SectionHeading>
+
+      <section class="flex flex-col gap-2">
+        <div class="grid grid-cols-[10rem_1fr] gap-x-3 gap-y-2 items-center">
+          <!-- eslint-disable vuejs-accessibility/label-has-for -- Eslint config does not recognize PrimeVue's components; the controls have an aria-label -->
+          <label class="text-sm text-slate-600 flex items-center gap-1.5">Group <TermHint term="group" /></label>
+          <div class="flex flex-col gap-1">
+            <Select
+              aria-label="Group"
+              :model-value="mapping ? undefined : entry?.group"
+              :options="withEmptySuggestion(groupOptions)"
+              :pt="EMPTY_ENTRY_PT"
+              :disabled="!!mapping"
+              editable
+              size="small"
+              :placeholder="mapping || extent === 'blocks' ? 'Document tab' : 'other'"
+              @update:model-value="setGroup"
+            />
+            <FieldFindings :findings="ownFindings" :highlighted="highlightedFinding" field="group" />
+          </div>
+
+          <label class="text-sm text-slate-600 flex items-center gap-1.5 self-start pt-1.5">
+            Extent <TermHint term="extent" />
+          </label>
+          <div class="flex flex-col gap-1">
+            <SelectButton
+              :model-value="extent"
+              :allow-empty="false"
+              aria-label="Extent"
+              :options="ANNOTATION_EXTENTS"
+              :disabled="!!mapping"
+              size="small"
+              class="self-start"
+              @update:model-value="setExtent"
+            >
+              <template #option="{ option }">
+                <span :title="EXTENT_DESCRIPTIONS[option as AnnotationExtent]">{{ option }}</span>
+              </template>
+            </SelectButton>
+            <small class="text-slate-500">{{ EXTENT_DESCRIPTIONS[extent] }}</small>
+            <FieldFindings :findings="ownFindings" :highlighted="highlightedFinding" field="extent" />
+          </div>
+          <!-- eslint-enable vuejs-accessibility/label-has-for -->
+        </div>
+      </section>
+
+      <!-- Mapped shapes are document structure: no styling, nothing to preview -->
+      <section v-if="!mapping" class="flex flex-col gap-2 @container">
+        <template v-if="extent !== 'blocks'">
+          <h4 class="font-medium flex items-center gap-1.5">
+            Styling
+            <TermHint :term="extent === 'range' ? 'highlight' : 'marker'" />
+          </h4>
+          <FieldFindings :findings="ownFindings" :highlighted="highlightedFinding" field="styling" />
+          <FieldFindings :findings="ownFindings" :highlighted="highlightedFinding" field="variants" />
+        </template>
+        <StylingTabs
+          v-if="extent !== 'blocks'"
+          v-model:selected="selectedCase"
+          :appearance="textAppearance"
+          :properties="properties"
+          :extent="extent"
+          @update:highlight="setTextStyle('highlight', $event)"
+          @update:marker="setTextStyle('marker', $event)"
+          @update:variants="setTextStyle('variants', $event)"
+        >
+          <template #preview>
+            <TextAnnotationPreview :shape="shape" :settings="entry?.editors?.text" :selected="selectedCase" />
+          </template>
+        </StylingTabs>
+        <TextAnnotationPreview v-else :shape="shape" :settings="entry?.editors?.text" :selected="undefined" />
+      </section>
+    </div>
+
     <!-- Image Content: no image editor yet, so nothing to configure or preview -->
-    <section v-if="imageCarriers.length > 0" class="flex flex-col gap-2 rounded border border-slate-200 p-4">
+    <section v-if="imageCarriers.length > 0" class="flex flex-col gap-2 rounded border border-slate-200 p-3">
       <SectionHeading class="font-semibold gap-2"><i :class="MEDIUM_ICONS.image" class="text-slate-500" />Image</SectionHeading>
       <p class="text-sm text-slate-500">Settings and a preview for image annotations come with the image editor.</p>
     </section>

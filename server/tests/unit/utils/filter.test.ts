@@ -10,7 +10,7 @@ import {
   labelsOfClassifiers,
   targetExpression,
 } from "../../../src/utils/filter.js";
-import { testContext, testLetterRef, testVolumeRef } from "../../fixtures/modelContext.js";
+import { testContext, testRefs } from "../../fixtures/modelContext.js";
 
 /** The allowlist of the test model */
 const properties: Map<string, ModelAttribute> = filterableProperties(testContext);
@@ -153,18 +153,18 @@ describe("coerceFilterSpec", () => {
   test("drops node types the model doesn't know from a classifier rule", () => {
     const spec = coerceFilterSpec(
       testContext,
-      [rule({ kind: "classifier" }, [["in", [testLetterRef, "unknown:ref"]]])],
+      [rule({ kind: "classifier" }, [["in", [testRefs.letter, "unknown:ref"]]])],
       properties,
     );
 
-    expect(spec[0].conditions).toEqual([{ comparator: "in", value: [testLetterRef] }]);
+    expect(spec[0].conditions).toEqual([{ comparator: "in", value: [testRefs.letter] }]);
   });
 });
 
 describe("labelsOfClassifiers", () => {
   test("a type matches its own label and the labels of its refinements", () => {
-    expect(labelsOfClassifiers(testContext, [testLetterRef]).sort()).toEqual(["Letter", "Volume"]);
-    expect(labelsOfClassifiers(testContext, [testVolumeRef])).toEqual(["Volume"]);
+    expect(labelsOfClassifiers(testContext, [testRefs.letter]).sort()).toEqual(["Letter", "Volume"]);
+    expect(labelsOfClassifiers(testContext, [testRefs.volume])).toEqual(["Volume"]);
   });
 
   test("no types match no labels", () => {
@@ -234,7 +234,7 @@ describe("buildFilterCypher", () => {
   });
 
   test("matches node types by the labels of their nodes", () => {
-    const result = buildFilterCypher(testContext, [rule({ kind: "classifier" }, [["in", [testVolumeRef]]])], properties);
+    const result = buildFilterCypher(testContext, [rule({ kind: "classifier" }, [["in", [testRefs.volume]]])], properties);
 
     expect(result.clause).toBe("((size(apoc.coll.intersection($f0, labels(n))) > 0))");
     expect(result.params).toEqual({ f0: ["Volume"] });

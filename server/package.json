@@ -5,14 +5,15 @@
   "type": "module",
   "scripts": {
     "dev": "concurrently \"nodemon node ./dist/start.js\" \"npm run compile:watch\"",
-    "compile": "tsc -p ./",
-    "compile:watch": "tsc -p ./ --watch",
+    "compile": "tsc -p tsconfig.build.json",
+    "compile:watch": "tsc -p tsconfig.build.json --watch",
     "start": "node ./dist/start.js",
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
-    "format": "prettier --check src",
-    "format:fix": "prettier --write src",
+    "format": "prettier --check src tests",
+    "format:fix": "prettier --write src tests",
     "knip": "knip"
   },
   "repository": {

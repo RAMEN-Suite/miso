@@ -48,7 +48,7 @@ export interface StoredGraphNode {
   properties: BaseNodeProperties & Record<string, unknown>;
   /** See {@linkcode fingerprintOf}, if read with `outgoing` */
   fingerprint?: Fingerprint;
-  /** See {@linkcode ElementNodeMeta}, if read with `parentCount` */
+  /** See {@linkcode ElementNodeMeta}, if read with `parentCount` or `referrerCount` */
   meta?: ElementNodeMeta;
 }
 
@@ -75,6 +75,8 @@ export interface StoredNodeRecord {
   outgoing?: string[];
   /** Collections and Contents: the number of Collections the node is `PART_OF` (a Neo4j integer), see {@linkcode parentCountCypher} */
   parentCount?: unknown;
+  /** Collections, Contents and Entities: the number of Annotations that refer to the node (a Neo4j integer), see {@linkcode referrerCountCypher} */
+  referrerCount?: unknown;
 }
 
 /** The relationship type that connects an annotation to the node it annotates (a RAMEN base relation) */
@@ -94,6 +96,7 @@ export function addStoredNode(graph: StoredGraph, record: StoredNodeRecord): voi
   const uuid: string = uuidOf(record.properties);
 
   if (!graph.nodes.has(uuid)) {
+    const meta: ElementNodeMeta | undefined = metaOf(record);
     const properties = fromStoredSelector(
       toNativeTypes(record.properties) as Record<string, unknown>,
     ) as StoredGraphNode["properties"];
@@ -102,7 +105,7 @@ export function addStoredNode(graph: StoredGraph, record: StoredNodeRecord): voi
       nodeLabels: record.nodeLabels,
       properties,
       ...(record.outgoing && { fingerprint: fingerprintOf(properties, record.outgoing) }),
-      ...(record.parentCount !== undefined && { meta: { parentCount: Number(valueToNativeType(record.parentCount)) } }),
+      ...(meta && { meta }),
     });
   }
 }
@@ -165,6 +168,23 @@ export function fingerprintOf(properties: Record<string, unknown>, outgoing: str
 }
 
 /**
+ * The counts a query read for a node, with native values.
+ *
+ * @param {StoredNodeRecord} record - The node as the query returned it.
+ * @returns {ElementNodeMeta | undefined} The counts, or `undefined` if none was read.
+ */
+function metaOf(record: StoredNodeRecord): ElementNodeMeta | undefined {
+  if (record.parentCount === undefined && record.referrerCount === undefined) {
+    return undefined;
+  }
+
+  return {
+    ...(record.parentCount !== undefined && { parentCount: Number(valueToNativeType(record.parentCount)) }),
+    ...(record.referrerCount !== undefined && { referrerCount: Number(valueToNativeType(record.referrerCount)) }),
+  };
+}
+
+/**
  * A Cypher count of the Collections a node is `PART_OF`, for {@linkcode StoredNodeRecord.parentCount}.
  *
  * @param {string} variable - Name of the node variable.
@@ -172,6 +192,16 @@ export function fingerprintOf(properties: Record<string, unknown>, outgoing: str
  */
 export function parentCountCypher(variable: string): string {
   return `COUNT { (${variable})-[:PART_OF]->(:Collection) }`;
+}
+
+/**
+ * A Cypher count of the Annotations that refer to a node, for {@linkcode StoredNodeRecord.referrerCount}.
+ *
+ * @param {string} variable - Name of the node variable.
+ * @returns {string} The count expression.
+ */
+export function referrerCountCypher(variable: string): string {
+  return `COUNT { (:Annotation)-[:REFERS_TO]->(${variable}) }`;
 }
 
 /**

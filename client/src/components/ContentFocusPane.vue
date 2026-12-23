@@ -14,6 +14,7 @@ import TextPreview from "./TextPreview.vue";
 import InlinePropertiesTable from "./InlinePropertiesTable.vue";
 import NodeHistoryLine from "./NodeHistoryLine.vue";
 import ParentCountHint from "./ParentCountHint.vue";
+import ReferrerCountHint from "./ReferrerCountHint.vue";
 import { cloneDeep } from "../utils/helper/helper.ts";
 import { fillMissingProperties, useInlinePropertySave } from "../composables/useInlinePropertySave.ts";
 
@@ -135,7 +136,10 @@ function withAllProperties(content: ContentNode): ContentNode {
     </div>
 
     <div class="pane-footer">
-      <ParentCountHint :node="props.focus.content" />
+      <div class="counts">
+        <ParentCountHint :node="props.focus.content" />
+        <ReferrerCountHint :node="props.focus.content" />
+      </div>
       <NodeHistoryLine :node="savedContent" class="history" />
     </div>
 
@@ -217,6 +221,12 @@ function withAllProperties(content: ContentNode): ContentNode {
   column-gap: 1rem;
   width: 100%;
   margin-top: 0.5rem;
+
+  .counts {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
 
   .history {
     margin: 0;

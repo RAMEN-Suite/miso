@@ -1,7 +1,7 @@
 import { QueryResult } from "neo4j-driver";
 import Neo4jDriver from "../database/neo4j.js";
 import ConfigService from "./config.service.js";
-import { parentCountCypher, StoredNodeRecord, toElementResponse } from "../utils/storedGraph.js";
+import { parentCountCypher, referrerCountCypher, StoredNodeRecord, toElementResponse } from "../utils/storedGraph.js";
 import NotFoundError from "../errors/notFound.error.js";
 import { ModelContext, ElementResponse } from "../models/types.js";
 
@@ -13,7 +13,7 @@ export default class CollectionService {
    *
    * @param {string} uuid - The UUID of the collection node to retrieve.
    * @throws {NotFoundError} If the collection with the specified UUID is not found.
-   * @return {Promise<ElementResponse>} The collection (with its `parentCount`) as the only node.
+   * @return {Promise<ElementResponse>} The collection (with its `parentCount` and `referrerCount`) as the only node.
    */
   public async getCollection(uuid: string): Promise<ElementResponse> {
     const query: string = `
@@ -22,7 +22,8 @@ export default class CollectionService {
     RETURN {
         nodeLabels: labels(c),
         properties: c {.*},
-        parentCount: ${parentCountCypher("c")}
+        parentCount: ${parentCountCypher("c")},
+        referrerCount: ${referrerCountCypher("c")}
     } AS collection
     `;
 

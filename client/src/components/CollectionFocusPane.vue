@@ -30,6 +30,7 @@ import { filterBaseNodeLabels } from "../config/ramen";
 import InlinePropertiesTable from "./InlinePropertiesTable.vue";
 import NodeHistoryLine from "./NodeHistoryLine.vue";
 import ParentCountHint from "./ParentCountHint.vue";
+import ReferrerCountHint from "./ReferrerCountHint.vue";
 import { useDialog } from "primevue";
 import { DynamicDialogInstance } from "primevue/dynamicdialogoptions";
 import { ANNOTATION_MODAL_PROPS } from "../config/modals";
@@ -571,7 +572,10 @@ function validateLabel(value: unknown): string | null {
     </div>
 
     <div class="pane-footer">
-      <ParentCountHint :node="props.focus.collection" />
+      <div class="counts">
+        <ParentCountHint :node="props.focus.collection" />
+        <ReferrerCountHint :node="props.focus.collection" />
+      </div>
       <NodeHistoryLine :node="initialTemporaryWorkData.collection" class="history" />
     </div>
 
@@ -686,6 +690,12 @@ function validateLabel(value: unknown): string | null {
   column-gap: 1rem;
   width: 100%;
   margin-top: 0.5rem;
+
+  .counts {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
 
   .history {
     margin: 0;

@@ -2,7 +2,7 @@ import { QueryResult } from "neo4j-driver";
 import Neo4jDriver from "../database/neo4j.js";
 import NotFoundError from "../errors/notFound.error.js";
 import { ElementResponse, ModelContext } from "../models/types.js";
-import { parentCountCypher, StoredNodeRecord, storedNodeCypher, toElementResponse } from "../utils/storedGraph.js";
+import { parentCountCypher, referrerCountCypher, StoredNodeRecord, storedNodeCypher, toElementResponse } from "../utils/storedGraph.js";
 import ConfigService from "./config.service.js";
 
 /* eslint-disable @typescript-eslint/no-unsafe-assignment -- db results can not be typed (only with assertion) which is too cumbersome for now */
@@ -13,7 +13,7 @@ export default class ContentService {
    *
    * @param {string} uuid - The UUID of the Content node to retrieve.
    * @throws {NotFoundError} If the Content with the specified UUID is not found.
-   * @return {Promise<ElementResponse>} The Content (with fingerprint and `parentCount`) as the only node.
+   * @return {Promise<ElementResponse>} The Content (with fingerprint, `parentCount` and `referrerCount`) as the only node.
    */
   public async getContent(uuid: string): Promise<ElementResponse> {
     const query: string = `
@@ -21,7 +21,7 @@ export default class ContentService {
 
     WITH t, ${storedNodeCypher("t")} AS record
 
-    RETURN record {.*, parentCount: ${parentCountCypher("t")}} AS text
+    RETURN record {.*, parentCount: ${parentCountCypher("t")}, referrerCount: ${referrerCountCypher("t")}} AS text
     `;
 
     const [result, context]: [QueryResult, ModelContext] = await Promise.all([

@@ -372,6 +372,8 @@ async function handleSaveChanges(): Promise<void> {
       },
       nodeLabels: [...text.value.nodeLabels],
       classifierRef: text.value.classifierRef,
+      // Read-time counts, kept for the metadata panel; writes ignore them
+      meta: text.value.meta,
     };
 
     const graph: EditGraph = toContentSaveGraph(getModelContext(), savedContent, [...structureElements, ...annotations]);

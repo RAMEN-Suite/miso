@@ -10,6 +10,7 @@ import { ContentNode, ModelAttribute, NodeAncestry } from "../models/types.ts";
 import HierarchyBreadcrumbs from "./HierarchyBreadcrumbs.vue";
 import FormPropertiesSection from "./FormPropertiesSection.vue";
 import NodeHistoryLine from "./NodeHistoryLine.vue";
+import ReferrerCountHint from "./ReferrerCountHint.vue";
 
 const { api, addToastMessage } = useAppStore();
 
@@ -115,6 +116,7 @@ watch(
       </div>
     </Fieldset>
 
+    <ReferrerCountHint :node="savedContent" class="mb-2" />
     <NodeHistoryLine :node="savedContent" class="mb-4" />
   </Panel>
 </template>

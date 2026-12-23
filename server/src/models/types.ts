@@ -61,6 +61,8 @@ export interface ElementNode {
 export interface ElementNodeMeta {
   /** Collections and Contents: the number of Collections the node is part of */
   parentCount?: number;
+  /** Collections, Contents and Entities: the number of Annotations that refer to the node */
+  referrerCount?: number;
 }
 
 /** A relation in the element format. Relations have no id of their own: they are identified by `from`, `relationRef` and `to`. */

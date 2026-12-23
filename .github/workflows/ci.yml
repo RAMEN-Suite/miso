@@ -27,7 +27,7 @@ jobs:
             package-script: build # vue-tsc + vite build
           - name: Server
             directory: server
-            test-scripts: '' # no tests yet; its "test" script only exits 1
+            test-scripts: test # vitest
             package-script: compile # tsc
     uses: RAMEN-Suite/ramen-workflows/.github/workflows/node-ci.yml@76f970ba6d65cb2fe80fc405240c414743784369 # v0.2.13
     with:

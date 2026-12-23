@@ -2,7 +2,13 @@ import { QueryResult } from "neo4j-driver";
 import Neo4jDriver from "../database/neo4j.js";
 import NotFoundError from "../errors/notFound.error.js";
 import { ElementResponse, ModelContext } from "../models/types.js";
-import { parentCountCypher, referrerCountCypher, StoredNodeRecord, storedNodeCypher, toElementResponse } from "../utils/storedGraph.js";
+import {
+  parentCountCypher,
+  referrerCountCypher,
+  StoredNodeRecord,
+  storedNodeCypher,
+  toElementResponse,
+} from "../utils/storedGraph.js";
 import ConfigService from "./config.service.js";
 
 /* eslint-disable @typescript-eslint/no-unsafe-assignment -- db results can not be typed (only with assertion) which is too cumbersome for now */

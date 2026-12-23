@@ -14,9 +14,7 @@ const referrerCount = computed<number | null>(() => {
   return count > 0 ? count : null;
 });
 
-const label = computed<string>(() =>
-  referrerCount.value === 1 ? "Referenced once" : `Referenced ${referrerCount.value} times`,
-);
+const label = computed<string>(() => (referrerCount.value === 1 ? "Referenced once" : `Referenced ${referrerCount.value} times`));
 </script>
 
 <template>

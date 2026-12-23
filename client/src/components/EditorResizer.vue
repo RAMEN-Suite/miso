@@ -17,16 +17,18 @@ const sidebarIsCollapsed: ComputedRef<boolean> = computed(() => props.sidebarIsC
 const isActive: ComputedRef<boolean> = computed(() => props.isActive);
 const width: ComputedRef<number> = computed(() => (sidebarIsCollapsed.value ? 0 : defaultWidth));
 
-const arrowDirection: ComputedRef<string> = computed(() => {
+const toggleIcon: ComputedRef<string> = computed(() => {
   if (position === "left") {
-    return sidebarIsCollapsed.value ? "icon-arrow-right" : "icon-arrow-left";
+    return sidebarIsCollapsed.value ? "icon-chevron-right" : "icon-chevron-left";
   } else {
-    return sidebarIsCollapsed.value ? "icon-arrow-left" : "icon-arrow-right";
+    return sidebarIsCollapsed.value ? "icon-chevron-left" : "icon-chevron-right";
   }
 });
 
 const resizerClasses: ComputedRef<string> = computed(() => {
-  return ["resizer", `resizer-${position}`, isActive.value ? "active" : ""].join(" ");
+  return ["resizer", `resizer-${position}`, isActive.value ? "active" : "", sidebarIsCollapsed.value ? "collapsed" : ""].join(
+    " ",
+  );
 });
 
 function toggleSidebar() {
@@ -36,11 +38,13 @@ function toggleSidebar() {
 </script>
 
 <template>
-  <div :resizer-id="position" :class="resizerClasses" :style="{ minWidth: width + 'px' }">
+  <div class="shrink-0" :resizer-id="position" :class="resizerClasses" :style="{ minWidth: width + 'px' }">
     <Button
       :class="['handle', `handle-${position}`]"
-      :icon="arrowDirection"
+      :style="{ color: 'black' }"
+      :icon="toggleIcon"
       severity="secondary"
+      outlined
       :title="sidebarIsCollapsed ? 'Expand sidebar' : 'Collapse sidebar'"
       @click="toggleSidebar"
     ></Button>
@@ -51,38 +55,66 @@ function toggleSidebar() {
 .resizer {
   cursor: col-resize;
   position: relative;
-  background-color: whitesmoke;
+  background-color: var(--p-surface-50);
 
   --height: 3.5rem;
   --width: 1.5rem;
 
-  &:hover:not(:has(.handle:hover)),
-  &.active {
+  &::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 1px;
+    background-color: var(--p-content-border-color);
+    transition: background-color 150ms;
+  }
+
+  &.resizer-left::before {
+    left: auto;
+    right: 0;
+  }
+
+  &:hover:not(:has(.handle:hover))::before,
+  &.active::before {
     background-color: var(--p-primary-color);
-    transition: background-color 200ms;
+  }
+
+  &.collapsed::before {
+    display: none;
   }
 
   .handle {
-    color: black;
-    border-color: gray;
     position: absolute;
+    top: 50%;
     height: var(--height);
     width: var(--width);
-    top: 50%;
-    cursor: pointer;
+    transform: translateY(-50%);
+    opacity: 0.4;
+    transition: opacity 150ms;
 
     &.handle-left {
       left: 100%;
       border-left: none;
-      transform: translateY(-50%);
       border-radius: 0 calc(var(--width) / 2) calc(var(--width) / 2) 0;
     }
 
     &.handle-right {
       right: 100%;
       border-right: none;
-      transform: translateY(-50%);
       border-radius: calc(var(--width) / 2) 0 0 calc(var(--width) / 2);
+    }
+  }
+
+  .handle:hover,
+  .handle:focus-visible {
+    opacity: 1;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .handle {
+      transition: none;
     }
   }
 }

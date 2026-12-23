@@ -700,7 +700,7 @@ watch(
       :sidebar-is-collapsed="sidebars['left'].isCollapsed === true"
       @toggle-sidebar="toggleSidebar"
     />
-    <section class="main flex flex-col grow px-4 pb-0 pt-4" :style="{ width: mainWidth + 'px' }">
+    <section class="main flex flex-col grow min-w-0 px-4 pb-0 pt-4" :style="{ width: mainWidth + 'px' }">
       <EditorHeader ref="labelInputRef" />
       <EditorAnnotationButtonPane />
       <BlockClassificationLines />

@@ -19,8 +19,8 @@ const isScrolling = useIsScrolling(sidebar);
     ref="sidebar"
     :sidebar-id="position"
     :class="['sidebar', 'sidebar-' + position, isCollapsed ? 'collapsed' : '', { 'is-scrolling': isScrolling }]"
-    class="p-4 flex flex-col overflow-y-auto scrollbar-on-demand"
-    :style="{ width: sidebarWidth + 'px', background: '#e9e9e9' }"
+    class="p-4 flex flex-col shrink-0 overflow-y-auto scrollbar-on-demand"
+    :style="{ width: sidebarWidth + 'px', background: 'var(--p-surface-50)' }"
   >
     <slot></slot>
   </section>

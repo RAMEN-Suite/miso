@@ -12,6 +12,6 @@ permissions: {}
 jobs:
   commitlint:
     name: Conventional
-    uses: RAMEN-Suite/ramen-workflows/.github/workflows/commitlint-node.yml@76f970ba6d65cb2fe80fc405240c414743784369 # v0.2.13
+    uses: RAMEN-Suite/ramen-workflows/.github/workflows/commitlint-node.yml@a1fb9e95cf51cbdbb7b29059878610f59573a506 # v0.2.16
     permissions:
       contents: read # required for actions/checkout to fetch repo contents if this repo is private

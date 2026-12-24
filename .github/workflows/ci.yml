@@ -29,7 +29,7 @@ jobs:
             directory: server
             test-scripts: '' # no tests yet; its "test" script only exits 1
             package-script: compile # tsc
-    uses: RAMEN-Suite/ramen-workflows/.github/workflows/node-ci.yml@76f970ba6d65cb2fe80fc405240c414743784369 # v0.2.13
+    uses: RAMEN-Suite/ramen-workflows/.github/workflows/node-ci.yml@a1fb9e95cf51cbdbb7b29059878610f59573a506 # v0.2.16
     with:
       working-directory: ${{ matrix.directory }}
       lint-scripts: lint format
@@ -48,7 +48,7 @@ jobs:
             directory: client
           - name: Server
             directory: server
-    uses: RAMEN-Suite/ramen-workflows/.github/workflows/container-check.yml@76f970ba6d65cb2fe80fc405240c414743784369 # v0.2.13
+    uses: RAMEN-Suite/ramen-workflows/.github/workflows/container-check.yml@a1fb9e95cf51cbdbb7b29059878610f59573a506 # v0.2.16
     with:
       name: ${{ matrix.directory }}
       dockerfile: ${{ matrix.directory }}/Dockerfile
@@ -58,7 +58,7 @@ jobs:
 
   supply-chain:
     name: CI
-    uses: RAMEN-Suite/ramen-workflows/.github/workflows/supply-chain.yml@76f970ba6d65cb2fe80fc405240c414743784369 # v0.2.13
+    uses: RAMEN-Suite/ramen-workflows/.github/workflows/supply-chain.yml@a1fb9e95cf51cbdbb7b29059878610f59573a506 # v0.2.16
     with:
       working-directories: . client server
     permissions:
@@ -66,7 +66,7 @@ jobs:
 
   security:
     name: CI
-    uses: RAMEN-Suite/ramen-workflows/.github/workflows/security.yml@76f970ba6d65cb2fe80fc405240c414743784369 # v0.2.13
+    uses: RAMEN-Suite/ramen-workflows/.github/workflows/security.yml@a1fb9e95cf51cbdbb7b29059878610f59573a506 # v0.2.16
     with:
       semgrep-configs: p/security-audit p/secrets p/nodejs p/nodejsscan p/typescript
       codeql-config-file: ./.github/codeql/codeql-config.yml
@@ -76,7 +76,7 @@ jobs:
 
   config-lint:
     name: Config lint
-    uses: RAMEN-Suite/ramen-workflows/.github/workflows/config-lint.yml@76f970ba6d65cb2fe80fc405240c414743784369 # v0.2.13
+    uses: RAMEN-Suite/ramen-workflows/.github/workflows/config-lint.yml@a1fb9e95cf51cbdbb7b29059878610f59573a506 # v0.2.16
     with:
       dockerfiles: client/Dockerfile server/Dockerfile
     permissions:

@@ -137,8 +137,8 @@ function withAllProperties(content: ContentNode): ContentNode {
 
     <div class="pane-footer">
       <div class="counts">
-        <ParentCountHint :node="props.focus.content" />
-        <ReferrerCountHint :node="props.focus.content" />
+        <ParentCountHint v-if="(props.focus.content.meta?.parentCount ?? 0) > 1" :node="props.focus.content" />
+        <ReferrerCountHint v-if="(props.focus.content.meta?.referrerCount ?? 0) > 0" :node="props.focus.content" />
       </div>
       <NodeHistoryLine :node="savedContent" class="history" />
     </div>

@@ -573,8 +573,8 @@ function validateLabel(value: unknown): string | null {
 
     <div class="pane-footer">
       <div class="counts">
-        <ParentCountHint :node="props.focus.collection" />
-        <ReferrerCountHint :node="props.focus.collection" />
+        <ParentCountHint v-if="(props.focus.collection.meta?.parentCount ?? 0) > 1" :node="props.focus.collection" />
+        <ReferrerCountHint v-if="(props.focus.collection.meta?.referrerCount ?? 0) > 0" :node="props.focus.collection" />
       </div>
       <NodeHistoryLine :node="initialTemporaryWorkData.collection" class="history" />
     </div>

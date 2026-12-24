@@ -7,18 +7,14 @@ const props = defineProps<{
   node: HierarchyNode | EntityNode;
 }>();
 
-/** The number of annotations that refer to the node, if any */
-const referrerCount = computed<number | null>(() => {
-  const count: number = props.node.meta?.referrerCount ?? 0;
-
-  return count > 0 ? count : null;
-});
+/** The number of annotations that refer to the node */
+const referrerCount = computed<number>(() => props.node.meta?.referrerCount ?? 0);
 
 const label = computed<string>(() => (referrerCount.value === 1 ? "Referenced once" : `Referenced ${referrerCount.value} times`));
 </script>
 
 <template>
-  <span v-if="referrerCount !== null" class="referrer-count-hint" role="img" :title="label" :aria-label="label">
+  <span class="referrer-count-hint" role="img" :title="label" :aria-label="label">
     <i class="icon-arrow-up-right" aria-hidden="true" />
     <span aria-hidden="true">{{ referrerCount }}</span>
   </span>

@@ -144,7 +144,7 @@ function handleItemSelect(event: MouseEvent): void {
           {{ displayText }}
         </div>
       </div>
-      <ParentCountHint :node="props.entry.node" class="linked shrink-0" />
+      <ParentCountHint v-if="(props.entry.node.meta?.parentCount ?? 0) > 1" :node="props.entry.node" class="linked shrink-0" />
       <div class="tags flex">
         <span v-for="color in tagColors" :key="color" class="tag-dot" :style="{ backgroundColor: color }"></span>
       </div>

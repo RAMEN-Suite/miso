@@ -7,21 +7,16 @@ const props = defineProps<{
   node: HierarchyNode;
 }>();
 
-/** The number of Collections the node is in, if more than one */
-const parentCount = computed<number | null>(() => {
-  const count: number = props.node.meta?.parentCount ?? 0;
-
-  return count > 1 ? count : null;
-});
+/** The number of Collections the node is in */
+const parentCount = computed<number>(() => props.node.meta?.parentCount ?? 0);
 </script>
 
 <template>
   <span
-    v-if="parentCount !== null"
     class="parent-count-hint"
     role="img"
-    :title="`In ${parentCount} collections`"
-    :aria-label="`In ${parentCount} collections`"
+    :title="`In ${parentCount} collection${parentCount === 1 ? '' : 's'}`"
+    :aria-label="`In ${parentCount} collection${parentCount === 1 ? '' : 's'}`"
   >
     <i class="icon-folders" aria-hidden="true" />
     <span aria-hidden="true">{{ parentCount }}</span>

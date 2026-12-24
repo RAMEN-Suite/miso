@@ -689,7 +689,6 @@ watch(
       <EditorMetadata
         v-if="text && initialText"
         v-model:properties="text.properties"
-        :content-uuid="textUuid"
         :fields="propertyFields"
         :saved-content="initialText"
       />

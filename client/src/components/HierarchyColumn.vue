@@ -255,6 +255,7 @@ watch(scrollPane, (element, _, onCleanup) => {
 
 useEventListener(resizer, "mousedown", startResize);
 useEventListener(window, "mouseup", endResize);
+useEventListener(resizer, "dblclick", fitColumnToLabels);
 
 // The keys act like the matching clicks. Not while a modal is open or the listing is stale.
 const navigationHotkeyOptions = {
@@ -787,6 +788,26 @@ function startResize(): void {
 function endResize(): void {
   window.removeEventListener("mousemove", handleResize);
 }
+
+/**
+ * Widens the column until the longest loaded label is no longer cut.
+ * Grows only, since a label that fits does not tell how much narrower it could be.
+ *
+ * @returns {void} This function does not return a value.
+ */
+function fitColumnToLabels(): void {
+  if (!column.value) {
+    return;
+  }
+
+  const labels = column.value.querySelectorAll<HTMLElement>(".hierarchy-item .label");
+  const overflow: number = Math.max(0, ...Array.from(labels, (label) => label.scrollWidth - label.clientWidth));
+
+  if (overflow > 0) {
+    // +1 px: sub-pixel rounding would otherwise keep the ellipsis
+    column.value.style.width = `${column.value.offsetWidth + overflow + 1}px`;
+  }
+}
 </script>
 
 <template>
@@ -886,7 +907,7 @@ function endResize(): void {
       <div class="count">{{ countLabel }}</div>
     </div>
   </div>
-  <div ref="resizer" class="resizer" title="Hold down mouse and drag to resize column"></div>
+  <div ref="resizer" class="resizer" title="Drag to resize the column, double-click to fit the names"></div>
 </template>
 
 <style scoped>

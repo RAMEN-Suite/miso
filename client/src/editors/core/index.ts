@@ -87,9 +87,18 @@ export interface ContentEditorState<Annotation = unknown> {
 export interface ContentEditor<Annotation = unknown> {
   readonly commands: ContentEditorCommands<Annotation>;
   readonly state: ContentEditorState<Annotation>;
+  /** The editor's own element, e.g. as the positioning context for overlays */
+  readonly element: HTMLElement;
   readonly isDestroyed: boolean;
   readonly isEditable: boolean;
+  /** Destroys the editor and removes its element from the document. */
   destroy(): void;
+  /**
+   * Appends the editor's element to the host element.
+   *
+   * @param {HTMLElement} host - The element that hosts the editor from now on.
+   */
+  mount(host: HTMLElement): void;
   /**
    * Subscribes to an event.
    *

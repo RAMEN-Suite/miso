@@ -28,7 +28,7 @@ interface PositionedLine {
   left: number;
 }
 
-const { tiptap, blockClassificationRanges, initialStructuralAnnotations } = useTiptapStore();
+const { textEditor, tiptap, blockClassificationRanges, initialStructuralAnnotations } = useTiptapStore();
 const { createModalInstance, destroyModalInstance } = useAppStore();
 const { getAnnotationShape } = useConfigStore();
 const dialog = useDialog();
@@ -54,12 +54,8 @@ const GUTTER_END: number = 8;
 
 const lines = ref<PositionedLine[]>([]);
 
-/**
- * Indicates whether the Teleport target `#editor` - the `<editor-content>` wrapper that hosts tiptap's view -
- * is present in the DOM. Not guaranteed immediately: the editor instance can exist while it is not inserted into the DOM yet.
- * Updated by {@linkcode refreshTarget}.
- */
-const isTargetReady = ref<boolean>(false);
+/** The editor's own element, the Teleport target and positioning context of the lines */
+const editorElement = computed<HTMLElement | null>(() => textEditor.value?.element ?? null);
 
 // Track the last hovered line by uuid (not by object) so the label keeps the
 // correct geometry after a recompute swaps the line objects.
@@ -92,21 +88,6 @@ const labelStyle = computed(() => {
     left: `${lastHovered.value.left}px`,
   };
 });
-
-/**
- * Checks if tiptap's HTML element exists. If it does, marks mount target as valid which allows the Teleport.
- *
- * Waits for the next tick to ensure that the DOM has been updated before checking for the element. This is currently not
- * necessary, but in a (potentially future) scenario where the function is called in the same update cycle as
- * the tiptap creation, this waits for the DOM flush and ensures the HTML reflects the changed state.
- *
- * @returns {Promise<void>} A promise that resolves once the readiness check has run.
- */
-async function refreshTarget(): Promise<void> {
-  await nextTick();
-
-  isTargetReady.value = document.getElementById("editor") !== null;
-}
 
 /**
  * Assign each range a column index so that two ranges which overlap in document
@@ -148,7 +129,7 @@ function assignColumns(ranges: BlockClassificationRange[]): Map<string, number> 
  * Returns `true` when the padding actually changed, signalling that the text may reflow and the
  * pixel geometry has to be re-measured afterwards.
  *
- * @param {HTMLElement} editorEl - The editor's HTML element (`#editor`)
+ * @param {HTMLElement} editorEl - The editor's own element
  * @param {number} maxColumn - The highest column index in use (`-1` when there are no lines)
  * @returns {boolean} Whether the gutter width (left padding) changed
  */
@@ -171,7 +152,7 @@ function applyGutter(editorEl: HTMLElement, maxColumn: number): boolean {
  * Calculates only the vertical geometry attributes (height, top). The horizontal spacing
  * is handled by {@linkcode applyGutter} (total gutter width) and {@linkcode columnLeft} (column's left offset).
  *
- * @param {HTMLElement} editorEl - The editor's HTML element (`#editor`)
+ * @param {HTMLElement} editorEl - The editor's own element
  * @param {Map<string, number>} columns - A map where each range's uuid is mapped to its assigned column index
  * @returns {void} - This function does not return any value.
  */
@@ -308,7 +289,7 @@ function buildMenuItems(line: PositionedLine): void {
  * @returns {void} This function does not return any value.
  */
 function recompute(): void {
-  const editorEl: HTMLElement | null = document.getElementById("editor");
+  const editorEl: HTMLElement | null = editorElement.value;
 
   if (!tiptap.value || !editorEl) {
     lines.value = [];
@@ -398,17 +379,14 @@ watch(hoveredUuid, (newUuid, oldUuid) => {
   }
 });
 
-onMounted(async () => {
-  await refreshTarget();
-  await schedule();
-});
+onMounted(async () => await schedule());
 
 // TODO: This should not be scoped on the window resize, but tiptap dom resize
 useEventListener(window, "resize", () => void schedule());
 </script>
 
 <template>
-  <Teleport v-if="isTargetReady" to="#editor">
+  <Teleport v-if="editorElement" :to="editorElement">
     <div class="block-classification-lines-layer">
       <!-- Type of the last hovered line, shown directly above its top edge. -->
       <div v-if="lastHovered" class="block-classification-line__label" :style="labelStyle">

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { type ComponentPublicInstance, ComputedRef, computed, nextTick, onUnmounted, ref, watch } from "vue";
+import { ComputedRef, computed, nextTick, onUnmounted, ref, useTemplateRef, watch } from "vue";
 import { RouteLocationNormalizedLoaded, useRoute, useRouter, onBeforeRouteUpdate, onBeforeRouteLeave } from "vue-router";
 import ConfirmDialog from "primevue/confirmdialog";
 import { useConfirm } from "primevue/useconfirm";
@@ -55,6 +55,15 @@ const { openStructuralAnnotationEditor } = useEditStructuralAnnotation();
 const { annotateByShapeRef } = useAnnotateSelection();
 
 onUnmounted(() => destroyTiptap());
+
+const editorHost = useTemplateRef<HTMLElement>("editorHost");
+
+// The host is rendered once loading has finished, the editor of another text replaces the current one
+watch([textEditor, editorHost], ([editor, host]) => {
+  if (editor && host) {
+    editor.mount(host);
+  }
+});
 
 onBeforeRouteUpdate(() => preventUserFromRouteLeaving());
 onBeforeRouteLeave(() => preventUserFromRouteLeaving());
@@ -343,18 +352,6 @@ function hasUnsavedPropertyChanges(): boolean {
   return [...names].some((name) => JSON.stringify(current[name] ?? null) !== JSON.stringify(saved[name] ?? null));
 }
 
-/**
- * Moves the editor into its element once the element is rendered.
- *
- * @param {Element | ComponentPublicInstance | null} element - The rendered element, `null` when it is removed.
- * @returns {void} This function does not return any value.
- */
-function mountEditor(element: Element | ComponentPublicInstance | null): void {
-  if (element instanceof HTMLElement) {
-    textEditor.value?.mount(element);
-  }
-}
-
 function preventUserFromPageLeaving(event: BeforeUnloadEvent): void {
   if (!isValidText.value) {
     return;
@@ -517,7 +514,7 @@ watch(
       <EditorAnnotationButtonPane />
       <BlockClassificationLines />
 
-      <div v-if="tiptap" id="editor" :ref="mountEditor" spellcheck="false" />
+      <div ref="editorHost" class="flex grow min-h-0" />
 
       <EditorActionButtonsPane
         :disabled="asyncOperationRunning"

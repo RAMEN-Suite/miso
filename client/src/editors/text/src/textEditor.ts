@@ -87,12 +87,6 @@ export interface TextEditorState extends ContentEditorState<Annotation> {
 export interface TextEditor extends ContentEditor<Annotation> {
   readonly commands: TextEditorCommands;
   readonly state: TextEditorState;
-  /**
-   * Moves the editor into the given element.
-   *
-   * @param {HTMLElement} element - The element that hosts the editor from now on.
-   */
-  mount(element: HTMLElement): void;
   /** Temporary: for host code that still calls Tiptap directly, until it uses `commands` and `state` instead. */
   readonly tiptap: Editor;
 }
@@ -103,7 +97,7 @@ export interface TextEditor extends ContentEditor<Annotation> {
  *
  * @param {ContentEditorOptions<TextEditorContent, TextEditorSettings, TextEditorRequest>} options - The content, the
  *   settings of this instance and the handler of its requests.
- * @returns {TextEditor} The editor, mounted on a detached element until {@linkcode TextEditor.mount}.
+ * @returns {TextEditor} The editor, outside the document until {@linkcode TextEditor.mount}.
  */
 export function createTextEditor(
   options: ContentEditorOptions<TextEditorContent, TextEditorSettings, TextEditorRequest>,
@@ -127,7 +121,12 @@ export function createTextEditor(
   const tocItemCache = new WeakMap<DocNode, ToCItem>();
 
   let resizeObserver: ResizeObserver | null = null;
-  let scrollContainer: HTMLElement | null = null;
+
+  // The editor's own element and scroll container, the positioning context for overlays
+  const element: HTMLElement = document.createElement("div");
+
+  element.className = "text-editor";
+  element.spellcheck = false;
 
   const extensions: Extensions = createExtensions({
     getAppearance: settings.getAppearance,
@@ -147,6 +146,7 @@ export function createTextEditor(
   const saveBlockedReason: string | undefined = getSaveBlockedReason(issues);
 
   const tiptap = new Editor({
+    element,
     content: tipTapJson,
     extensions,
     autofocus: "start",
@@ -187,8 +187,7 @@ export function createTextEditor(
   });
 
   function addViewListeners(): void {
-    scrollContainer = tiptap.view.dom.parentElement;
-    scrollContainer?.addEventListener("scroll", updateViewportDecorations);
+    element.addEventListener("scroll", updateViewportDecorations);
 
     resizeObserver = new ResizeObserver(() => {
       blockClassificationRanges = getBlockClassificationRanges(tiptap.state.doc);
@@ -196,10 +195,7 @@ export function createTextEditor(
       emit("resize");
     });
     resizeObserver.observe(tiptap.view.dom);
-
-    if (scrollContainer) {
-      resizeObserver.observe(scrollContainer);
-    }
+    resizeObserver.observe(element);
   }
 
   /**
@@ -224,6 +220,11 @@ export function createTextEditor(
     resetHistory();
 
     return true;
+  }
+
+  function destroy(): void {
+    tiptap.destroy();
+    element.remove();
   }
 
   function emit(event: ContentEditorEvent): void {
@@ -333,23 +334,14 @@ export function createTextEditor(
     return false;
   }
 
-  function mount(element: HTMLElement): void {
-    const parent: ParentNode | null = tiptap.view.dom.parentNode;
-
-    if (!parent || parent === element) {
+  function mount(host: HTMLElement): void {
+    if (element.parentElement === host) {
       return;
     }
 
-    // As Tiptap's own framework bindings do: move the view into the element instead of recreating it
-    element.append(...parent.childNodes);
+    host.append(element);
+    // ProseMirror resolves its root (document or shadow root) once it is attached
     tiptap.view.updateRoot();
-    tiptap.setOptions({ element });
-
-    // Mounted after creation: the listeners still observe the detached element
-    if (resizeObserver) {
-      removeViewListeners();
-      addViewListeners();
-    }
   }
 
   function off(event: ContentEditorEvent, handler: ContentEditorEventHandler): void {
@@ -367,8 +359,7 @@ export function createTextEditor(
   }
 
   function removeViewListeners(): void {
-    scrollContainer?.removeEventListener("scroll", updateViewportDecorations);
-    scrollContainer = null;
+    element.removeEventListener("scroll", updateViewportDecorations);
     resizeObserver?.disconnect();
     resizeObserver = null;
   }
@@ -495,8 +486,9 @@ export function createTextEditor(
     get isEditable() {
       return tiptap.isEditable;
     },
+    element,
     tiptap,
-    destroy: () => tiptap.destroy(),
+    destroy,
     mount,
     off,
     on,

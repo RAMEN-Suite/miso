@@ -10,6 +10,7 @@
 export {
   createTextEditor,
   getTextEditorSchema,
+  type StructuralAnnotation,
   type TextBlockType,
   type TextEditor,
   type TextEditorCommands,
@@ -27,10 +28,8 @@ export {
   collectBlockClassifications,
   getAnnotationRevision,
   graphToAnnotation,
-  stampUuid,
   toAnnotation,
 } from "./utils/helper/annotationHelper";
-export { findNodePosByUuid } from "./utils/helper/positionHelper";
 export { resolveSpecialCharacterGroups } from "./utils/helper/specialCharacterHelper";
 export { getSubtreeKeys } from "./utils/helper/structureHelper";
 

@@ -18,7 +18,14 @@ import { isNativeType, PARSE_ISSUE_CODE } from "./config/constants";
 import { DEFAULT_DISPLAY_SETTINGS, HEADING_LEVELS, type HeadingLevel } from "./config/editor";
 import { createExtensions, type ExtensionOptions } from "./extensions";
 import { ANNOTATION_DECORATION_KEY } from "./extensions/annotationDecoration";
-import { cloneDeep, useConfigStore, type Annotation, type ModelAnnotationShape } from "./external";
+import {
+  cloneDeep,
+  useConfigStore,
+  type Annotation,
+  type ElementNodeStatus,
+  type ModelAnnotationShape,
+  type NativeType,
+} from "./external";
 import type {
   ApiJson,
   BlockClassificationRange,
@@ -30,7 +37,7 @@ import type {
 } from "./models/types";
 import StandoffConverter from "./services/standoffConverter";
 import { createAnnotationChangeCollector } from "./utils/helper/annotationChangesHelper";
-import { collectInlineAnnotations, normalizeAnnotation } from "./utils/helper/annotationHelper";
+import { collectInlineAnnotations, normalizeAnnotation, stampUuid, toAnnotation } from "./utils/helper/annotationHelper";
 import { pastedSliceToRawText } from "./utils/helper/clipboardHelper";
 import {
   findDecorationBoundariesByUuid,
@@ -79,6 +86,8 @@ export interface TextEditorCommands extends ContentEditorCommands<Annotation> {
   setDisplaySettings(settings: EditorSettings): boolean;
   toggleList(): boolean;
   undo(): boolean;
+  /** Replaces the annotation of the structural node (paragraph, heading, line break, ...) with the uuid. */
+  updateStructuralAnnotation(uuid: string, annotation: Annotation): boolean;
   /** Table commands, for the table at the selection */
   table: {
     addColumnAfter(): boolean;
@@ -138,6 +147,11 @@ export interface TextEditorState extends ContentEditorState<Annotation> {
   getSelection(): Range;
   /** The inline annotations (ranges and zero-points) the selection touches */
   getSelectionAnnotations(): Annotation[];
+  /**
+   * The annotation of the structural node with the uuid, stamped with that uuid, and the node's native type.
+   * `null` if no node has the uuid or the node has no structural annotation shape.
+   */
+  getStructuralAnnotation(uuid: string): StructuralAnnotation | null;
   isInList(): boolean;
   isInTable(): boolean;
   /**
@@ -146,6 +160,12 @@ export interface TextEditorState extends ContentEditorState<Annotation> {
    * @throws {AnnotationRangeError} If it can't, with a message for the user.
    */
   validateSelection(shape: ModelAnnotationShape): void;
+}
+
+/** The annotation of a structural node, see {@linkcode TextEditorState.getStructuralAnnotation} */
+export interface StructuralAnnotation {
+  annotation: Annotation;
+  native: NativeType;
 }
 
 /** A text editor instance, created by {@linkcode createTextEditor} */
@@ -346,7 +366,22 @@ export function createTextEditor(
   function focusNode(uuid: string): boolean {
     const pos: number | null = findNodePosByUuid(tiptap.state.doc, uuid);
 
-    return pos !== null && tiptap.chain().focus().setTextSelection(pos).scrollIntoView().run();
+    if (pos === null) {
+      return false;
+    }
+
+    // Without Tiptap's own scroll, which jumps instantly and would cut the smooth scroll short
+    tiptap.chain().focus(null, { scrollIntoView: false }).setTextSelection(pos).run();
+
+    const element: Node | null = tiptap.view.nodeDOM(pos);
+
+    if (element instanceof Element) {
+      element.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    } else {
+      tiptap.commands.scrollIntoView();
+    }
+
+    return true;
   }
 
   function getAnnotatedText(uuid: string): string {
@@ -412,6 +447,31 @@ export function createTextEditor(
     }
 
     return problems;
+  }
+
+  function getStructuralAnnotation(uuid: string): StructuralAnnotation | null {
+    const pos: number | null = findNodePosByUuid(tiptap.state.doc, uuid);
+    const node: DocNode | null | undefined = pos === null ? null : tiptap.state.doc.nodeAt(pos);
+
+    if (!node) {
+      console.warn(`No node with the uuid "${uuid}" exists, so its annotation can't be read.`);
+      return null;
+    }
+
+    const native: string = node.type.name;
+
+    if (!isNativeType(native) || !getShapeOfNative(native)) {
+      console.error(`"${native}" has no structural annotation shape.`);
+      return null;
+    }
+
+    const status: ElementNodeStatus = savedStructuralAnnotations.has(uuid) ? "unchanged" : "created";
+    const annotation: Annotation = toAnnotation(node.attrs._annotation, status);
+
+    // The one in `_annotation` is stale for split or new blocks
+    stampUuid(annotation, uuid);
+
+    return { annotation, native };
   }
 
   function highlightAnnotation(uuid: string, on: boolean): boolean {
@@ -653,6 +713,8 @@ export function createTextEditor(
       toggleList: () => run((chain) => chain.toggleBulletList()),
       undo: () => tiptap.commands.undo(),
       updateAnnotation,
+      updateStructuralAnnotation: (uuid: string, annotation: Annotation) =>
+        tiptap.commands.updateStructuralAnnotation(uuid, annotation),
       table: {
         addColumnAfter: () => run((chain) => chain.addColumnAfter()),
         addColumnBefore: () => run((chain) => chain.addColumnBefore()),
@@ -693,6 +755,7 @@ export function createTextEditor(
 
         return [...collectInlineAnnotations(tiptap.state, { from, to }).values()];
       },
+      getStructuralAnnotation,
       getToC: () => tableOfContent,
       isDirty,
       isInList: () => tiptap.isActive("bulletList"),

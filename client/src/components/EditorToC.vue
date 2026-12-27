@@ -4,7 +4,7 @@ import { injectTextEditor } from "../composables/useTextEditor";
 import Panel from "primevue/panel";
 import Button from "primevue/button";
 import Popover from "primevue/popover";
-import { type IncompleteStructuralNode, type ToCItem, findNodePosByUuid } from "../editors/text/src";
+import { type IncompleteStructuralNode, type ToCItem } from "../editors/text/src";
 import { useEditStructuralAnnotation } from "../composables/useEditStructuralAnnotation.ts";
 import EditorToCItem from "./EditorToCItem.vue";
 
@@ -15,7 +15,7 @@ interface ProblemEntry {
   uuid: string;
 }
 
-const { activeBlockKeys, tiptap, tableOfContent, incompleteStructuralNodes } = injectTextEditor();
+const { activeBlockKeys, editor, tableOfContent, incompleteStructuralNodes } = injectTextEditor();
 const { openStructuralAnnotationEditor, revealStructuralAnnotation } = useEditStructuralAnnotation();
 
 const expandedKeys = ref<Set<string>>(new Set());
@@ -58,26 +58,8 @@ function handleToggle(key: string): void {
   }
 }
 
-function handleNodeClick(node: ToCItem) {
-  if (!tiptap.value) {
-    return;
-  }
-
-  // Resolved on click since items carry no positions (they would shift with every edit)
-  const pos: number | null = findNodePosByUuid(tiptap.value.state.doc, node.key);
-
-  if (pos === null) {
-    return;
-  }
-
-  tiptap.value.chain().setTextSelection(pos).focus().run();
-
-  const domNode = tiptap.value.view.nodeDOM(pos);
-
-  // This does not work reliably, maybe CSS attributes on scroll containers need to be more strict...
-  if (domNode instanceof Element) {
-    domNode.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }
+function handleNodeClick(node: ToCItem): void {
+  editor.value?.commands.focusNode(node.key);
 }
 
 /**
@@ -179,7 +161,7 @@ function handleProblemsHide(): void {
       <i :class="`icon-chevron-${collapsed ? 'down' : 'up'}`"></i>
     </template>
     <div class="table-of-contents">
-      <template v-if="tiptap">
+      <template v-if="editor">
         <template v-if="tableOfContent.length === 0">
           <div class="empty-state">
             <p>Start editing your document to see the outline.</p>

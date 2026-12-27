@@ -1,10 +1,8 @@
 import { useDialog } from "primevue";
 import { DynamicDialogInstance } from "primevue/dynamicdialogoptions";
-import { Node as PmNode } from "@tiptap/pm/model";
-import { Annotation, ElementNodeStatus, ModelAnnotationShape, ModelAttribute } from "../models/types";
-import { isNativeType } from "../editors/text/src/config/constants";
+import { Annotation, ModelAnnotationShape, ModelAttribute } from "../models/types";
 import { getShapeProperties } from "../utils/helper/modelHelper";
-import { type DocAnnotation, findNodePosByUuid, stampUuid, toAnnotation } from "../editors/text/src";
+import type { StructuralAnnotation } from "../editors/text/src";
 import { type TextEditorScope, injectTextEditor } from "./useTextEditor";
 import { useConfigStore } from "../store/config";
 import { useAppStore } from "../store/app";
@@ -19,14 +17,14 @@ import AnnotationDetailsModal from "../components/AnnotationDetailsModal.vue";
  * @returns The function to open the modal.
  */
 export function useEditStructuralAnnotation(scope: TextEditorScope = injectTextEditor()) {
-  const { tiptap, savedStructuralAnnotations } = scope;
+  const { editor } = scope;
   const { getShapeOfNative, getEditorOwnedProperties } = useConfigStore();
   const { createModalInstance, destroyModalInstance } = useAppStore();
   const dialog: ReturnType<typeof useDialog> = useDialog();
 
   /**
    * Opens the modal for the annotation of the structural node with the given uuid. On submit, the edited annotation
-   * is stored in the node's `_annotation` attribute, so the change is part of the document (and undoable).
+   * replaces the node's annotation, so the change is part of the document (and undoable).
    *
    * Editor-owned properties (e.g. heading level, cell spans) are left out of the form, since they are edited in the
    * editor itself and taken from the node on save.
@@ -35,40 +33,15 @@ export function useEditStructuralAnnotation(scope: TextEditorScope = injectTextE
    * @returns {void} This function does not return any value.
    */
   function openStructuralAnnotationEditor(uuid: string): void {
-    if (!tiptap.value) {
+    const found: StructuralAnnotation | null | undefined = editor.value?.state.getStructuralAnnotation(uuid);
+    const shape: ModelAnnotationShape | undefined = found ? getShapeOfNative(found.native) : undefined;
+
+    if (!found || !shape) {
       return;
     }
 
-    const pos: number | null = findNodePosByUuid(tiptap.value.state.doc, uuid);
-
-    // A node without uuid can't be matched when the edited annotation is written back, so the edit would be lost
-    if (pos === null) {
-      console.warn(`The annotation of node "${uuid}" can't be edited, since the node can't be found by its uuid`);
-      return;
-    }
-
-    const node: PmNode | null = tiptap.value.state.doc.nodeAt(pos);
-
-    if (!node) {
-      return;
-    }
-
-    const native: string = node.type.name;
-    const shape: ModelAnnotationShape | undefined = isNativeType(native) ? getShapeOfNative(native) : undefined;
-
-    if (!isNativeType(native) || !shape) {
-      console.error(`"${native}" has no structural annotation shape.`);
-      return;
-    }
-
-    const editorOwned: string[] = getEditorOwnedProperties(native).map((p) => p.property);
+    const editorOwned: string[] = getEditorOwnedProperties(found.native).map((p) => p.property);
     const isEditableInForm = (field: ModelAttribute): boolean => !editorOwned.includes(field.attribute.name);
-
-    const status: ElementNodeStatus = savedStructuralAnnotations.value?.has(uuid) ? "unchanged" : "created";
-    // The node's uuid, which the annotation is saved with (the one in `_annotation` is stale for split or new blocks)
-    const annotation: Annotation = toAnnotation(node.attrs._annotation as DocAnnotation, status);
-
-    stampUuid(annotation, uuid);
 
     const instance: DynamicDialogInstance = dialog.open(AnnotationDetailsModal, {
       props: {
@@ -76,13 +49,13 @@ export function useEditStructuralAnnotation(scope: TextEditorScope = injectTextE
         header: `Edit annotation: ${shape.type}`,
       },
       data: {
-        annotation,
+        annotation: found.annotation,
         propertyFields: getShapeProperties(shape).filter(isEditableInForm),
         mode: "edit",
       },
       emits: {
         onSubmit: (updated: Annotation) => {
-          tiptap.value?.commands.updateStructuralAnnotation(uuid, updated);
+          editor.value?.commands.updateStructuralAnnotation(uuid, updated);
         },
       },
       onClose: () => destroyModalInstance(instance),
@@ -99,16 +72,7 @@ export function useEditStructuralAnnotation(scope: TextEditorScope = injectTextE
    * @returns {void} This function does not return any value.
    */
   function revealStructuralAnnotation(uuid: string): void {
-    if (!tiptap.value) {
-      return;
-    }
-
-    const pos: number | null = findNodePosByUuid(tiptap.value.state.doc, uuid);
-
-    if (pos !== null) {
-      tiptap.value.chain().focus().setTextSelection(pos).scrollIntoView().run();
-    }
-
+    editor.value?.commands.focusNode(uuid);
     openStructuralAnnotationEditor(uuid);
   }
 

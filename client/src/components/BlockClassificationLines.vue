@@ -3,7 +3,7 @@ import { ref, computed, watch, onMounted, nextTick, useTemplateRef } from "vue";
 import { useEventListener } from "@vueuse/core";
 import { useConfigStore } from "../store/config";
 import { injectTextEditor } from "../composables/useTextEditor";
-import type { Annotation, ElementNodeStatus } from "../models/types";
+import type { Annotation } from "../models/types";
 import { MenuItem } from "primevue/menuitem";
 import { useAppStore } from "../store/app";
 import { useDialog } from "primevue";
@@ -11,13 +11,7 @@ import { DynamicDialogInstance } from "primevue/dynamicdialogoptions";
 import { ANNOTATION_MODAL_PROPS } from "../config/modals";
 import AnnotationDetailsModal from "./AnnotationDetailsModal.vue";
 import { Menu } from "primevue";
-import {
-  type BlockClassificationRange,
-  type DocAnnotation,
-  collectBlockClassifications,
-  toAnnotation,
-} from "../editors/text/src";
-import { Node } from "@tiptap/pm/model";
+import type { BlockClassificationRange } from "../editors/text/src";
 
 interface PositionedLine {
   uuid: string;
@@ -27,13 +21,7 @@ interface PositionedLine {
   left: number;
 }
 
-const {
-  editor: textEditor,
-  tiptap,
-  blockClassificationRanges,
-  savedStructuralAnnotations,
-  displaySettings: settings,
-} = injectTextEditor();
+const { editor: textEditor, blockClassificationRanges, displaySettings: settings } = injectTextEditor();
 const { createModalInstance, destroyModalInstance } = useAppStore();
 const { getAnnotationShape } = useConfigStore();
 const dialog = useDialog();
@@ -161,7 +149,9 @@ function applyGutter(editorEl: HTMLElement, maxColumn: number): boolean {
  * @returns {void} - This function does not return any value.
  */
 function measureVerticalDimensions(editorEl: HTMLElement, columns: Map<string, number>): void {
-  if (!tiptap.value) {
+  const editor = textEditor.value;
+
+  if (!editor) {
     lines.value = [];
     return;
   }
@@ -173,14 +163,13 @@ function measureVerticalDimensions(editorEl: HTMLElement, columns: Map<string, n
 
   for (const range of blockClassificationRanges.value) {
     try {
-      const startCoords = tiptap.value.view.coordsAtPos(range.startPos);
-      const endCoords = tiptap.value.view.coordsAtPos(Math.max(range.startPos, range.endPos));
+      const { top, bottom } = editor.state.getRangeBounds({ from: range.startPos, to: range.endPos });
 
       next.push({
         uuid: range.uuid,
         type: range.type,
-        top: startCoords.top - editorTop + scrollTop,
-        height: endCoords.bottom - startCoords.top,
+        top: top - editorTop + scrollTop,
+        height: bottom - top,
         left: columnLeft(columns.get(range.uuid) ?? 0),
       });
     } catch (e: unknown) {
@@ -195,38 +184,18 @@ function measureVerticalDimensions(editorEl: HTMLElement, columns: Map<string, n
 }
 
 /**
- * Updates the block classification annotation data coming from the edit modal.
- *
- * @param {Annotation} updated - The updated annotation data
- * @returns {void} This function does not return any value
- */
-function updateAnnotation(updated: Annotation): void {
-  tiptap.value?.commands.updateBlockClassification(updated);
-}
-
-/**
- * Opens the {@linkcode AnnotationDetailsModal} for the given line's block classification. The
- * annotation is assembled from the doc attrs (the source of truth); on submit the edited data is
- * written back into the doc via the `updateBlockClassification` command (undoable, save reads it).
+ * Opens the {@linkcode AnnotationDetailsModal} for the given line's block classification. On submit the edited
+ * annotation is written back into the document (undoable).
  *
  * @param {PositionedLine} line - The line whose annotation should be shown and edited
  * @returns {void} This function does not return any value.
  */
 function handleDetailsClick(line: PositionedLine): void {
-  const doc: Node | undefined = tiptap.value?.state.doc;
+  const annotation: Annotation | null | undefined = textEditor.value?.state.getBlockClassification(line.uuid);
 
-  if (!doc) {
+  if (!annotation) {
     return;
   }
-
-  const docAnnotation: DocAnnotation | undefined = collectBlockClassifications(doc).get(line.uuid);
-
-  if (!docAnnotation) {
-    return;
-  }
-
-  const status: ElementNodeStatus = savedStructuralAnnotations.value?.has(line.uuid) ? "unchanged" : "created";
-  const annotation: Annotation = toAnnotation(docAnnotation, status);
 
   if (!getAnnotationShape(annotation.node)) {
     throw Error(`Annotation type "${annotation.node.properties.type}" is not supported.`);
@@ -241,7 +210,7 @@ function handleDetailsClick(line: PositionedLine): void {
     data: { annotation, mode: "edit" },
     emits: {
       onSubmit: (updated: Annotation) => {
-        updateAnnotation(updated);
+        textEditor.value?.commands.updateAnnotation(updated);
       },
     },
     onClose: () => destroyModalInstance(instance),
@@ -257,7 +226,11 @@ function handleDetailsClick(line: PositionedLine): void {
  * @returns {void} This function does not return any value.
  */
 function handleDeleteClick(line: PositionedLine): void {
-  tiptap.value?.commands.removeBlockClassification(line.uuid);
+  const annotation: Annotation | null | undefined = textEditor.value?.state.getBlockClassification(line.uuid);
+
+  if (annotation) {
+    textEditor.value?.commands.removeAnnotation(annotation);
+  }
 }
 
 /**
@@ -295,7 +268,7 @@ function buildMenuItems(line: PositionedLine): void {
 function recompute(): void {
   const editorEl: HTMLElement | null = editorElement.value;
 
-  if (!tiptap.value || !editorEl) {
+  if (!editorEl) {
     lines.value = [];
 
     return;
@@ -356,11 +329,11 @@ function handleLineClick(event: MouseEvent | KeyboardEvent, line: PositionedLine
 }
 
 function highlightBlockClassification(uuid: string): void {
-  tiptap.value?.commands.toggleAnnotationHighlight("on", uuid, { renderType: "blockClassification" });
+  textEditor.value?.commands.highlightAnnotation(uuid, true);
 }
 
 function removeHighlight(uuid: string): void {
-  tiptap.value?.commands.toggleAnnotationHighlight("off", uuid, { renderType: "blockClassification" });
+  textEditor.value?.commands.highlightAnnotation(uuid, false);
 }
 
 watch(blockClassificationRanges, async () => await schedule());
@@ -385,7 +358,7 @@ watch(hoveredUuid, (newUuid, oldUuid) => {
 
 onMounted(async () => await schedule());
 
-// TODO: This should not be scoped on the window resize, but tiptap dom resize
+// TODO: This should not be scoped on the window resize, but the editor's resize event
 useEventListener(window, "resize", () => void schedule());
 </script>
 

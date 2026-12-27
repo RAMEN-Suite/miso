@@ -55,7 +55,7 @@ let loadController: AbortController | null = null;
 const fingerprints = new Map<string, Fingerprint>();
 
 const textEditorScope = useTextEditor();
-const { editor: textEditor, tiptap } = textEditorScope;
+const { editor: textEditor } = textEditorScope;
 
 const { getContentAttributes, getModelContext } = useConfigStore();
 // The scope is passed, since a component can't inject what it provides itself
@@ -538,8 +538,8 @@ watch(
         :save-blocked-reason="saveBlockedReason"
         @save="handleSaveChanges"
         @cancel="handleCancelChanges"
-        @log-json="console.log(tiptap?.state.doc)"
-        @log-text="console.log(tiptap?.state.doc.textContent)"
+        @log-json="console.log(textEditor?.state.getDocumentJson())"
+        @log-text="console.log(textEditor?.state.getText())"
       />
     </section>
     <EditorResizer

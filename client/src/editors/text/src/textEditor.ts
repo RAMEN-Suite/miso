@@ -29,15 +29,23 @@ import {
 import type {
   ApiJson,
   BlockClassificationRange,
+  DocAnnotation,
   EditorSettings,
   IncompleteStructuralNode,
   Range,
   StandoffParseIssue,
+  TiptapJson,
   ToCItem,
 } from "./models/types";
 import StandoffConverter from "./services/standoffConverter";
 import { createAnnotationChangeCollector } from "./utils/helper/annotationChangesHelper";
-import { collectInlineAnnotations, normalizeAnnotation, stampUuid, toAnnotation } from "./utils/helper/annotationHelper";
+import {
+  collectBlockClassifications,
+  collectInlineAnnotations,
+  normalizeAnnotation,
+  stampUuid,
+  toAnnotation,
+} from "./utils/helper/annotationHelper";
 import { pastedSliceToRawText } from "./utils/helper/clipboardHelper";
 import {
   findDecorationBoundariesByUuid,
@@ -147,6 +155,17 @@ export interface TextEditorState extends ContentEditorState<Annotation> {
   getSelection(): Range;
   /** The inline annotations (ranges and zero-points) the selection touches */
   getSelectionAnnotations(): Annotation[];
+  /** The block classification with the uuid, `null` if no block carries it */
+  getBlockClassification(uuid: string): Annotation | null;
+  /** The document as JSON, e.g. for debugging */
+  getDocumentJson(): TiptapJson;
+  /**
+   * The top of the range's start and the bottom of its end, in viewport coordinates, e.g. to draw beside the text.
+   *
+   * @throws {RangeError} If a position is outside the document.
+   */
+  getRangeBounds(range: Range): { top: number; bottom: number };
+  getText(): string;
   /**
    * The annotation of the structural node with the uuid, stamped with that uuid, and the node's native type.
    * `null` if no node has the uuid or the node has no structural annotation shape.
@@ -172,8 +191,6 @@ export interface StructuralAnnotation {
 export interface TextEditor extends ContentEditor<Annotation> {
   readonly commands: TextEditorCommands;
   readonly state: TextEditorState;
-  /** Temporary: for host code that still calls Tiptap directly, until it uses `commands` and `state` instead. */
-  readonly tiptap: Editor;
 }
 
 // Built on first use by `getTextEditorSchema`
@@ -275,9 +292,7 @@ export function createTextEditor(
   });
 
   function addAnnotation(annotation: Annotation, { from, to }: Range): boolean {
-    const shape: ModelAnnotationShape | undefined = getAnnotationShape(annotation.node);
-
-    if (shape && getAnnotationRepresentation(shape) === "blockClassification") {
+    if (isBlockClassification(annotation)) {
       return tiptap.commands.addBlockClassification(annotation, from, to);
     } else if (isZeroPoint(annotation.node)) {
       // TODO: Cursor is set before the inserted element, not after. Fix later
@@ -333,11 +348,18 @@ export function createTextEditor(
   }
 
   /**
-   * Finds an inline annotation: a range annotation by its decorations, a zero-point by its node.
+   * Finds an annotation: a block classification by its blocks, a range annotation by its decorations, a zero-point by
+   * its node.
    *
    * @returns The covered range and how the annotation is rendered, `null` if it isn't in the document.
    */
-  function findInlineAnnotation(uuid: string): { range: Range; renderType: "range" | "zeroPoint" } | null {
+  function findAnnotation(uuid: string): { range: Range; renderType: "blockClassification" | "range" | "zeroPoint" } | null {
+    const block: BlockClassificationRange | undefined = blockClassificationRanges.find((range) => range.uuid === uuid);
+
+    if (block) {
+      return { range: { from: block.startPos, to: block.endPos }, renderType: "blockClassification" };
+    }
+
     const decorations: DecorationSet | undefined = ANNOTATION_DECORATION_KEY.getState(tiptap.state)?.all;
     const decorated: Range | null = decorations ? findDecorationBoundariesByUuid(decorations, uuid) : null;
 
@@ -351,7 +373,7 @@ export function createTextEditor(
   }
 
   function focusAnnotation(uuid: string): boolean {
-    const found = findInlineAnnotation(uuid);
+    const found = findAnnotation(uuid);
 
     if (!found) {
       console.error(`Annotation with uuid ${uuid} not found`);
@@ -385,9 +407,19 @@ export function createTextEditor(
   }
 
   function getAnnotatedText(uuid: string): string {
-    const found = findInlineAnnotation(uuid);
+    const found = findAnnotation(uuid);
 
     return found?.renderType === "range" ? tiptap.state.doc.textBetween(found.range.from, found.range.to) : "";
+  }
+
+  function getBlockClassification(uuid: string): Annotation | null {
+    const docAnnotation: DocAnnotation | undefined = collectBlockClassifications(tiptap.state.doc).get(uuid);
+
+    if (!docAnnotation) {
+      return null;
+    }
+
+    return toAnnotation(docAnnotation, savedStructuralAnnotations.has(uuid) ? "unchanged" : "created");
   }
 
   function getBlockType(): TextBlockType | null {
@@ -419,6 +451,10 @@ export function createTextEditor(
   }
 
   /** Blocks without text first, since the server rejects them, then structure elements with missing values. */
+  function getRangeBounds({ from, to }: Range): { top: number; bottom: number } {
+    return { top: tiptap.view.coordsAtPos(from).top, bottom: tiptap.view.coordsAtPos(Math.max(from, to)).bottom };
+  }
+
   function getSaveProblems(): SaveProblem[] {
     const problems: SaveProblem[] = [];
     const emptyBlocks: DocNode[] = findEmptyBlocks(tiptap.state.doc);
@@ -475,7 +511,7 @@ export function createTextEditor(
   }
 
   function highlightAnnotation(uuid: string, on: boolean): boolean {
-    const found = findInlineAnnotation(uuid);
+    const found = findAnnotation(uuid);
 
     return found !== null && tiptap.commands.toggleAnnotationHighlight(on ? "on" : "off", uuid, { renderType: found.renderType });
   }
@@ -491,6 +527,12 @@ export function createTextEditor(
    *
    * @returns {boolean} Whether the document or its annotations differ from the last loaded or saved state.
    */
+  function isBlockClassification(annotation: Annotation): boolean {
+    const shape: ModelAnnotationShape | undefined = getAnnotationShape(annotation.node);
+
+    return !!shape && getAnnotationRepresentation(shape) === "blockClassification";
+  }
+
   function isDirty(): boolean {
     // TODO: Check if any modal/annotation form is openend or in edit mode. Do later
 
@@ -555,7 +597,9 @@ export function createTextEditor(
   }
 
   function removeAnnotation(annotation: Annotation): boolean {
-    if (isZeroPoint(annotation.node)) {
+    if (isBlockClassification(annotation)) {
+      return tiptap.commands.removeBlockClassification(annotation.node.properties.uuid);
+    } else if (isZeroPoint(annotation.node)) {
       return tiptap.commands.removeZeroPointAnnotation(annotation);
     }
 
@@ -671,7 +715,9 @@ export function createTextEditor(
   }
 
   function updateAnnotation(annotation: Annotation): boolean {
-    if (isZeroPoint(annotation.node)) {
+    if (isBlockClassification(annotation)) {
+      return tiptap.commands.updateBlockClassification(annotation);
+    } else if (isZeroPoint(annotation.node)) {
       return tiptap.commands.updateZeroPointAnnotation(annotation);
     }
 
@@ -744,9 +790,12 @@ export function createTextEditor(
       getSaveProblems,
       getActiveBlockKeys: () => activeBlockKeys,
       getAnnotatedText,
+      getBlockClassification,
       getBlockType,
       getBlockClassificationRanges: () => blockClassificationRanges,
+      getDocumentJson: () => tiptap.getJSON() as TiptapJson,
       getIncompleteStructuralNodes: () => incompleteStructuralNodes,
+      getRangeBounds,
       getSavedAnnotations: () => savedAnnotations,
       getSavedStructuralAnnotations: () => savedStructuralAnnotations,
       getSelection: () => ({ from: tiptap.state.selection.from, to: tiptap.state.selection.to }),
@@ -756,6 +805,7 @@ export function createTextEditor(
         return [...collectInlineAnnotations(tiptap.state, { from, to }).values()];
       },
       getStructuralAnnotation,
+      getText: () => tiptap.state.doc.textContent,
       getToC: () => tableOfContent,
       isDirty,
       isInList: () => tiptap.isActive("bulletList"),
@@ -769,7 +819,6 @@ export function createTextEditor(
       return tiptap.isEditable;
     },
     element,
-    tiptap,
     destroy,
     mount,
     off,

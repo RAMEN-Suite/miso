@@ -12,7 +12,6 @@ import {
   triggerRef,
   watch,
 } from "vue";
-import type { Editor } from "@tiptap/core";
 import type { Annotation, ContentNode } from "../models/types";
 import {
   type BlockClassificationRange,
@@ -43,10 +42,6 @@ export interface TextEditorScope {
    * that read its `state` update.
    */
   editor: ShallowRef<TextEditor | null>;
-  /**
-   * The editor's Tiptap instance, for host code that still calls Tiptap directly. Triggered like `editor`.
-   */
-  tiptap: ShallowRef<Editor | null>;
   /** The annotation shapes the editor offers, from the Content type of the loaded Content */
   shapes: ComputedRef<TextEditorShapes>;
   /** The refs of the shapes whose annotations are shown. All of them after loading. */
@@ -105,7 +100,6 @@ export function useTextEditor(): TextEditorScope {
   const { getModelContext, getTextAnnotationAppearance, getTextEditorShapes } = useConfigStore();
 
   const editor = shallowRef<TextEditor | null>(null);
-  const tiptap = shallowRef<Editor | null>(null);
   const contentTypeRef = shallowRef<string | null>(null);
   const shapes = computed<TextEditorShapes>(() => getTextEditorShapes(contentTypeRef.value));
   const selectedShapeRefs = ref<string[]>([]);
@@ -143,7 +137,6 @@ export function useTextEditor(): TextEditorScope {
   function destroy(): void {
     editor.value?.destroy();
     editor.value = null;
-    tiptap.value = null;
   }
 
   function load(
@@ -179,7 +172,6 @@ export function useTextEditor(): TextEditorScope {
     specialCharacterGroups.value = buildSpecialCharacterGroups();
 
     editor.value = created;
-    tiptap.value = created.tiptap;
 
     return [...created.state.parseIssues];
   }
@@ -217,17 +209,11 @@ export function useTextEditor(): TextEditorScope {
    * is up to date.
    */
   function triggerEditor(): void {
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
-        triggerRef(editor);
-        triggerRef(tiptap);
-      }),
-    );
+    requestAnimationFrame(() => requestAnimationFrame(() => triggerRef(editor)));
   }
 
   const scope: TextEditorScope = {
     editor,
-    tiptap,
     shapes,
     selectedShapeRefs,
     areAllShapesSelected,

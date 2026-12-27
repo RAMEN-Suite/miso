@@ -23,13 +23,7 @@ export { createExtensions } from "./extensions";
 export { default as StandoffConverter } from "./services/standoffConverter";
 export { default as AnnotationRangeError } from "./utils/errors/annotationRange.error";
 
-export {
-  annotationToGraph,
-  collectBlockClassifications,
-  getAnnotationRevision,
-  graphToAnnotation,
-  toAnnotation,
-} from "./utils/helper/annotationHelper";
+export { annotationToGraph, getAnnotationRevision, graphToAnnotation } from "./utils/helper/annotationHelper";
 export { resolveSpecialCharacterGroups } from "./utils/helper/specialCharacterHelper";
 export { getSubtreeKeys } from "./utils/helper/structureHelper";
 
@@ -37,7 +31,6 @@ export { PARSE_ISSUE_CODE, type ParseIssueCode } from "./config/constants";
 export type {
   AnnotationMapping,
   BlockClassificationRange,
-  DocAnnotation,
   EditorSettings,
   IncompleteStructuralNode,
   NativeShape,

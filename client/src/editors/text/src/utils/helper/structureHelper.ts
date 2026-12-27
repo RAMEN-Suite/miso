@@ -1,9 +1,7 @@
 import { Node, ResolvedPos } from "@tiptap/pm/model";
 import { BlockClassificationRange, DocAnnotation, ToCItem } from "../../models/types";
-import { useConfigStore } from "../../external";
 import { isNativeType } from "../../config/constants";
-
-const { getShapeOfNative } = useConfigStore();
+import type { TextConfigLookups } from "../../config/lookups";
 
 /**
  * Recursively builds a tree of {@link ToCItem} nodes from a ProseMirror node's block children.
@@ -17,8 +15,14 @@ const { getShapeOfNative } = useConfigStore();
  * @param cache - ToC items by the ProseMirror node they were built from. ProseMirror reuses unchanged node objects
  *   across transactions, so a cache hit returns the identical item (and subtree), which lets the ToC skip
  *   re-rendering it. Filled with the newly built items.
+ * @param lookups - What the editor reads from the config, for the annotation types of the nodes.
  */
-export function buildDocChildren(node: Node, contentStartPos: number, cache: WeakMap<Node, ToCItem>): ToCItem[] {
+export function buildDocChildren(
+  node: Node,
+  contentStartPos: number,
+  cache: WeakMap<Node, ToCItem>,
+  lookups: TextConfigLookups,
+): ToCItem[] {
   const result: ToCItem[] = [];
 
   node.forEach((child: Node, offset: number) => {
@@ -40,12 +44,12 @@ export function buildDocChildren(node: Node, contentStartPos: number, cache: Wea
       data: {
         text: child.textContent ?? "",
         nodeType: child.type.name,
-        type: (isNativeType(child.type.name) ? getShapeOfNative(child.type.name)?.type : undefined) ?? child.type.name,
+        type: (isNativeType(child.type.name) ? lookups.getShapeOfNative(child.type.name)?.type : undefined) ?? child.type.name,
         level: child.attrs.level ?? null,
         _annotation: child.attrs._annotation,
         _blockClassifications: child.attrs._blockClassifications ?? [],
       },
-      children: buildDocChildren(child, childPos + 1, cache),
+      children: buildDocChildren(child, childPos + 1, cache, lookups),
     });
 
     cache.set(child, item);
@@ -62,10 +66,11 @@ export function buildDocChildren(node: Node, contentStartPos: number, cache: Wea
  *
  * @param doc - The ProseMirror document node (`editor.state.doc`).
  * @param cache - Items of previous builds, see {@link buildDocChildren}.
+ * @param lookups - What the editor reads from the config.
  */
-export function buildDocStructure(doc: Node, cache: WeakMap<Node, ToCItem>): ToCItem[] {
+export function buildDocStructure(doc: Node, cache: WeakMap<Node, ToCItem>, lookups: TextConfigLookups): ToCItem[] {
   // doc has no opening token, so its content starts at position 0
-  const structure: ToCItem[] = buildDocChildren(doc, 0, cache);
+  const structure: ToCItem[] = buildDocChildren(doc, 0, cache, lookups);
 
   return structure;
 }

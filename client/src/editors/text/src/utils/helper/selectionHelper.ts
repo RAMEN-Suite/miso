@@ -1,5 +1,6 @@
 import { Selection } from "@tiptap/pm/state";
-import { AnnotationExtent, ModelAnnotationShape, useConfigStore } from "../../external";
+import { AnnotationExtent, ModelAnnotationShape } from "../../external";
+import type { TextConfigLookups } from "../../config/lookups";
 import type { TextAnnotationRepresentation } from "../../models/types";
 import AnnotationRangeError from "../errors/annotationRange.error";
 
@@ -9,12 +10,15 @@ import AnnotationRangeError from "../errors/annotationRange.error";
  *
  * @param {Selection | undefined} selection - The current Selection of the editor.
  * @param {ModelAnnotationShape} shape - The annotation shape to validate against.
+ * @param {TextConfigLookups} lookups - What the editor reads from the config.
  * @returns {boolean} True if the text selection is valid, false otherwise.
  * @throws {AnnotationRangeError} If the text selection is not valid.
  */
-export function validateSelection(selection: Selection | undefined, shape: ModelAnnotationShape): boolean {
-  const { getAnnotationRepresentation, getAnnotationExtent } = useConfigStore();
-
+export function validateSelection(
+  selection: Selection | undefined,
+  shape: ModelAnnotationShape,
+  { getAnnotationRepresentation, getAnnotationExtent }: TextConfigLookups,
+): boolean {
   if (!selection) {
     throw new AnnotationRangeError("No valid text selected.");
   }

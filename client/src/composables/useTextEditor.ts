@@ -152,6 +152,7 @@ export function useTextEditor(): TextEditorScope {
 
     const created: TextEditor = createTextEditor({
       content: standoff,
+      context: getModelContext(),
       settings: {
         getAppearance: getTextAnnotationAppearance,
         annotationShortcuts: shapes.value.shortcuts,

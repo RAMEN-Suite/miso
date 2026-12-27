@@ -57,9 +57,11 @@ export type ContentEditorEvent = "create" | "update" | "selectionUpdate" | "tran
 export type ContentEditorEventHandler = () => void;
 
 /** What an editor is created from */
-export interface ContentEditorOptions<Content, Settings, Request> {
+export interface ContentEditorOptions<Content, Context, Settings, Request> {
   /** The content in the editor's input format, e.g. standoff for text */
   content: Content;
+  /** The model and its config, which the editor reads its annotation types and their settings from */
+  context: Context;
   /** The settings of this editor instance */
   settings: Settings;
   /** Called when the editor needs the host, e.g. to open a form */
@@ -129,6 +131,6 @@ export interface SaveProblem {
 }
 
 /** Creates an editor of one medium */
-export type ContentEditorFactory<Content, Settings, Request, Editor extends ContentEditor> = (
-  options: ContentEditorOptions<Content, Settings, Request>,
+export type ContentEditorFactory<Content, Context, Settings, Request, Editor extends ContentEditor> = (
+  options: ContentEditorOptions<Content, Context, Settings, Request>,
 ) => Editor;

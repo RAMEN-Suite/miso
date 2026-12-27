@@ -20,12 +20,13 @@ import { createExtensions, type ExtensionOptions } from "./extensions";
 import { ANNOTATION_DECORATION_KEY } from "./extensions/annotationDecoration";
 import {
   cloneDeep,
-  useConfigStore,
   type Annotation,
   type ElementNodeStatus,
   type ModelAnnotationShape,
+  type ModelContext,
   type NativeType,
 } from "./external";
+import { createConfigLookups, type TextConfigLookups } from "./config/lookups";
 import type {
   ApiJson,
   BlockClassificationRange,
@@ -200,15 +201,16 @@ let schema: Schema | null = null;
  * Creates a text editor from a standoff document. The editor owns its Tiptap instance, the last saved state and the
  * data derived from the document (ToC, block ranges, ...).
  *
- * @param {ContentEditorOptions<TextEditorContent, TextEditorSettings, TextEditorRequest>} options - The content, the
- *   settings of this instance and the handler of its requests.
+ * @param {ContentEditorOptions<TextEditorContent, ModelContext, TextEditorSettings, TextEditorRequest>} options - The
+ *   content, the model and its config, the settings of this instance and the handler of its requests.
  * @returns {TextEditor} The editor, outside the document until {@linkcode TextEditor.mount}.
  */
 export function createTextEditor(
-  options: ContentEditorOptions<TextEditorContent, TextEditorSettings, TextEditorRequest>,
+  options: ContentEditorOptions<TextEditorContent, ModelContext, TextEditorSettings, TextEditorRequest>,
 ): TextEditor {
-  const { content, settings, onRequest } = options;
-  const { getAnnotationRepresentation, getAnnotationShape, getShapeOfNative, isZeroPoint } = useConfigStore();
+  const { content, context, settings, onRequest } = options;
+  const lookups: TextConfigLookups = createConfigLookups(context);
+  const { getAnnotationRepresentation, getAnnotationShape, getShapeOfNative, isZeroPoint } = lookups;
 
   const handlers = new Map<ContentEditorEvent, Set<ContentEditorEventHandler>>();
 
@@ -243,6 +245,7 @@ export function createTextEditor(
   const { tipTapJson, annotations, structuralAnnotations, issues } = new StandoffConverter(
     content,
     getSchema(extensions),
+    lookups,
   ).getData();
 
   // Cloned, since the editor takes over the annotation objects themselves
@@ -435,10 +438,11 @@ export function createTextEditor(
   }
 
   function getChanges(): TextEditorChanges {
-    const { annotations: inline, structureElements: structural } = createAnnotationChangeCollector(tiptap.state, {
-      annotations: savedAnnotations,
-      structuralAnnotations: savedStructuralAnnotations,
-    }).collectAnnotationChanges();
+    const { annotations: inline, structureElements: structural } = createAnnotationChangeCollector(
+      tiptap.state,
+      { annotations: savedAnnotations, structuralAnnotations: savedStructuralAnnotations },
+      lookups,
+    ).collectAnnotationChanges();
 
     return { body: tiptap.state.doc.textContent, annotations: [...structural, ...inline], inline, structural };
   }
@@ -728,9 +732,9 @@ export function createTextEditor(
   function updateDocumentData(): void {
     const doc: DocNode = tiptap.state.doc;
 
-    tableOfContent = buildDocStructure(doc, tocItemCache);
+    tableOfContent = buildDocStructure(doc, tocItemCache, lookups);
     updateActiveBlockKeys();
-    incompleteStructuralNodes = findIncompleteStructuralNodes(doc);
+    incompleteStructuralNodes = findIncompleteStructuralNodes(doc, lookups);
     blockClassificationRanges = getBlockClassificationRanges(doc);
   }
 
@@ -810,7 +814,7 @@ export function createTextEditor(
       isDirty,
       isInList: () => tiptap.isActive("bulletList"),
       isInTable: () => tiptap.isActive("table"),
-      validateSelection: (shape: ModelAnnotationShape) => void validateSelection(tiptap.state.selection, shape),
+      validateSelection: (shape: ModelAnnotationShape) => void validateSelection(tiptap.state.selection, shape, lookups),
     },
     get isDestroyed() {
       return tiptap.isDestroyed;
@@ -887,4 +891,10 @@ function getSaveBlockedReason(issues: StandoffParseIssue[]): string | undefined 
   return undefined;
 }
 
-createTextEditor satisfies ContentEditorFactory<TextEditorContent, TextEditorSettings, TextEditorRequest, TextEditor>;
+createTextEditor satisfies ContentEditorFactory<
+  TextEditorContent,
+  ModelContext,
+  TextEditorSettings,
+  TextEditorRequest,
+  TextEditor
+>;

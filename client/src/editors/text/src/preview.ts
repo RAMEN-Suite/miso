@@ -7,6 +7,7 @@ import {
   type ModelAnnotationShape,
   type TextPositionSelector,
 } from "./external";
+import { createConfigLookups } from "./config/lookups";
 import StandoffConverter from "./services/standoffConverter";
 import { getTextEditorSchema, type TextEditorContent } from "./textEditor";
 
@@ -66,6 +67,7 @@ export function createTextPreview({ text, annotations }: TextEditorContent, maxL
   const converter = new StandoffConverter(
     { text: text.slice(0, cut), annotations: isTruncated ? clipAnnotations(structural, cut) : structural },
     schema,
+    createConfigLookups(useConfigStore().getModelContext()),
   );
   const doc: DocNode = schema.nodeFromJSON(converter.getData().tipTapJson);
   const element: HTMLElement = document.createElement("div");

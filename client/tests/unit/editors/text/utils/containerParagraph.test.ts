@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, test } from "vitest";
 import { createExtensions } from "../../../../../src/editors/text/src";
 import { DocAnnotation, TiptapNode } from "../../../../../src/editors/text/src/models/types";
 import { isContainerParagraph } from "../../../../../src/editors/text/src/utils/helper/containerParagraph";
+import { createConfigLookups, type TextConfigLookups } from "../../../../../src/editors/text/src/config/lookups";
 import { useConfigStore } from "../../../../../src/store/config";
 import { testConfig, testFamilyRef, testShapeRefByType } from "../../../../fixtures/config";
 
@@ -14,11 +15,13 @@ interface ParagraphInDoc {
 }
 
 let schema: Schema;
+let lookups: TextConfigLookups;
 
 // The schema after the config, since the structural nodes only get their `_annotation` attribute for configured shapes
 beforeAll(() => {
   useConfigStore().initializeConfig(testConfig);
   schema = getSchema(createExtensions({ getAppearance: () => undefined }));
+  lookups = createConfigLookups(useConfigStore().getModelContext());
 });
 
 /**
@@ -90,7 +93,7 @@ function tableWithCell(blocks: TiptapNode[]): TiptapNode {
 function isOnlyParagraphContainer(content: TiptapNode[]): boolean {
   const [{ node, parent }] = paragraphsOf(content);
 
-  return isContainerParagraph(node, parent);
+  return isContainerParagraph(node, parent, lookups);
 }
 
 describe("isContainerParagraph", () => {
@@ -111,14 +114,14 @@ describe("isContainerParagraph", () => {
   test("is false for paragraphs that share their cell, since the boundary between them can't be recovered", () => {
     const paragraphs: ParagraphInDoc[] = paragraphsOf([tableWithCell([paragraph("one"), paragraph("two")])]);
 
-    expect(paragraphs.map(({ node, parent }) => isContainerParagraph(node, parent))).toEqual([false, false]);
+    expect(paragraphs.map(({ node, parent }) => isContainerParagraph(node, parent, lookups))).toEqual([false, false]);
   });
 
   test("is false for a paragraph next to a list in its cell", () => {
     const list: TiptapNode = { type: "bulletList", content: [{ type: "listItem", content: [paragraph("item")] }] };
     const [cellParagraph] = paragraphsOf([tableWithCell([paragraph("cell"), list])]);
 
-    expect(isContainerParagraph(cellParagraph.node, cellParagraph.parent)).toBe(false);
+    expect(isContainerParagraph(cellParagraph.node, cellParagraph.parent, lookups)).toBe(false);
   });
 
   test("is false for a paragraph with a property value of its annotation family", () => {
@@ -161,7 +164,7 @@ describe("isContainerParagraph", () => {
 
     schema.nodeFromJSON({ type: "doc", content: [tableWithCell([heading])] }).descendants((node, _pos, parent) => {
       if (node.type.name === "heading") {
-        result = isContainerParagraph(node, parent);
+        result = isContainerParagraph(node, parent, lookups);
       }
     });
 

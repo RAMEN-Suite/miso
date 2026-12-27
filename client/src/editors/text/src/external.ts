@@ -15,6 +15,7 @@ export {
   findShape,
   getClassifierRef,
   getMappedAttributeNames,
+  getMissingReferences,
   getShapeConfig,
   getTextShapes,
   getAttributeConfig,

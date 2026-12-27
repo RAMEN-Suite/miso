@@ -8,20 +8,20 @@ import {
   getNodeAttributes,
   getShapeProperties,
   isEmptyValue,
-  useConfigStore,
 } from "../../external";
 import { getNativeTypeConfig, isNativeType } from "../../config/constants";
-
-const { getEditorOwnedProperties, getModelContext, getShapeOfNative } = useConfigStore();
+import type { TextConfigLookups } from "../../config/lookups";
 
 /**
  * Whether the paragraph carries data of its own: a property value (of its shape or its annotation family, without the
  * RAMEN base attributes like `selector`, system attributes and editor-owned ones), references or block classifications.
  *
  * @param {Node} node - The paragraph.
+ * @param {TextConfigLookups} lookups - What the editor reads from the config.
  * @returns {boolean} `true` if it has data, `false` otherwise.
  */
-function hasData(node: Node): boolean {
+function hasData(node: Node, lookups: TextConfigLookups): boolean {
+  const { context, getEditorOwnedProperties, getShapeOfNative } = lookups;
   const annotation: DocAnnotation | null | undefined = node.attrs._annotation;
   const blockClassifications: DocAnnotation[] = node.attrs._blockClassifications ?? [];
 
@@ -44,8 +44,8 @@ function hasData(node: Node): boolean {
   }
 
   const editorOwned: string[] = getEditorOwnedProperties("paragraph").map((p) => p.property);
-  const familyAttributes: ModelAttribute[] = getNodeAttributes(getModelContext(), familyRefOf(shape), true).filter(
-    (entry: ModelAttribute) => getAttributeConfig(getModelContext(), entry)?.system === undefined,
+  const familyAttributes: ModelAttribute[] = getNodeAttributes(context, familyRefOf(shape), true).filter(
+    (entry: ModelAttribute) => getAttributeConfig(context, entry)?.system === undefined,
   );
 
   return [...getShapeProperties(shape), ...familyAttributes]
@@ -72,8 +72,9 @@ function isBlockContainer(node: Node | null): node is Node {
  *
  * @param {Node} node - The node.
  * @param {Node | null} parent - The node's parent.
+ * @param {TextConfigLookups} lookups - What the editor reads from the config.
  * @returns {boolean} `true` if it is a container paragraph, `false` otherwise (also for other nodes).
  */
-export function isContainerParagraph(node: Node, parent: Node | null): boolean {
-  return node.type.name === "paragraph" && isBlockContainer(parent) && parent.childCount === 1 && !hasData(node);
+export function isContainerParagraph(node: Node, parent: Node | null, lookups: TextConfigLookups): boolean {
+  return node.type.name === "paragraph" && isBlockContainer(parent) && parent.childCount === 1 && !hasData(node, lookups);
 }

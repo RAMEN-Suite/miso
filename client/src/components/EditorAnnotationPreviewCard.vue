@@ -13,14 +13,7 @@ import AnnotationDetailsModal from "./AnnotationDetailsModal.vue";
 import { injectTextEditor } from "../composables/useTextEditor";
 import AnnotationReferencesSection from "./AnnotationReferencesSection.vue";
 import { cloneDeep, ellipsize } from "../utils/helper/helper.ts";
-import { Decoration, DecorationSet } from "@tiptap/pm/view";
-import {
-  type Range,
-  ANNOTATION_DECORATION_KEY,
-  annotationToGraph,
-  findDecorationBoundariesByUuid,
-  findNodeBoundariesByUuid,
-} from "../editors/text/src";
+import { annotationToGraph } from "../editors/text/src";
 import { useAppStore } from "../store/app.ts";
 
 const props = defineProps<{
@@ -30,55 +23,29 @@ const props = defineProps<{
 const dialog = useDialog();
 
 const { createModalInstance, destroyModalInstance } = useAppStore();
-const { tiptap, savedAnnotations } = injectTextEditor();
+const { editor, savedAnnotations } = injectTextEditor();
 
 /** Last saved state of the annotation. `undefined` if the annotation was not saved yet. */
 const initialData = computed<Annotation | undefined>(() => savedAnnotations.value?.get(props.annotation.node.properties.uuid));
 
-const { getAnnotationShape, getAnnotationProperties, getAnnotationExtent } = useConfigStore();
+const { getAnnotationShape, getAnnotationProperties } = useConfigStore();
 
 /** The annotation and its references as graph, for the references section */
 const referenceGraph = computed<EditGraph>(() => annotationToGraph(props.annotation));
 
 const shape: ModelAnnotationShape | undefined = getAnnotationShape(props.annotation.node);
 
-const isZeroPointAnnotation: boolean = shape !== undefined && getAnnotationExtent(shape) === "zeroPoint";
 const propertyFields: ModelAttribute[] = getAnnotationProperties(props.annotation.node);
 
 /** Whether the card body is hidden. Can be controlled by the parent via `v-model:collapsed`. */
 const isCollapsed = defineModel<boolean>("collapsed", { default: true });
 
-const previewText = computed<string>(() => {
-  if (!tiptap.value) {
-    return "";
-  }
-
-  const decorations: DecorationSet = ANNOTATION_DECORATION_KEY.getState(tiptap.value.view.state)?.all ?? DecorationSet.empty;
-
-  const decoration: Decoration | undefined = decorations.find(
-    undefined,
-    undefined,
-    (spec) => spec._uuid === props.annotation.node.properties.uuid,
-  )[0];
-
-  // Zero-point annotations have no decoration and cover no text
-  if (!decoration) {
-    return "";
-  }
-
-  const { from, to } = decoration;
-
-  const annotatedText: string = tiptap.value?.state.doc.textBetween(from, to) ?? "";
-
-  return ellipsize(annotatedText, 10);
-});
+const previewText = computed<string>(() =>
+  ellipsize(editor.value?.state.getAnnotatedText(props.annotation.node.properties.uuid) ?? "", 10),
+);
 
 function handleDeleteAnnotation(): void {
-  if (isZeroPointAnnotation) {
-    tiptap.value?.commands.removeZeroPointAnnotation(props.annotation);
-  } else {
-    tiptap.value?.commands.removeAnnotationDecoration(props.annotation);
-  }
+  editor.value?.commands.removeAnnotation(props.annotation);
 }
 
 /**
@@ -111,40 +78,12 @@ function handleEditAnnotation(): void {
   createModalInstance(instance);
 }
 
-function handleSpyClick() {
-  if (!tiptap.value) {
-    return;
-  }
-
-  let range: Range | null = null;
-
-  const uuid: string = props.annotation.node.properties.uuid;
-  const renderType: "range" | "zeroPoint" = isZeroPointAnnotation ? "zeroPoint" : "range";
-
-  if (renderType === "range") {
-    const decorationSet: DecorationSet | undefined = ANNOTATION_DECORATION_KEY.getState(tiptap.value.state)?.all;
-
-    if (!decorationSet) {
-      return;
-    }
-
-    range = findDecorationBoundariesByUuid(decorationSet, uuid);
-  } else if (renderType === "zeroPoint") {
-    range = findNodeBoundariesByUuid(tiptap.value.state.doc, uuid);
-  }
-
-  if (!range) {
-    console.error(`Annotation with uuid ${props.annotation.node.properties.uuid} not found`);
-    return;
-  }
-
-  tiptap.value?.chain().focus().toggleAnnotationHighlight("off", uuid, { renderType }).setTextSelection(range.to).run();
+function handleSpyClick(): void {
+  editor.value?.commands.focusAnnotation(props.annotation.node.properties.uuid);
 }
 
 function handleSpyHover(direction: "on" | "off"): void {
-  const renderType: "range" | "zeroPoint" = isZeroPointAnnotation ? "zeroPoint" : "range";
-
-  tiptap.value?.commands.toggleAnnotationHighlight(direction, props.annotation.node.properties.uuid, { renderType });
+  editor.value?.commands.highlightAnnotation(props.annotation.node.properties.uuid, direction === "on");
 }
 
 function toggleCollapsed(newState?: boolean): void {
@@ -167,11 +106,7 @@ function updateData(updated: Annotation): void {
     newData.status = "modified";
   }
 
-  if (isZeroPointAnnotation) {
-    tiptap.value?.commands.updateZeroPointAnnotation(newData);
-  } else {
-    tiptap.value?.commands.updateAnnotationDecoration(newData);
-  }
+  editor.value?.commands.updateAnnotation(newData);
 }
 </script>
 

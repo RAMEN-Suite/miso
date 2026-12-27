@@ -1,12 +1,11 @@
 import { useDialog } from "primevue";
 import { DynamicDialogInstance } from "primevue/dynamicdialogoptions";
-import { Selection } from "@tiptap/pm/state";
 import { Annotation, ModelAnnotationShape } from "../models/types";
 import { useConfigStore } from "../store/config";
 import { useAppStore } from "../store/app";
 import { type TextEditorScope, injectTextEditor } from "./useTextEditor";
 import { useCreateAnnotation } from "./useCreateAnnotation";
-import { AnnotationRangeError, validateSelection } from "../editors/text/src";
+import { AnnotationRangeError, type Range } from "../editors/text/src";
 import ShortcutError from "../errors/shortcut.error";
 import { getErrorMessage } from "../utils/helper/error";
 import { findShape, shapeRefOf } from "../utils/helper/modelHelper";
@@ -21,8 +20,8 @@ import AnnotationDetailsModal from "../components/AnnotationDetailsModal.vue";
  * @returns The functions to annotate the selection with an inline or block classification shape, or by shape ref alone.
  */
 export function useAnnotateSelection(scope: TextEditorScope = injectTextEditor()) {
-  const { tiptap, selectedShapeRefs } = scope;
-  const { annotationHasConstraints, getAnnotationRepresentation, getModelContext, isZeroPoint } = useConfigStore();
+  const { editor, selectedShapeRefs } = scope;
+  const { annotationHasConstraints, getAnnotationRepresentation, getModelContext } = useConfigStore();
   const { addToastMessage, createModalInstance, destroyModalInstance } = useAppStore();
   const { createTextAnnotation: createAnnotation } = useCreateAnnotation("Content");
 
@@ -85,7 +84,7 @@ export function useAnnotateSelection(scope: TextEditorScope = injectTextEditor()
    * @returns {void} This function does not return any value.
    */
   function annotateInline(data: { shape: ModelAnnotationShape }): void {
-    const selection: Selection | undefined = tiptap.value?.state.selection;
+    const selection: Range | undefined = editor.value?.state.getSelection();
     const { shape } = data;
 
     if (!selection) {
@@ -94,10 +93,10 @@ export function useAnnotateSelection(scope: TextEditorScope = injectTextEditor()
 
     try {
       isShapeEnabled(shape);
-      validateSelection(selection, shape);
+      editor.value?.state.validateSelection(shape);
 
-      // Needs to be captured since modal opening collapses editor selection
-      const capturedSelection = { from: selection.from, to: selection.to };
+      // Captured, since opening the modal collapses the editor selection
+      const capturedSelection: Range = selection;
 
       const newAnnotationTemplate: Annotation = createAnnotation({ shape });
 
@@ -113,7 +112,7 @@ export function useAnnotateSelection(scope: TextEditorScope = injectTextEditor()
           },
           emits: {
             onSubmit: (editedAnnotationData: Annotation) => {
-              addAnnotation(editedAnnotationData, capturedSelection);
+              editor.value?.commands.addAnnotation(editedAnnotationData, capturedSelection);
             },
           },
           onClose: () => destroyModalInstance(instance),
@@ -121,36 +120,12 @@ export function useAnnotateSelection(scope: TextEditorScope = injectTextEditor()
 
         createModalInstance(instance);
       } else {
-        addAnnotation(newAnnotationTemplate, capturedSelection);
+        editor.value?.commands.addAnnotation(newAnnotationTemplate, capturedSelection);
       }
     } catch (error: unknown) {
       showAnnotationError(error);
     } finally {
-      tiptap.value
-        ?.chain()
-        .focus()
-        .setTextSelection(selection.to ?? 0)
-        .run();
-    }
-  }
-
-  /**
-   * Adds a new annotation to the editor.
-   *
-   * @param {Annotation} annotation - The annotation to add.
-   * @param {Object} selection - The selection object with `from` and `to` properties.
-   * @returns {void} This function does not return any value.
-   */
-  function addAnnotation(annotation: Annotation, selection: { from: number; to: number }): void {
-    const { from, to } = selection;
-    const isAnnoZeroPoint: boolean = isZeroPoint(annotation.node);
-
-    // Add decoration or inline block, depeding on config
-    if (isAnnoZeroPoint) {
-      // TODO: Cursor is set before the inserted element, not after. Fix later
-      tiptap.value?.commands.addZeroPointAnnotation(annotation, from);
-    } else {
-      tiptap.value?.commands.addAnnotationDecoration(annotation, from, to);
+      editor.value?.commands.select({ from: selection.to, to: selection.to });
     }
   }
 
@@ -162,7 +137,7 @@ export function useAnnotateSelection(scope: TextEditorScope = injectTextEditor()
    * @returns {void} This function does not return any value.
    */
   function annotateBlock(data: { shape: ModelAnnotationShape }): void {
-    const selection: Selection | undefined = tiptap.value?.state.selection;
+    const selection: Range | undefined = editor.value?.state.getSelection();
     const { shape } = data;
 
     if (!selection) {
@@ -171,10 +146,10 @@ export function useAnnotateSelection(scope: TextEditorScope = injectTextEditor()
 
     try {
       isShapeEnabled(shape);
-      validateSelection(selection, shape);
+      editor.value?.state.validateSelection(shape);
 
-      // Needs to be captured since modal opening collapses editor selection
-      const capturedSelection = { from: selection.from, to: selection.to };
+      // Captured, since opening the modal collapses the editor selection
+      const capturedSelection: Range = selection;
 
       const newAnnotationTemplate: Annotation = createAnnotation({ shape });
 
@@ -191,7 +166,7 @@ export function useAnnotateSelection(scope: TextEditorScope = injectTextEditor()
           },
           emits: {
             onSubmit: (editedAnnotationData: Annotation) => {
-              tiptap.value?.commands.addBlockClassification(editedAnnotationData, capturedSelection.from, capturedSelection.to);
+              editor.value?.commands.addAnnotation(editedAnnotationData, capturedSelection);
             },
           },
           onClose: () => destroyModalInstance(instance),
@@ -199,7 +174,7 @@ export function useAnnotateSelection(scope: TextEditorScope = injectTextEditor()
 
         createModalInstance(instance);
       } else {
-        tiptap.value?.commands.addBlockClassification(newAnnotationTemplate, capturedSelection.from, capturedSelection.to);
+        editor.value?.commands.addAnnotation(newAnnotationTemplate, capturedSelection);
       }
     } catch (error: unknown) {
       showAnnotationError(error);

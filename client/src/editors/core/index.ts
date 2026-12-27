@@ -33,8 +33,15 @@ export interface ContentEditorCommands<Annotation = unknown> {
    * @param {ContentSaveResult} result - What the save returned.
    */
   applySaved(changes: ContentChanges<Annotation>, result: ContentSaveResult): boolean;
+  /** Moves the caret behind the annotation, scrolls it into view and ends its highlight. */
+  focusAnnotation(uuid: string): boolean;
   /** Moves the selection to the element with the uuid and scrolls it into view. */
   focusNode(uuid: string): boolean;
+  /** Highlights the annotation, e.g. while its card is hovered, or ends the highlight. */
+  highlightAnnotation(uuid: string, on: boolean): boolean;
+  removeAnnotation(annotation: Annotation): boolean;
+  /** Replaces the annotation's data, found by its uuid. */
+  updateAnnotation(annotation: Annotation): boolean;
   /** Back to the last loaded or saved state, the undo history included. */
   reset(): boolean;
   /** Shows only the annotations of the given shapes. */

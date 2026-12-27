@@ -18,7 +18,6 @@ export {
   type TextEditorState,
 } from "./textEditor";
 export { createExtensions } from "./extensions";
-export { ANNOTATION_DECORATION_KEY } from "./extensions/annotationDecoration";
 
 export { default as StandoffConverter } from "./services/standoffConverter";
 export { default as AnnotationRangeError } from "./utils/errors/annotationRange.error";
@@ -26,14 +25,12 @@ export { default as AnnotationRangeError } from "./utils/errors/annotationRange.
 export {
   annotationToGraph,
   collectBlockClassifications,
-  collectInlineAnnotations,
   getAnnotationRevision,
   graphToAnnotation,
   stampUuid,
   toAnnotation,
 } from "./utils/helper/annotationHelper";
-export { findDecorationBoundariesByUuid, findNodeBoundariesByUuid, findNodePosByUuid } from "./utils/helper/positionHelper";
-export { validateSelection } from "./utils/helper/selectionHelper";
+export { findNodePosByUuid } from "./utils/helper/positionHelper";
 export { resolveSpecialCharacterGroups } from "./utils/helper/specialCharacterHelper";
 export { getSubtreeKeys } from "./utils/helper/structureHelper";
 

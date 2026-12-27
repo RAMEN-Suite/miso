@@ -6,12 +6,11 @@ import EditorAnnotationPreviewCard from "./EditorAnnotationPreviewCard.vue";
 import EditorFilter from "./EditorFilter.vue";
 import { Annotation } from "../models/types.ts";
 import { injectTextEditor } from "../composables/useTextEditor";
-import { collectInlineAnnotations } from "../editors/text/src";
 import { useIsScrolling } from "../composables/useIsScrolling";
 
 type CardCollapseMode = "collapsed" | "expanded";
 
-const { tiptap, selectedShapeRefs } = injectTextEditor();
+const { editor, selectedShapeRefs } = injectTextEditor();
 
 const collapseModeOptions: { value: CardCollapseMode; label: string; icon: string }[] = [
   { value: "collapsed", label: "Show preview", icon: "icon-rows-3" },
@@ -33,15 +32,7 @@ const cardLimit = ref<number>(CARD_BATCH_SIZE);
 /** Scroll container of the card list. */
 const annotationListRef = ref<HTMLElement | null>(null);
 
-const annotationsInSelection = computed<Annotation[]>(() => {
-  if (!tiptap.value?.state.selection) {
-    return [];
-  }
-
-  const { from, to } = tiptap.value.state.selection;
-
-  return [...collectInlineAnnotations(tiptap.value.state, { from, to }).values()];
-});
+const annotationsInSelection = computed<Annotation[]>(() => editor.value?.state.getSelectionAnnotations() ?? []);
 
 /** Annotations in the selection that pass the filter. */
 const filteredAnnotations = computed<Annotation[]>(() =>
@@ -65,7 +56,11 @@ useInfiniteScroll(
 const isScrolling = useIsScrolling(annotationListRef);
 
 watch(
-  () => [tiptap.value?.state.selection.from, tiptap.value?.state.selection.to],
+  () => {
+    const selection = editor.value?.state.getSelection();
+
+    return [selection?.from, selection?.to];
+  },
   () => {
     cardLimit.value = CARD_BATCH_SIZE;
   },

@@ -4,34 +4,35 @@ import {
   EditNode,
   ModelAnnotationShape,
   ModelAttribute,
+  getClassifierRef,
+  getMissingReferences,
   getShapeProperties,
   isEmptyValue,
   referencesOf,
-  useConfigStore,
   validateValue,
 } from "../../external";
 import { isNativeType } from "../../config/constants";
+import type { TextConfigLookups } from "../../config/lookups";
 import { annotationToGraph } from "./annotationHelper";
 import { isContainerParagraph } from "./containerParagraph";
-
-const { getEditorOwnedProperties, getMissingAnnotationReferences, getModelContext, getShapeOfNative } = useConfigStore();
 
 /**
  * Finds the structural nodes whose annotation can't be saved as it is, see {@linkcode getProblems}. Container
  * paragraphs aren't saved, so they are left out (see {@linkcode isContainerParagraph}).
  *
  * @param {Node} doc - The document.
+ * @param {TextConfigLookups} lookups - What the editor reads from the config.
  * @returns {IncompleteStructuralNode[]} The incomplete nodes in document order.
  */
-export function findIncompleteStructuralNodes(doc: Node): IncompleteStructuralNode[] {
+export function findIncompleteStructuralNodes(doc: Node, lookups: TextConfigLookups): IncompleteStructuralNode[] {
   const result: IncompleteStructuralNode[] = [];
 
   doc.descendants((node: Node, _pos: number, parent: Node | null) => {
-    if (isContainerParagraph(node, parent)) {
+    if (isContainerParagraph(node, parent, lookups)) {
       return;
     }
 
-    const problems: string[] = getProblems(node);
+    const problems: string[] = getProblems(node, lookups);
 
     if (problems.length === 0 || !node.attrs.uuid) {
       return;
@@ -54,9 +55,11 @@ export function findIncompleteStructuralNodes(doc: Node): IncompleteStructuralNo
  * since they are taken from the node on save.
  *
  * @param {Node} node - The node.
+ * @param {TextConfigLookups} lookups - What the editor reads from the config.
  * @returns {string[]} The reasons, e.g. `missing attribute value for n`; empty if the node is complete or has no annotation.
  */
-function getProblems(node: Node): string[] {
+function getProblems(node: Node, lookups: TextConfigLookups): string[] {
+  const { context, getEditorOwnedProperties, getShapeOfNative } = lookups;
   const native: string = node.type.name;
   const annotation: DocAnnotation | null | undefined = node.attrs._annotation;
 
@@ -76,7 +79,7 @@ function getProblems(node: Node): string[] {
     .filter((entry: ModelAttribute) => !editorOwned.includes(entry.attribute.name))
     .flatMap((entry: ModelAttribute) => {
       const name: string = entry.attribute.name;
-      const errors: string[] = validateValue(getModelContext(), entry, properties[name]);
+      const errors: string[] = validateValue(context, entry, properties[name]);
 
       if (errors.length === 0) {
         return [];
@@ -89,7 +92,8 @@ function getProblems(node: Node): string[] {
 
   const uuid: string = annotation.node.properties.uuid;
   const references: EditNode[] = uuid ? referencesOf(annotationToGraph({ ...annotation, status: "unchanged" }), uuid) : [];
-  const hasMissingReferences: boolean = getMissingAnnotationReferences(annotation.node, references).length > 0;
+  const referencedRefs: string[] = references.flatMap((reference) => getClassifierRef(context, reference) ?? []);
+  const hasMissingReferences: boolean = getMissingReferences(context, shape, referencedRefs).length > 0;
 
   return hasMissingReferences ? [...propertyProblems, "missing required references"] : propertyProblems;
 }

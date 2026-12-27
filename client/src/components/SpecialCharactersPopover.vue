@@ -5,7 +5,7 @@ import Select from "primevue/select";
 import InputText from "primevue/inputtext";
 import VirtualScroller from "primevue/virtualscroller";
 import { type SpecialCharacter, type SpecialCharacterGroup } from "../editors/text/src";
-import { useTiptapStore } from "../store/tiptap";
+import { injectTextEditor } from "../composables/useTextEditor";
 
 /** How many recently inserted characters are offered above the groups */
 const RECENT_LIMIT = 16 as const;
@@ -34,7 +34,7 @@ const VISIBLE_ROWS = 8 as const;
 /** Id of the "All" option of the group select, which shows the characters of all groups */
 const ALL_GROUPS_ID = "__all__" as const;
 
-const { tiptap, specialCharacterGroups: groups } = useTiptapStore();
+const { editor, specialCharacterGroups: groups } = injectTextEditor();
 
 const popover = useTemplateRef<InstanceType<typeof Popover>>("popover");
 
@@ -126,7 +126,7 @@ function getCodePoints(item: SpecialCharacter): string {
  * @returns {void} This function does not return anything.
  */
 function insert(item: SpecialCharacter): void {
-  const isInserted: boolean = tiptap.value?.chain().focus().insertSpecialCharacter(item.character).run() ?? false;
+  const isInserted: boolean = editor.value?.commands.insertSpecialCharacter(item.character) ?? false;
 
   if (!isInserted) {
     return;

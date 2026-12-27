@@ -1,5 +1,5 @@
-/* Scroll container of the text editor in the editor view. The editor's own styles live in `editors/text`. */
-#editor {
+/* The text editor's own element (its scroll container) in the editor view. The editor's own styles live in `editors/text`. */
+.text-editor {
   overflow-y: auto;
   scrollbar-gutter: stable;
   flex-grow: 1;

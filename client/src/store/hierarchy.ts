@@ -20,7 +20,7 @@ import { cloneDeep } from "../utils/helper/helper";
 import { addExistingNode, toGraphNode } from "../utils/helper/editGraph";
 import { getBaseNodeLabel } from "../utils/helper/modelHelper";
 import { getErrorMessage } from "../utils/helper/error";
-import { useTextPreview } from "../composables/useTextPreview";
+import { getTextPreviewShapeRefs } from "../editors/text/src";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- This is used in the TSDoc as reference, so keep it
 import type HierarchyColumn from "../components/HierarchyColumn.vue";
 
@@ -44,7 +44,6 @@ function createStore() {
     const { api, addToastMessage } = useAppStore();
     const { getAllCollectionAttributes, getHierarchyClassifierRefs, getModelContext } = useConfigStore();
     const { getSmartViewFilters } = useSmartViewsStore();
-    const { getTextPreviewShapeRefs } = useTextPreview();
 
     const levels = ref<Level[]>([]);
     const focus = ref<FocusData | null>(null);
@@ -293,7 +292,7 @@ function createStore() {
 
       const [content, annotations] = await Promise.all([
         api.getContent(uuid, signal),
-        api.getAnnotations(uuid, { shapes: getTextPreviewShapeRefs() }, signal),
+        api.getAnnotations(uuid, { shapes: getTextPreviewShapeRefs(getModelContext()) }, signal),
       ]);
 
       return {

@@ -22,20 +22,9 @@ import {
   createTextPositionSelector,
   familyRefOf,
   shapeRefOf,
-  useConfigStore,
 } from "../external";
+import type { TextConfigLookups } from "../config/lookups";
 import { toDocAnnotation } from "../utils/helper/annotationHelper";
-
-const {
-  isZeroPoint,
-  getAnnotationShape,
-  getNativeType,
-  getShapeOfNative,
-  getAnnotationRepresentation,
-  getAnnotationExtent,
-  getPriority,
-  getEditorOwnedProperties,
-} = useConfigStore();
 
 export default class StandoffConverter {
   // Built-in structural annotations (paragraph, heading, table, ...) — form the TipTap tree.
@@ -59,9 +48,13 @@ export default class StandoffConverter {
    */
   private mergedWhitespace: { start: number; end: number; into: string }[] = [];
 
-  constructor(newStandoffJson: ApiJson, schema: Schema) {
+  // What the converter reads from the model and its config
+  private lookups: TextConfigLookups;
+
+  constructor(newStandoffJson: ApiJson, schema: Schema, lookups: TextConfigLookups) {
     this.standoffJson = newStandoffJson;
     this.schema = schema;
+    this.lookups = lookups;
 
     this.convertStandoffToTipTap();
   }
@@ -257,7 +250,7 @@ export default class StandoffConverter {
 
     // Apply editor attributes (level/colspan/rowspan/role) from the node's value under its project property name.
     // Missing values are left out, so the node's defaults apply (e.g. colspan 1 on cells, no role).
-    for (const { property, attribute } of getEditorOwnedProperties(native)) {
+    for (const { property, attribute } of this.lookups.getEditorOwnedProperties(native)) {
       const value: unknown = annotation.node.properties[property];
 
       if (value !== undefined && value !== null) {
@@ -466,10 +459,10 @@ export default class StandoffConverter {
     }
 
     // Co-equal range: order by priority (higher = more outer / further up the tree)
-    const outerShape: ModelAnnotationShape | undefined = getAnnotationShape(outer.node);
-    const innerShape: ModelAnnotationShape | undefined = getAnnotationShape(inner.node);
-    const outerPrio: number = outerShape ? getPriority(outerShape) : 0;
-    const innerPrio: number = innerShape ? getPriority(innerShape) : 0;
+    const outerShape: ModelAnnotationShape | undefined = this.lookups.getAnnotationShape(outer.node);
+    const innerShape: ModelAnnotationShape | undefined = this.lookups.getAnnotationShape(inner.node);
+    const outerPrio: number = outerShape ? this.lookups.getPriority(outerShape) : 0;
+    const innerPrio: number = innerShape ? this.lookups.getPriority(innerShape) : 0;
 
     if (outerPrio !== innerPrio) {
       return outerPrio > innerPrio;
@@ -533,9 +526,9 @@ export default class StandoffConverter {
     const unconfiguredTypes = new Map<string, string[]>();
 
     for (const a of annotations) {
-      const shape: ModelAnnotationShape | undefined = getAnnotationShape(a.node);
+      const shape: ModelAnnotationShape | undefined = this.lookups.getAnnotationShape(a.node);
       // Annotations without a shape are kept as inline annotations, so their text positions survive
-      const representation: TextAnnotationRepresentation = shape ? getAnnotationRepresentation(shape) : "inline";
+      const representation: TextAnnotationRepresentation = shape ? this.lookups.getAnnotationRepresentation(shape) : "inline";
 
       if (!shape) {
         unconfiguredTypes.set(a.node.properties.type, [
@@ -585,7 +578,7 @@ export default class StandoffConverter {
 
     // Resolve to atom nodes as configured in the custom `ZeroPointAnnotation` extension
     const zeroPointEntries: InlineEntry[] = [...this.inlineAnnotations.values()]
-      .filter((a) => isZeroPoint(a.node) && this.inRange(a, { start, end }))
+      .filter((a) => this.lookups.isZeroPoint(a.node) && this.inRange(a, { start, end }))
       .map((a) => ({
         pos: a.node.properties.selector.start,
         node: {
@@ -719,7 +712,7 @@ export default class StandoffConverter {
 
     const { start, end } = annotation.node.properties.selector;
 
-    if (isZeroPoint(annotation.node) && start !== end) {
+    if (this.lookups.isZeroPoint(annotation.node) && start !== end) {
       return `It is a zero-point annotation, but its start (${start}) differs from its end (${end}).`;
     }
 
@@ -877,10 +870,12 @@ export default class StandoffConverter {
    * @returns {boolean} `true` if the annotation is a structural zero-point, `false` otherwise.
    */
   private isStructuralZeroPoint(annotation: Annotation): boolean {
-    const shape: ModelAnnotationShape | undefined = getAnnotationShape(annotation.node);
+    const shape: ModelAnnotationShape | undefined = this.lookups.getAnnotationShape(annotation.node);
 
     return (
-      shape !== undefined && getAnnotationRepresentation(shape) === "structure" && getAnnotationExtent(shape) === "zeroPoint"
+      shape !== undefined &&
+      this.lookups.getAnnotationRepresentation(shape) === "structure" &&
+      this.lookups.getAnnotationExtent(shape) === "zeroPoint"
     );
   }
 
@@ -904,9 +899,9 @@ export default class StandoffConverter {
    * @returns {NativeType | undefined} The native type, `undefined` if the annotation has no shape mapped to one
    */
   private nativeTypeOf(annotation: Annotation): NativeType | undefined {
-    const shape: ModelAnnotationShape | undefined = getAnnotationShape(annotation.node);
+    const shape: ModelAnnotationShape | undefined = this.lookups.getAnnotationShape(annotation.node);
 
-    return shape ? getNativeType(shape) : undefined;
+    return shape ? this.lookups.getNativeType(shape) : undefined;
   }
 
   // Whether the given native container type may hold a `paragraph` as a direct child.
@@ -1130,7 +1125,7 @@ export default class StandoffConverter {
    */
   private syntheticParagraph(start: number, end: number, content: TiptapNode[]): TiptapNode {
     const uuid: string = crypto.randomUUID();
-    const paragraphShape: ModelAnnotationShape | undefined = getShapeOfNative("paragraph");
+    const paragraphShape: ModelAnnotationShape | undefined = this.lookups.getShapeOfNative("paragraph");
 
     if (!paragraphShape) {
       throw new Error("No annotation shape is mapped to paragraphs.");

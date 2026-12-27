@@ -1,5 +1,6 @@
 import { RAMEN_ELEMENT, RamenModel, AnnotationShapeInput } from "@ramen-suite/core";
-import type { AnnotationShapeConfig } from "../../src/models/types";
+import type { AnnotationShapeConfig, ModelContext } from "../../src/models/types";
+import { createModelContext } from "../../src/utils/helper/modelHelper";
 import { parseMisoConfig, ParsedMisoConfig } from "../../src/schemas/misoConfig.schema";
 import { addNativeShapes } from "./nativeMappings";
 
@@ -64,3 +65,6 @@ export const testFamilyRef: string = built.familyRef;
 
 /** The ref of each annotation shape of {@linkcode testConfig} by its type, e.g. for fixture annotations. */
 export const testShapeRefByType: Readonly<Record<string, string>> = built.shapeRefByType;
+
+/** The model context of {@linkcode testConfig}, for code that takes it directly instead of reading the config store. */
+export const testContext: ModelContext = createModelContext(testConfig.config, testConfig.model);

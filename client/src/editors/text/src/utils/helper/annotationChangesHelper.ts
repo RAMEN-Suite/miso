@@ -13,10 +13,10 @@ import {
   getShapeProperties,
   pruneUnconfiguredProperties,
   shapeRefOf,
-  useConfigStore,
 } from "../../external";
 import { collectInlineAnnotations, collectBlockClassifications, stampUuid, toAnnotation } from "./annotationHelper";
 import { createIndexMapBuilder } from "./indexMapHelper";
+import type { TextConfigLookups } from "../../config/lookups";
 import { isContainerParagraph } from "./containerParagraph";
 
 /** The annotations of the last saved state, keyed by uuid. */
@@ -40,10 +40,10 @@ interface InitialAnnotations {
  *
  * @param {EditorState} state - The current editor state.
  * @param {InitialAnnotations} initial - The inline and structural annotations of the last saved state.
+ * @param {TextConfigLookups} lookups - What the editor reads from the config.
  */
-export function createAnnotationChangeCollector(state: EditorState, initial: InitialAnnotations) {
-  const { getAnnotationNodeProperties, getAnnotationShape, getEditorOwnedProperties, getNativeType, getShapeOfNative } =
-    useConfigStore();
+export function createAnnotationChangeCollector(state: EditorState, initial: InitialAnnotations, lookups: TextConfigLookups) {
+  const { getAnnotationNodeProperties, getAnnotationShape, getEditorOwnedProperties, getNativeType, getShapeOfNative } = lookups;
 
   /**
    * Collects and returns the properties a structural annotation node is saved with.
@@ -258,7 +258,7 @@ export function createAnnotationChangeCollector(state: EditorState, initial: Ini
     const containerUuids = new Set<string>();
 
     state.doc.descendants((node: DocNode, _pos: number, parent: DocNode | null) => {
-      if (isContainerParagraph(node, parent)) {
+      if (isContainerParagraph(node, parent, lookups)) {
         containerUuids.add(node.attrs.uuid);
       } else if (isStructureElement(node)) {
         docNodes.set(node.attrs.uuid, node);

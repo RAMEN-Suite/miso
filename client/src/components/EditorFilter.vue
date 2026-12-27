@@ -1,7 +1,6 @@
 <script lang="ts" setup>
-import { ref, useTemplateRef } from "vue";
-import { useFilterStore } from "../store/filter";
-import { useConfigStore } from "../store/config";
+import { computed, ref, useTemplateRef } from "vue";
+import { injectTextEditor } from "../composables/useTextEditor";
 import { capitalize } from "../utils/helper/helper";
 import type { ModelAnnotationShape } from "../models/types";
 import { shapeRefOf } from "../utils/helper/modelHelper";
@@ -10,8 +9,9 @@ import Button from "primevue/button";
 import Checkbox from "primevue/checkbox";
 import Popover from "primevue/popover";
 
-const { areAllOptionsSelected, selectedOptions, selectAllOptions, toggleOptions } = useFilterStore();
-const { annotationShapesByGroup, hasAnnotationGroups } = useConfigStore();
+const { areAllShapesSelected, selectedShapeRefs, shapes: editorShapes, selectAllShapes, toggleShapes } = injectTextEditor();
+const annotationShapesByGroup = computed(() => editorShapes.value.inlineByGroup);
+const hasAnnotationGroups = computed<boolean>(() => editorShapes.value.hasGroups);
 
 const popover = useTemplateRef<InstanceType<typeof Popover>>("popover");
 
@@ -25,7 +25,7 @@ const collapsedCategories = ref<Set<string>>(new Set());
  * @returns {number} The number of selected shapes.
  */
 function getSelectedCount(shapes: ModelAnnotationShape[]): number {
-  return shapes.filter((shape) => selectedOptions.value.includes(shapeRefOf(shape))).length;
+  return shapes.filter((shape) => selectedShapeRefs.value.includes(shapeRefOf(shape))).length;
 }
 
 /**
@@ -89,10 +89,10 @@ function togglePopover(event: Event): void {
         size="small"
         severity="secondary"
         outlined
-        :title="areAllOptionsSelected ? 'Filter annotation types' : 'Filter annotation types'"
+        :title="areAllShapesSelected ? 'Filter annotation types' : 'Filter annotation types'"
         @click="togglePopover"
       />
-      <span v-if="!areAllOptionsSelected" class="changed-dot" aria-hidden="true"></span>
+      <span v-if="!areAllShapesSelected" class="changed-dot" aria-hidden="true"></span>
     </div>
     <Popover ref="popover">
       <div class="filter-panel flex flex-col gap-2">
@@ -111,7 +111,7 @@ function togglePopover(event: Event): void {
                   :input-id="`filter-category-${category}`"
                   binary
                   size="small"
-                  @update:model-value="toggleOptions(shapes.map(shapeRefOf))"
+                  @update:model-value="toggleShapes(shapes.map(shapeRefOf))"
                 />
                 <span class="category-name truncate">
                   {{ capitalize(category) }}
@@ -138,7 +138,7 @@ function togglePopover(event: Event): void {
                 class="row option flex items-center gap-2"
               >
                 <Checkbox
-                  v-model="selectedOptions"
+                  v-model="selectedShapeRefs"
                   :input-id="`filter-type-${shapeRefOf(shape)}`"
                   :value="shapeRefOf(shape)"
                   size="small"
@@ -155,11 +155,11 @@ function togglePopover(event: Event): void {
           <button
             type="button"
             class="action-link flex items-center gap-1"
-            :title="areAllOptionsSelected ? 'Deselect all types' : 'Select all types'"
-            @click="selectAllOptions"
+            :title="areAllShapesSelected ? 'Deselect all types' : 'Select all types'"
+            @click="selectAllShapes"
           >
-            <i :class="areAllOptionsSelected ? 'icon-x' : 'icon-check'" aria-hidden="true"></i>
-            {{ areAllOptionsSelected ? "Deselect all" : "Select all" }}
+            <i :class="areAllShapesSelected ? 'icon-x' : 'icon-check'" aria-hidden="true"></i>
+            {{ areAllShapesSelected ? "Deselect all" : "Select all" }}
           </button>
         </div>
       </div>

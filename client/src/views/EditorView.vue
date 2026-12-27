@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { ComputedRef, computed, nextTick, onUnmounted, ref, watch } from "vue";
+import { ComputedRef, computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import { RouteLocationNormalizedLoaded, useRoute, useRouter, onBeforeRouteUpdate, onBeforeRouteLeave } from "vue-router";
-import { EditorContent } from "@tiptap/vue-3";
 import ConfirmDialog from "primevue/confirmdialog";
 import { useConfirm } from "primevue/useconfirm";
 import type { ConfirmationOptions } from "primevue/confirmationoptions";
@@ -15,40 +14,29 @@ import EditorResizer from "../components/EditorResizer.vue";
 import BlockClassificationLines from "../components/BlockClassificationLines.vue";
 import EditorMetadata from "../components/EditorMetadata.vue";
 import LoadingSpinner from "../components/LoadingSpinner.vue";
-import { Annotation, ContentNode, EditGraph, Fingerprint, ModelAttribute, WriteResponse } from "../models/types.ts";
+import { Annotation, ContentNode, Fingerprint, ModelAttribute } from "../models/types.ts";
 import { useTextStore } from "../store/text.ts";
 import { useAppStore } from "../store/app.ts";
 import PageOverlay from "../components/PageOverlay.vue";
-import { useTiptapStore } from "../store/tiptap.ts";
+import { useTextEditor } from "../composables/useTextEditor.ts";
 import EditorAnnotationButtonPane from "../components/EditorAnnotationButtonPane.vue";
-import { Node as DocNode } from "@tiptap/pm/model";
 import { useConfigStore } from "../store/config.ts";
 import EditorToC from "../components/EditorToC.vue";
 import { cloneDeep } from "../utils/helper/helper.ts";
 import { getErrorMessage } from "../utils/helper/error.ts";
 import AppError from "../errors/app.error.ts";
+import type { SaveProblem } from "../editors/core";
 import {
   PARSE_ISSUE_CODE,
   type ParseIssueCode,
-  type IncompleteStructuralNode,
   type StandoffParseIssue,
-  createAnnotationChangeCollector,
-  findNodePosByUuid,
-  normalizeAnnotation,
+  type TextEditor,
+  type TextEditorRequest,
 } from "../editors/text/src";
-import { isNativeType } from "../editors/text/src/config/constants";
-import { toContentSaveGraph } from "../utils/helper/writePayload.ts";
-import { stampFingerprints } from "../utils/helper/editGraph.ts";
-import {
-  getClassifierRef,
-  getMediumAttributeName,
-  getSystemAttributes,
-  isVisible,
-  validateValue,
-} from "../utils/helper/modelHelper.ts";
+import { getMediumAttributeName, isVisible } from "../utils/helper/modelHelper.ts";
+import { findInvalidAttributes, saveContent, takeModifiedAt } from "../services/contentSave.ts";
 import { useEditStructuralAnnotation } from "../composables/useEditStructuralAnnotation.ts";
 import { useAnnotateSelection } from "../composables/useAnnotateSelection.ts";
-import { Editor } from "@tiptap/core";
 
 interface SidebarConfig {
   isCollapsed: boolean;
@@ -66,23 +54,22 @@ let loadController: AbortController | null = null;
 /** Fingerprints of the Content and its annotations as last loaded or saved, by uuid. The editor's copies can be stale. */
 const fingerprints = new Map<string, Fingerprint>();
 
-const {
-  initialStructuralAnnotations,
-  initialAnnotations,
-  tiptap,
-  destroyTiptap,
-  hasUnsavedChanges,
-  incompleteStructuralNodes,
-  initializeTiptap,
-  resetToInitialState,
-  setNewInitialState,
-} = useTiptapStore();
+const textEditorScope = useTextEditor();
+const { editor: textEditor } = textEditorScope;
 
-const { getContentAttributes, getShapeOfNative, getModelContext } = useConfigStore();
-const { openStructuralAnnotationEditor } = useEditStructuralAnnotation();
-const { annotateByShapeRef } = useAnnotateSelection();
+const { getContentAttributes, getModelContext } = useConfigStore();
+// The scope is passed, since a component can't inject what it provides itself
+const { openStructuralAnnotationEditor } = useEditStructuralAnnotation(textEditorScope);
+const { annotateByShapeRef } = useAnnotateSelection(textEditorScope);
 
-onUnmounted(() => destroyTiptap());
+const editorHost = useTemplateRef<HTMLElement>("editorHost");
+
+// The host is rendered once loading has finished, the editor of another text replaces the current one
+watch([textEditor, editorHost], ([editor, host]) => {
+  if (editor && host) {
+    editor.mount(host);
+  }
+});
 
 onBeforeRouteUpdate(() => preventUserFromRouteLeaving());
 onBeforeRouteLeave(() => preventUserFromRouteLeaving());
@@ -164,241 +151,67 @@ const PARSE_ISSUE_CONSEQUENCES: Record<ParseIssueCode, string> = {
 /** The parse errors of the current document, displayed in the parse error dialog. */
 const parseErrors = ref<StandoffParseIssue[]>([]);
 
-/** Why the document can't be saved, `undefined` if it can. Parse errors that saving would turn into wrong data block it. */
-const saveBlockedReason = computed<string | undefined>(() => {
-  if (parseErrors.value.some((e) => e.code === PARSE_ISSUE_CODE.STRUCTURE_DROPPED)) {
-    return "Saving is disabled, since some structure elements don't fit into the document structure.";
-  } else if (parseErrors.value.some((e) => e.code === PARSE_ISSUE_CODE.SELECTOR_INVALID)) {
-    return "Saving is disabled, since some annotations have no valid position in the text.";
-  } else if (parseErrors.value.some((e) => e.code === PARSE_ISSUE_CODE.TEXT_MISMATCH)) {
-    return "Saving is disabled, since the displayed text differs from the saved text.";
-  }
-
-  return undefined;
-});
+/** Why the document can't be saved, `undefined` if it can. */
+const saveBlockedReason = computed<string | undefined>(() => textEditor.value?.state.saveBlockedReason);
 
 /** The consequences of the current parse errors, one per kind of error. */
 const parseErrorConsequences = computed<string[]>(() =>
   [...new Set(parseErrors.value.map((e) => e.code))].map((code) => PARSE_ISSUE_CONSEQUENCES[code]),
 );
 
-/**
- * Sets the Content's MODIFIED_AT attribute to the time the server stamped on the save, which the write response only
- * carries as `stampedAt`.
- *
- * @param {ContentNode} content - The Content.
- * @param {string} stampedAt - The time of the save.
- * @returns {void} This function does not return any value.
- */
-function takeModifiedAt(content: ContentNode, stampedAt: string): void {
-  const context = getModelContext();
-  const classifierRef: string | null = getClassifierRef(context, content);
-  const name: string | undefined = classifierRef
-    ? getSystemAttributes(context, classifierRef).MODIFIED_AT?.attribute.name
-    : undefined;
-
-  if (name) {
-    (content.properties as unknown as Record<string, unknown>)[name] = stampedAt;
-  }
-}
-
-function cleanUpAfterSave(
-  updatedText: ContentNode,
-  updatedAnnotations: { annotations: Annotation[]; structureElements: Annotation[] },
-  deletedOrphans: string[],
-): void {
-  initialText.value = cloneDeep(updatedText);
-
-  // Only the text itself, so metadata edited during the save stays an unsaved change
-  if (text.value) {
-    text.value.properties.text = updatedText.properties.text;
-  }
-
-  const savedAnnotations: Map<string, Annotation> = cleanUpAnnotations(
-    updatedAnnotations.annotations,
-    initialAnnotations.value,
-    deletedOrphans,
-  );
-  const savedStructuralAnnotations: Map<string, Annotation> = cleanUpAnnotations(
-    updatedAnnotations.structureElements,
-    initialStructuralAnnotations.value,
-    deletedOrphans,
-  );
-
-  // Needs to happen before the new initial state is set, since the document is part of it. Range annotations are
-  // updated in their decorations, zero-points and structural annotations in the document.
-  tiptap.value?.commands.applySavedAnnotations(savedAnnotations);
-  tiptap.value?.commands.applySavedDocAnnotations(savedStructuralAnnotations, deletedOrphans);
-
-  setNewInitialState();
-}
-
-/**
- * Updates the initial annotations to the saved state.
- *
- * @param {Annotation[]} updatedAnnotations - The saved annotations, including the deleted ones.
- * @param {Map<string, Annotation> | undefined} initial - The initial annotations of the same kind, changed in place.
- * @param {string[]} deletedOrphans - uuids of the annotations the server deleted as orphans.
- * @returns {Map<string, Annotation>} The saved (not deleted) annotations by uuid, to be written back into the editor.
- */
-function cleanUpAnnotations(
-  updatedAnnotations: Annotation[],
-  initial: Map<string, Annotation> | undefined,
-  deletedOrphans: string[],
-): Map<string, Annotation> {
-  const saved = new Map<string, Annotation>();
-
-  updatedAnnotations.forEach((annotation: Annotation) => {
-    const uuid: string = annotation.node.properties.uuid;
-
-    if (annotation.status === "deleted") {
-      initial?.delete(uuid);
-    } else {
-      // Two separate clones, since the editor takes over the annotation object itself
-      initial?.set(uuid, normalizeAnnotation(annotation, deletedOrphans));
-      saved.set(uuid, normalizeAnnotation(annotation, deletedOrphans));
-    }
-  });
-
-  return saved;
-}
-
-/**
- * Checks that no structural annotation (paragraph, line break, ...) lacks required or valid values, since the server
- * would reject the whole save. Otherwise names them in a toast and moves the caret to the first one.
- *
- * @returns {boolean} `true` if all structural annotations can be saved.
- */
-function checkStructuralAnnotations(): boolean {
-  const incomplete: IncompleteStructuralNode[] = incompleteStructuralNodes.value;
-
-  if (incomplete.length === 0) {
-    return true;
-  }
-
-  console.warn(
-    "Structure elements with missing or invalid values:",
-    incomplete.map(({ type, uuid, problems }) => `${type} ${uuid}: ${problems.join(", ")}`),
-  );
-
-  const types: string = [...new Set(incomplete.map(({ type }) => type))].join(", ");
-
-  addToastMessage({
-    severity: "warn",
-    summary: "Missing values",
-    detail: `${incomplete.length} structure element(s) (${types}) lack required or valid values. Please fill them in before saving.`,
-    life: 5000,
-  });
-
-  const pos: number | null = tiptap.value ? findNodePosByUuid(tiptap.value.state.doc, incomplete[0].uuid) : null;
-
-  if (tiptap.value && pos !== null) {
-    tiptap.value.chain().focus().setTextSelection(pos).scrollIntoView().run();
-  }
-
-  return false;
-}
-
-function getEmptyNodes(): DocNode[] {
-  const emptyNodes: DocNode[] = [];
-
-  // An empty text is saved without blocks, ProseMirror's placeholder paragraph isn't one
-  if (!tiptap.value || tiptap.value.state.doc.textContent === "") {
-    return emptyNodes;
-  }
-
-  tiptap.value.state.doc.descendants((node: DocNode) => {
-    if (node.isInline) {
-      return false;
-    }
-
-    if (!node.isText && node.textContent === "") {
-      emptyNodes.push(node);
-      return false;
-    }
-  });
-
-  return emptyNodes;
-}
-
 async function handleSaveChanges(): Promise<void> {
-  if (asyncOperationRunning.value || saveBlockedReason.value || !tiptap.value || !text.value) {
+  const editor: TextEditor | null = textEditor.value;
+
+  if (asyncOperationRunning.value || saveBlockedReason.value || !editor || !text.value) {
     return;
   }
 
-  const nodesWithoutChildrenOrText = getEmptyNodes();
-  const joined: string = nodesWithoutChildrenOrText
-    .map((n) => (isNativeType(n.type.name) ? getShapeOfNative(n.type.name)?.type : undefined) ?? n.type.name)
-    .join(",");
+  const [problem]: SaveProblem[] = editor.state.getSaveProblems();
 
-  if (nodesWithoutChildrenOrText.length > 0) {
-    console.warn("Some nodes have no text: ", joined);
-
-    addToastMessage({
-      severity: "warn",
-      summary: "Empty structure elements",
-      detail: "Some structure elements contain no text. Please delete them or add text: " + joined,
-      life: 3000,
-    });
-
+  if (problem) {
+    showSaveProblem(editor, problem);
     return;
   }
 
-  if (!checkStructuralAnnotations() || !checkProperties(text.value)) {
+  if (!checkProperties(text.value)) {
     return;
   }
 
   asyncOperationRunning.value = true;
-
-  // Keep editor instance in this variable.
-  const editor: Editor = tiptap.value;
-
-  editor.setEditable(false, false);
+  editor.setEditable(false);
 
   try {
-    // Inside the try, so a conversion error aborts the save with a message
-    const affectedAnnotations = createAnnotationChangeCollector(tiptap.value.state, {
-      annotations: initialAnnotations.value,
-      structuralAnnotations: initialStructuralAnnotations.value,
-    }).collectAnnotationChanges();
+    const { content, stampedAt } = await saveContent(editor, text.value, { api, context: getModelContext(), fingerprints });
 
-    const { structureElements, annotations } = affectedAnnotations;
+    initialText.value = cloneDeep(content);
 
-    // All properties, since the save replaces the stored ones
-    const savedContent: ContentNode = {
-      properties: {
-        ...cloneDeep(text.value.properties),
-        text: tiptap.value.state.doc.textContent,
-      },
-      nodeLabels: [...text.value.nodeLabels],
-      classifierRef: text.value.classifierRef,
-      // Read-time counts, kept for the metadata panel; writes ignore them
-      meta: text.value.meta,
-    };
-
-    const graph: EditGraph = toContentSaveGraph(getModelContext(), savedContent, [...structureElements, ...annotations]);
-
-    stampFingerprints(graph, fingerprints);
-
-    const result: WriteResponse = await api.saveGraph(graph);
-
-    Object.entries(result.fingerprints).forEach(([uuid, fingerprint]) => fingerprints.set(uuid, fingerprint));
-    takeModifiedAt(savedContent, result.stampedAt);
-
+    // Only the text itself, so metadata edited during the save stays an unsaved change
     if (text.value) {
-      takeModifiedAt(text.value, result.stampedAt);
+      text.value.properties.text = content.properties.text;
+      takeModifiedAt(getModelContext(), text.value, stampedAt);
     }
-
-    // Update all initial values: Annotations, structuralAnnotations and text
-    cleanUpAfterSave(savedContent, affectedAnnotations, result.deletedOrphans);
 
     showMessage("success");
   } catch (error: unknown) {
     showMessage("error", getErrorMessage(error, "The changes could not be saved."));
     console.error("Error updating text:", error);
   } finally {
-    editor.setEditable(true, false);
+    editor.setEditable(true);
     asyncOperationRunning.value = false;
+  }
+}
+
+/**
+ * Opens what the editor asks for: the form of a line break or the annotation of the selection.
+ *
+ * @param {TextEditorRequest} request - The editor's request.
+ * @returns {void} This function does not return any value.
+ */
+function handleEditorRequest(request: TextEditorRequest): void {
+  if (request.type === "editLineBreak") {
+    openStructuralAnnotationEditor(request.uuid);
+  } else {
+    annotateByShapeRef(request.shapeRef);
   }
 }
 
@@ -409,7 +222,7 @@ function handleCancelChanges(): void {
 
   text.value = cloneDeep(initialText.value);
 
-  resetToInitialState();
+  textEditor.value?.commands.reset();
 }
 
 function toggleSidebar(position: "left" | "right", wasCollapsed: boolean): void {
@@ -490,6 +303,23 @@ function showParseIssues(issues: StandoffParseIssue[]): void {
   }
 }
 
+/**
+ * Names a problem that prevents saving in a toast and moves the caret to the first affected element.
+ *
+ * @param {TextEditor} editor - The editor of the text.
+ * @param {SaveProblem} problem - The problem.
+ * @returns {void} This function does not return any value.
+ */
+function showSaveProblem(editor: TextEditor, problem: SaveProblem): void {
+  console.warn(`${problem.summary}:`, problem.details);
+
+  addToastMessage({ severity: "warn", summary: problem.summary, detail: problem.message, life: 5000 });
+
+  if (problem.target) {
+    editor.commands.focusNode(problem.target);
+  }
+}
+
 function showMessage(result: "success" | "error", detail: string = "") {
   addToastMessage({
     severity: result,
@@ -506,9 +336,7 @@ function showMessage(result: "success" | "error", detail: string = "") {
  * @returns {boolean} Whether all properties are valid.
  */
 function checkProperties(content: ContentNode): boolean {
-  const invalidFields: ModelAttribute[] = propertyFields.value.filter(
-    (field) => validateValue(getModelContext(), field, content.properties[field.attribute.name]).length > 0,
-  );
+  const invalidFields: ModelAttribute[] = findInvalidAttributes(getModelContext(), propertyFields.value, content);
 
   if (invalidFields.length > 0) {
     addToastMessage({
@@ -528,7 +356,7 @@ function checkProperties(content: ContentNode): boolean {
  * @returns {boolean} Whether there are unsaved changes.
  */
 function hasUnsavedEditorChanges(): boolean {
-  return hasUnsavedChanges() || hasUnsavedPropertyChanges();
+  return (textEditor.value?.state.isDirty() ?? false) || hasUnsavedPropertyChanges();
 }
 
 /**
@@ -621,10 +449,7 @@ watch(
 
       const standoffObject = { text: text.value.properties.text, annotations: fetchedAnnotations };
 
-      parseIssues = initializeTiptap(text.value, standoffObject, {
-        onHardBreakMarkerClick: openStructuralAnnotationEditor,
-        onAnnotationShortcut: annotateByShapeRef,
-      });
+      parseIssues = textEditorScope.load(text.value, standoffObject, handleEditorRequest);
     } catch (error: unknown) {
       if (signal.aborted) {
         return;
@@ -706,15 +531,15 @@ watch(
       <EditorAnnotationButtonPane />
       <BlockClassificationLines />
 
-      <editor-content v-if="tiptap" id="editor" :editor="tiptap" spellcheck="false" />
+      <div ref="editorHost" class="flex grow min-h-0" />
 
       <EditorActionButtonsPane
         :disabled="asyncOperationRunning"
         :save-blocked-reason="saveBlockedReason"
         @save="handleSaveChanges"
         @cancel="handleCancelChanges"
-        @log-json="console.log(tiptap?.state.doc)"
-        @log-text="console.log(tiptap?.state.doc.textContent)"
+        @log-json="console.log(textEditor?.state.getDocumentJson())"
+        @log-text="console.log(textEditor?.state.getText())"
       />
     </section>
     <EditorResizer

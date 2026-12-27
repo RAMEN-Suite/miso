@@ -1,11 +1,7 @@
 import { Node, Schema } from "@tiptap/pm/model";
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 
-vi.mock("../../../../../src/editors/text/src/external", () => ({
-  useConfigStore: () => ({ getShapeOfNative: () => undefined }),
-}));
-
-const { getBlockKeysBetween } = await import("../../../../../src/editors/text/src/utils/helper/structureHelper");
+import { getBlockKeysBetween } from "../../../../../src/editors/text/src/utils/helper/structureHelper";
 
 const schema = new Schema({
   nodes: {

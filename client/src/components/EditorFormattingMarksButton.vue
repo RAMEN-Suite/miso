@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import Button from "primevue/button";
-import { useEditorSettingsStore } from "../store/editorSettings";
+import { injectTextEditor } from "../composables/useTextEditor";
 
-const { settings } = useEditorSettingsStore();
+const { displaySettings: settings } = injectTextEditor();
 
 function handleClick(): void {
   settings.value.documentStructures = !settings.value.documentStructures;

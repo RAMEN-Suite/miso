@@ -1,19 +1,24 @@
 import { UniqueID, type UniqueIDOptions } from "@tiptap/extension-unique-id";
 import { EditorState, Plugin, PluginKey, Transaction } from "@tiptap/pm/state";
 import { Node } from "@tiptap/pm/model";
-import { ModelAnnotationShape, shapeRefOf, useConfigStore } from "../external";
+import { ModelAnnotationShape, shapeRefOf } from "../external";
 import { createDefaultDocAnnotation } from "../utils/helper/annotationHelper";
 import { isNativeType } from "../config/constants";
+import { type TextConfigLookups } from "../config/lookups";
 
-const { getShapeOfNative } = useConfigStore();
+interface UniqueIDWithReuseCheckOptions extends UniqueIDOptions {
+  /** The editor's config lookups, for the annotation shapes mapped to node types */
+  lookups: TextConfigLookups;
+}
 
 /**
  * The ref of the annotation shape mapped to the node's type, or the type name for nodes without a shape.
  *
  * @param {Node} node - The node.
+ * @param {TextConfigLookups} lookups - The editor's config lookups.
  * @returns {string} The shape ref or type name.
  */
-function shapeKeyOf(node: Node): string {
+function shapeKeyOf(node: Node, { getShapeOfNative }: TextConfigLookups): string {
   const native: string = node.type.name;
   const shape: ModelAnnotationShape | undefined = isNativeType(native) ? getShapeOfNative(native) : undefined;
 
@@ -30,20 +35,20 @@ function shapeKeyOf(node: Node): string {
  * @param {readonly Transaction[]} transactions - The transactions that were just applied.
  * @param {EditorState} oldState - The state before the transactions.
  * @param {EditorState} newState - The state after the transactions.
- * @param {UniqueIDOptions} options - The options of the UniqueID extension (id attribute and generator).
+ * @param {UniqueIDWithReuseCheckOptions} options - The options of the extension (id attribute, generator and lookups).
  * @returns {Transaction | null} A transaction fixing the reused ids, or `null` if there are none.
  */
 function fixReusedIds(
   transactions: readonly Transaction[],
   oldState: EditorState,
   newState: EditorState,
-  options: UniqueIDOptions,
+  options: UniqueIDWithReuseCheckOptions,
 ): Transaction | null {
   if (!transactions.some((transaction) => transaction.docChanged)) {
     return null;
   }
 
-  const { attributeName, generateID } = options;
+  const { attributeName, generateID, lookups } = options;
   const { tr } = newState;
   const seen = new Set<unknown>();
   const oldShapeKeys = new Map<unknown, string>();
@@ -52,7 +57,7 @@ function fixReusedIds(
     const id: unknown = node.attrs[attributeName] ?? null;
 
     if (id !== null) {
-      oldShapeKeys.set(id, shapeKeyOf(node));
+      oldShapeKeys.set(id, shapeKeyOf(node, lookups));
     }
   });
 
@@ -64,7 +69,7 @@ function fixReusedIds(
     }
 
     const isDuplicate: boolean = seen.has(id);
-    const hasNewShape: boolean = oldShapeKeys.has(id) && oldShapeKeys.get(id) !== shapeKeyOf(node);
+    const hasNewShape: boolean = oldShapeKeys.has(id) && oldShapeKeys.get(id) !== shapeKeyOf(node, lookups);
 
     seen.add(id);
 
@@ -74,7 +79,7 @@ function fixReusedIds(
 
     // The annotation belongs to the original (or to the old shape), so the node gets a new one
     const native: string = node.type.name;
-    const shape: ModelAnnotationShape | undefined = isNativeType(native) ? getShapeOfNative(native) : undefined;
+    const shape: ModelAnnotationShape | undefined = isNativeType(native) ? lookups.getShapeOfNative(native) : undefined;
     const newAnnotation = shape ? { _annotation: createDefaultDocAnnotation(shape) } : {};
 
     tr.setNodeMarkup(pos, undefined, {
@@ -93,9 +98,9 @@ function fixReusedIds(
  * `splitCell` (prosemirror-tables copies all attributes of the original cell). And converting a node to another type
  * keeps all its attributes.
  */
-export const UniqueIDWithReuseCheck = UniqueID.extend({
+export const UniqueIDWithReuseCheck = UniqueID.extend<UniqueIDWithReuseCheckOptions>({
   addProseMirrorPlugins() {
-    const options: UniqueIDOptions = this.options;
+    const options: UniqueIDWithReuseCheckOptions = this.options;
 
     return [
       ...(this.parent?.() ?? []),

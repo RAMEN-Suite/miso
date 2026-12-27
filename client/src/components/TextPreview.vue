@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, toRaw, useTemplateRef } from "vue";
+import { computed, ref, toRaw, useTemplateRef, watch } from "vue";
 import { useResizeObserver } from "@vueuse/core";
 import { Annotation } from "../models/types";
-import { TextPreview, useTextPreview } from "../composables/useTextPreview";
-import TextPreviewNode from "./TextPreviewNode.vue";
+import { type TextPreview, createTextPreview } from "../editors/text/src";
+import { useConfigStore } from "../store/config";
 
 /**
  * Read-only preview of the beginning of a text, showing its structure (paragraphs, headings, lists, tables, line
@@ -24,7 +24,7 @@ const props = withDefaults(
   { maxLength: 3000 },
 );
 
-const { createTextPreview } = useTextPreview();
+const { getModelContext } = useConfigStore();
 
 const viewportElement = useTemplateRef<HTMLDivElement>("viewport");
 const documentElement = useTemplateRef<HTMLDivElement>("document");
@@ -33,13 +33,17 @@ const documentElement = useTemplateRef<HTMLDivElement>("document");
 const isOverflowing = ref<boolean>(false);
 
 // Raw, so filtering thousands of annotations doesn't create a reactive proxy for each of them
-const preview = computed<TextPreview>(() => createTextPreview(props.text, toRaw(props.annotations), props.maxLength));
+const preview = computed<TextPreview>(() =>
+  createTextPreview({ text: props.text, annotations: toRaw(props.annotations) }, props.maxLength, getModelContext()),
+);
 
 /** Whether only a part of the text is visible, either cut by the length limit or clipped by the available height. */
 const isCut = computed<boolean>(() => preview.value.isTruncated || isOverflowing.value);
 
 // Both: the viewport changes with the pane size, the document with the shown text
 useResizeObserver([viewportElement, documentElement], updateOverflow);
+
+watch([preview, documentElement], ([{ element }, container]) => container?.replaceChildren(element), { immediate: true });
 
 /**
  * Checks whether the rendered document fits into the visible area.
@@ -56,9 +60,7 @@ function updateOverflow(): void {
 <template>
   <div class="text-preview">
     <div ref="viewport" class="viewport" :class="{ cut: isCut }">
-      <div ref="document" class="tiptap-editor-pane">
-        <TextPreviewNode v-for="(child, index) in preview.document.content" :key="index" :node="child" />
-      </div>
+      <div ref="document" class="document" />
     </div>
   </div>
 </template>
@@ -78,7 +80,7 @@ function updateOverflow(): void {
 }
 
 /* Like the editor (ProseMirror), so unannotated line breaks and spaces in the text stay visible */
-.tiptap-editor-pane {
+.document {
   min-height: 0;
   font-size: 0.875rem;
   white-space: pre-wrap;

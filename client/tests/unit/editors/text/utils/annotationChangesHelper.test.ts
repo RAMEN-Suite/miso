@@ -1,19 +1,21 @@
 import { getSchema } from "@tiptap/core";
 import { EditorState } from "@tiptap/pm/state";
 import { beforeAll, describe, expect, test } from "vitest";
-import { StandoffConverter, createAnnotationChangeCollector, createExtensions } from "../../../../../src/editors/text/src";
+import { StandoffConverter, createExtensions } from "../../../../../src/editors/text/src";
+import { createAnnotationChangeCollector } from "../../../../../src/editors/text/src/utils/helper/annotationChangesHelper";
 import { ApiJson } from "../../../../../src/editors/text/src/models/types";
 import { Annotation } from "../../../../../src/models/types";
-import { useConfigStore } from "../../../../../src/store/config";
-import { testConfig } from "../../../../fixtures/config";
+import { createConfigLookups, type TextConfigLookups } from "../../../../../src/editors/text/src/config/lookups";
+import { testContext } from "../../../../fixtures/config";
 import { twoParagraphs } from "../../../../fixtures/standoff";
 
 let schema: ReturnType<typeof getSchema>;
+let lookups: TextConfigLookups;
 
 // The schema after the config, since the structural nodes only get their `_annotation` attribute for configured shapes
 beforeAll(() => {
-  useConfigStore().initializeConfig(testConfig);
-  schema = getSchema(createExtensions({ getAppearance: () => undefined }));
+  lookups = createConfigLookups(testContext);
+  schema = getSchema(createExtensions({ lookups }));
 });
 
 /**
@@ -23,10 +25,10 @@ beforeAll(() => {
  * @returns {Annotation[]} The structural annotations of the save.
  */
 function collectStructureElements(doc: ApiJson): Annotation[] {
-  const { tipTapJson, annotations, structuralAnnotations } = new StandoffConverter(doc, schema).getData();
+  const { tipTapJson, annotations, structuralAnnotations } = new StandoffConverter(doc, schema, lookups).getData();
   const state: EditorState = EditorState.create({ schema, doc: schema.nodeFromJSON(tipTapJson) });
 
-  return createAnnotationChangeCollector(state, { annotations, structuralAnnotations }).collectAnnotationChanges()
+  return createAnnotationChangeCollector(state, { annotations, structuralAnnotations }, lookups).collectAnnotationChanges()
     .structureElements;
 }
 

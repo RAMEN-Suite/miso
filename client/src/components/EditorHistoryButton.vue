@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, ComputedRef } from "vue";
 import Button from "primevue/button";
-import { useTiptapStore } from "../store/tiptap";
+import { injectTextEditor } from "../composables/useTextEditor";
 
-const { tiptap } = useTiptapStore();
+const { editor } = injectTextEditor();
 
 const props = defineProps<{ action: "undo" | "redo" }>();
 
@@ -11,9 +11,9 @@ const title: ComputedRef<string> = computed(() => (props.action === "undo" ? "Un
 
 function handleClick(): void {
   if (props.action === "undo") {
-    tiptap.value?.commands.undo();
+    editor.value?.commands.undo();
   } else {
-    tiptap.value?.commands.redo();
+    editor.value?.commands.redo();
   }
 }
 </script>

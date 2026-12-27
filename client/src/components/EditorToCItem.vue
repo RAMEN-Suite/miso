@@ -3,7 +3,7 @@ import { computed, onMounted, useTemplateRef, watch } from "vue";
 import Button from "primevue/button";
 import { type ToCItem, getSubtreeKeys } from "../editors/text/src";
 import { ellipsize } from "../utils/helper/helper.ts";
-import { useTiptapStore } from "../store/tiptap";
+import { injectTextEditor } from "../composables/useTextEditor";
 
 // Unchanged items keep their identity across transactions (see buildDocChildren), so Vue skips re-rendering
 // them: a row only re-renders when its own item changes or its key is toggled in the reactive `expandedKeys`.
@@ -20,7 +20,7 @@ const emit = defineEmits<{
   openProblems: [event: Event, blockKeys: ReadonlySet<string>];
 }>();
 
-const { activeBlockKeys, incompleteStructuralNodes } = useTiptapStore();
+const { activeBlockKeys, incompleteStructuralNodes } = injectTextEditor();
 
 const row = useTemplateRef<HTMLDivElement>("row");
 

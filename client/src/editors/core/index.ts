@@ -5,6 +5,18 @@
  * Like Tiptap, an editor groups its API: lifecycle and events on the instance, changes in `commands`, reads in `state`.
  */
 
+/**
+ * What changed since the last loaded or saved state, ready to be saved.
+ *
+ * @template Annotation - The host's annotation type.
+ */
+export interface ContentChanges<Annotation = unknown> {
+  /** The content's body as it is stored, e.g. the plain text */
+  body: string;
+  /** The annotations to write, each with its status, deleted ones included */
+  annotations: Annotation[];
+}
+
 /** A problem found while the editor loaded its content */
 export interface ContentIssue {
   severity: "info" | "warning" | "error";
@@ -13,7 +25,16 @@ export interface ContentIssue {
 }
 
 /** What the editor's commands change */
-export interface ContentEditorCommands {
+export interface ContentEditorCommands<Annotation = unknown> {
+  /**
+   * Makes the saved changes the last saved state: takes over the saved annotations and resets the undo history.
+   *
+   * @param {ContentChanges<Annotation>} changes - The changes as returned by `state.getChanges` and saved.
+   * @param {ContentSaveResult} result - What the save returned.
+   */
+  applySaved(changes: ContentChanges<Annotation>, result: ContentSaveResult): boolean;
+  /** Moves the selection to the element with the uuid and scrolls it into view. */
+  focusNode(uuid: string): boolean;
   /** Back to the last loaded or saved state, the undo history included. */
   reset(): boolean;
   /** Shows only the annotations of the given shapes. */
@@ -38,18 +59,34 @@ export interface ContentEditorOptions<Content, Settings, Request> {
   onRequest?: (request: Request) => void;
 }
 
+/** What a save returned, as far as the editor needs it */
+export interface ContentSaveResult {
+  /** uuids of the annotations the save deleted because they had no carrier left */
+  deletedOrphans: string[];
+}
+
 /** What the editor's state tells, read-only */
-export interface ContentEditorState {
+export interface ContentEditorState<Annotation = unknown> {
   /** The problems found while loading the content */
   readonly parseIssues: readonly ContentIssue[];
+  /** Why the content can't be saved at all, e.g. because of parse issues; `undefined` if it can */
+  readonly saveBlockedReason: string | undefined;
+  /**
+   * The changes since the last loaded or saved state. Clones, so a failed save leaves the editor untouched.
+   *
+   * @throws {Error} If the content can't be converted into its stored format.
+   */
+  getChanges(): ContentChanges<Annotation>;
+  /** Why the content can't be saved as it is now, e.g. missing values; empty if it can */
+  getSaveProblems(): SaveProblem[];
   /** Whether the content or its annotations differ from the last loaded or saved state */
   isDirty(): boolean;
 }
 
 /** An editor instance */
-export interface ContentEditor {
-  readonly commands: ContentEditorCommands;
-  readonly state: ContentEditorState;
+export interface ContentEditor<Annotation = unknown> {
+  readonly commands: ContentEditorCommands<Annotation>;
+  readonly state: ContentEditorState<Annotation>;
   readonly isDestroyed: boolean;
   readonly isEditable: boolean;
   destroy(): void;
@@ -61,6 +98,18 @@ export interface ContentEditor {
   on(event: ContentEditorEvent, handler: ContentEditorEventHandler): () => void;
   off(event: ContentEditorEvent, handler: ContentEditorEventHandler): void;
   setEditable(editable: boolean): void;
+}
+
+/** Why the content can't be saved as it is now, to be fixed by the user */
+export interface SaveProblem {
+  code: string;
+  /** Short title, e.g. for a toast */
+  summary: string;
+  message: string;
+  /** Technical details for the console */
+  details: string[];
+  /** uuid of the first affected element, for `commands.focusNode` */
+  target?: string;
 }
 
 /** Creates an editor of one medium */

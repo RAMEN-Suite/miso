@@ -3,6 +3,7 @@ import { Node as DocNode, Slice } from "@tiptap/pm/model";
 import { EditorView } from "@tiptap/pm/view";
 import { history } from "prosemirror-history";
 import type {
+  ContentChanges,
   ContentEditor,
   ContentEditorCommands,
   ContentEditorEvent,
@@ -10,10 +11,13 @@ import type {
   ContentEditorFactory,
   ContentEditorOptions,
   ContentEditorState,
+  ContentSaveResult,
+  SaveProblem,
 } from "../../core";
+import { isNativeType, PARSE_ISSUE_CODE } from "./config/constants";
 import { DEFAULT_DISPLAY_SETTINGS } from "./config/editor";
 import { createExtensions, type ExtensionOptions } from "./extensions";
-import { cloneDeep, type Annotation } from "./external";
+import { cloneDeep, useConfigStore, type Annotation } from "./external";
 import type {
   ApiJson,
   BlockClassificationRange,
@@ -23,18 +27,26 @@ import type {
   ToCItem,
 } from "./models/types";
 import StandoffConverter from "./services/standoffConverter";
-import { collectInlineAnnotations } from "./utils/helper/annotationHelper";
+import { createAnnotationChangeCollector } from "./utils/helper/annotationChangesHelper";
+import { collectInlineAnnotations, normalizeAnnotation } from "./utils/helper/annotationHelper";
 import { pastedSliceToRawText } from "./utils/helper/clipboardHelper";
-import { getVisibleDocRange } from "./utils/helper/positionHelper";
+import { findNodePosByUuid, getVisibleDocRange } from "./utils/helper/positionHelper";
 import { findIncompleteStructuralNodes } from "./utils/helper/structuralCompleteness";
 import { buildDocStructure, getBlockClassificationRanges, getBlockKeysBetween } from "./utils/helper/structureHelper";
 
+/** The text editor's changes. `annotations` holds the structure elements first, then the inline annotations. */
+export interface TextEditorChanges extends ContentChanges<Annotation> {
+  /** The inline annotations among `annotations`: ranges and zero-points */
+  inline: Annotation[];
+  /** The structure elements among `annotations`: blocks, line breaks and block classifications */
+  structural: Annotation[];
+}
+
 /** What the text editor changes */
-export interface TextEditorCommands extends ContentEditorCommands {
+export interface TextEditorCommands extends ContentEditorCommands<Annotation> {
+  applySaved(changes: TextEditorChanges, result: ContentSaveResult): boolean;
   /** Shows or hides the block decorations and the formatting marks. */
   setDisplaySettings(settings: EditorSettings): boolean;
-  /** Makes the current document the last saved one and resets the undo history. */
-  setSavedState(): boolean;
 }
 
 /** The text editor's content: a standoff document as fetched from the API */
@@ -56,8 +68,9 @@ export interface TextEditorSettings extends Pick<ExtensionOptions, "getAppearanc
 }
 
 /** What the text editor tells. Arrays and sets are replaced on change, never mutated. */
-export interface TextEditorState extends ContentEditorState {
+export interface TextEditorState extends ContentEditorState<Annotation> {
   readonly parseIssues: readonly StandoffParseIssue[];
+  getChanges(): TextEditorChanges;
   /** The ToC keys of the blocks the selection touches */
   getActiveBlockKeys(): ReadonlySet<string>;
   getBlockClassificationRanges(): BlockClassificationRange[];
@@ -71,7 +84,7 @@ export interface TextEditorState extends ContentEditorState {
 }
 
 /** A text editor instance, created by {@linkcode createTextEditor} */
-export interface TextEditor extends ContentEditor {
+export interface TextEditor extends ContentEditor<Annotation> {
   readonly commands: TextEditorCommands;
   readonly state: TextEditorState;
   /**
@@ -96,6 +109,7 @@ export function createTextEditor(
   options: ContentEditorOptions<TextEditorContent, TextEditorSettings, TextEditorRequest>,
 ): TextEditor {
   const { content, settings, onRequest } = options;
+  const { getShapeOfNative } = useConfigStore();
 
   const handlers = new Map<ContentEditorEvent, Set<ContentEditorEventHandler>>();
 
@@ -130,6 +144,7 @@ export function createTextEditor(
   // Cloned, since the editor takes over the annotation objects themselves
   const savedAnnotations: Map<string, Annotation> = cloneDeep(annotations);
   const savedStructuralAnnotations: Map<string, Annotation> = cloneDeep(structuralAnnotations);
+  const saveBlockedReason: string | undefined = getSaveBlockedReason(issues);
 
   const tiptap = new Editor({
     content: tipTapJson,
@@ -187,8 +202,85 @@ export function createTextEditor(
     }
   }
 
+  /**
+   * Takes over the saved annotations as the last saved state, then the current document, and resets the undo history,
+   * so undo can't bring back the statuses from before the save.
+   */
+  function applySaved(changes: TextEditorChanges, { deletedOrphans }: ContentSaveResult): boolean {
+    const saved: Map<string, Annotation> = takeOverSaved(changes.inline, savedAnnotations, deletedOrphans);
+    const savedStructural: Map<string, Annotation> = takeOverSaved(
+      changes.structural,
+      savedStructuralAnnotations,
+      deletedOrphans,
+    );
+
+    // Before the saved document is taken over, since the annotations are part of it. Range annotations live in their
+    // decorations, zero-points and structural annotations in the document.
+    tiptap.commands.applySavedAnnotations(saved);
+    tiptap.commands.applySavedDocAnnotations(savedStructural, deletedOrphans);
+
+    initialDoc = tiptap.getJSON();
+    initialPlainText = tiptap.state.doc.textContent;
+    resetHistory();
+
+    return true;
+  }
+
   function emit(event: ContentEditorEvent): void {
     handlers.get(event)?.forEach((handler) => handler());
+  }
+
+  function focusNode(uuid: string): boolean {
+    const pos: number | null = findNodePosByUuid(tiptap.state.doc, uuid);
+
+    return pos !== null && tiptap.chain().focus().setTextSelection(pos).scrollIntoView().run();
+  }
+
+  function getChanges(): TextEditorChanges {
+    const { annotations: inline, structureElements: structural } = createAnnotationChangeCollector(tiptap.state, {
+      annotations: savedAnnotations,
+      structuralAnnotations: savedStructuralAnnotations,
+    }).collectAnnotationChanges();
+
+    return { body: tiptap.state.doc.textContent, annotations: [...structural, ...inline], inline, structural };
+  }
+
+  /** The type of a node's annotation, e.g. `p`, or the node's own type if no shape is mapped to it. */
+  function getNodeLabel(node: DocNode): string {
+    const name: string = node.type.name;
+
+    return (isNativeType(name) ? getShapeOfNative(name)?.type : undefined) ?? name;
+  }
+
+  /** Blocks without text first, since the server rejects them, then structure elements with missing values. */
+  function getSaveProblems(): SaveProblem[] {
+    const problems: SaveProblem[] = [];
+    const emptyBlocks: DocNode[] = findEmptyBlocks(tiptap.state.doc);
+
+    if (emptyBlocks.length > 0) {
+      const types: string = emptyBlocks.map((node) => getNodeLabel(node)).join(", ");
+
+      problems.push({
+        code: "emptyBlocks",
+        summary: "Empty structure elements",
+        message: "Some structure elements contain no text. Please delete them or add text: " + types,
+        details: [types],
+      });
+    }
+
+    if (incompleteStructuralNodes.length > 0) {
+      const types: string = [...new Set(incompleteStructuralNodes.map(({ type }) => type))].join(", ");
+
+      problems.push({
+        code: "incompleteStructure",
+        summary: "Missing values",
+        message: `${incompleteStructuralNodes.length} structure element(s) (${types}) lack required or valid values. Please fill them in before saving.`,
+        details: incompleteStructuralNodes.map(({ type, uuid, problems }) => `${type} ${uuid}: ${problems.join(", ")}`),
+        target: incompleteStructuralNodes[0].uuid,
+      });
+    }
+
+    return problems;
   }
 
   function initializeDecorationView(decorated: Map<string, Annotation>): void {
@@ -323,12 +415,31 @@ export function createTextEditor(
     return tiptap.commands.applyFilterUpdates(shapeRefs);
   }
 
-  function setSavedState(): boolean {
-    initialDoc = tiptap.getJSON();
-    initialPlainText = tiptap.state.doc.textContent;
-    resetHistory();
+  /**
+   * Updates the saved annotations of one kind in place.
+   *
+   * @returns {Map<string, Annotation>} The saved (not deleted) annotations by uuid, to be written back into the editor.
+   */
+  function takeOverSaved(
+    changed: Annotation[],
+    saved: Map<string, Annotation>,
+    deletedOrphans: string[],
+  ): Map<string, Annotation> {
+    const written = new Map<string, Annotation>();
 
-    return true;
+    changed.forEach((annotation: Annotation) => {
+      const uuid: string = annotation.node.properties.uuid;
+
+      if (annotation.status === "deleted") {
+        saved.delete(uuid);
+      } else {
+        // Two separate clones, since the editor takes over the annotation object itself
+        saved.set(uuid, normalizeAnnotation(annotation, deletedOrphans));
+        written.set(uuid, normalizeAnnotation(annotation, deletedOrphans));
+      }
+    });
+
+    return written;
   }
 
   /** Assigns new keys only if they changed, so moving within a block doesn't re-render the ToC. */
@@ -359,13 +470,17 @@ export function createTextEditor(
 
   return {
     commands: {
+      applySaved,
+      focusNode,
       reset,
       setDisplaySettings,
       setFilter,
-      setSavedState,
     },
     state: {
       parseIssues: issues,
+      saveBlockedReason,
+      getChanges,
+      getSaveProblems,
       getActiveBlockKeys: () => activeBlockKeys,
       getBlockClassificationRanges: () => blockClassificationRanges,
       getIncompleteStructuralNodes: () => incompleteStructuralNodes,
@@ -387,6 +502,54 @@ export function createTextEditor(
     on,
     setEditable: (editable: boolean) => tiptap.setEditable(editable, false),
   };
+}
+
+/**
+ * Finds the blocks without text. An empty document is saved without blocks, ProseMirror's placeholder paragraph isn't
+ * one.
+ *
+ * @param {DocNode} doc - The document.
+ * @returns {DocNode[]} The empty blocks, outermost only.
+ */
+function findEmptyBlocks(doc: DocNode): DocNode[] {
+  const empty: DocNode[] = [];
+
+  if (doc.textContent === "") {
+    return empty;
+  }
+
+  doc.descendants((node: DocNode) => {
+    if (node.isInline) {
+      return false;
+    }
+
+    if (node.textContent === "") {
+      empty.push(node);
+      return false;
+    }
+  });
+
+  return empty;
+}
+
+/**
+ * Why a document with these parse issues can't be saved: saving would turn them into wrong data.
+ *
+ * @param {StandoffParseIssue[]} issues - The parse issues.
+ * @returns {string | undefined} The reason, `undefined` if it can be saved.
+ */
+function getSaveBlockedReason(issues: StandoffParseIssue[]): string | undefined {
+  const has = (code: string): boolean => issues.some((issue) => issue.severity === "error" && issue.code === code);
+
+  if (has(PARSE_ISSUE_CODE.STRUCTURE_DROPPED)) {
+    return "Saving is disabled, since some structure elements don't fit into the document structure.";
+  } else if (has(PARSE_ISSUE_CODE.SELECTOR_INVALID)) {
+    return "Saving is disabled, since some annotations have no valid position in the text.";
+  } else if (has(PARSE_ISSUE_CODE.TEXT_MISMATCH)) {
+    return "Saving is disabled, since the displayed text differs from the saved text.";
+  }
+
+  return undefined;
 }
 
 createTextEditor satisfies ContentEditorFactory<TextEditorContent, TextEditorSettings, TextEditorRequest, TextEditor>;

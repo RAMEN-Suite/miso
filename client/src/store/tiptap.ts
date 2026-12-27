@@ -166,16 +166,6 @@ function resetToInitialState(): void {
   textEditor.value?.commands.reset();
 }
 
-/**
- * Makes the editor's current document the last saved one and resets the undo history, so undo can't bring back the
- * statuses from before the save.
- *
- * @returns {void} This function does not return any value.
- */
-function setNewInitialDocState(): void {
-  textEditor.value?.commands.setSavedState();
-}
-
 /** Takes over the data the editor derives from its document. */
 function syncDocumentData(): void {
   const state: TextEditorState | undefined = textEditor.value?.state;
@@ -214,6 +204,5 @@ export function useTiptapStore() {
     hasUnsavedChanges,
     initializeTiptap,
     resetToInitialState,
-    setNewInitialState: setNewInitialDocState,
   };
 }

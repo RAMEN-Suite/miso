@@ -1,7 +1,8 @@
 import { getSchema } from "@tiptap/core";
 import { EditorState } from "@tiptap/pm/state";
 import { beforeAll, describe, expect, test } from "vitest";
-import { StandoffConverter, createAnnotationChangeCollector, createExtensions } from "../../../../../src/editors/text/src";
+import { StandoffConverter, createExtensions } from "../../../../../src/editors/text/src";
+import { createAnnotationChangeCollector } from "../../../../../src/editors/text/src/utils/helper/annotationChangesHelper";
 import { ApiJson } from "../../../../../src/editors/text/src/models/types";
 import { Annotation } from "../../../../../src/models/types";
 import { useConfigStore } from "../../../../../src/store/config";

@@ -26,16 +26,10 @@ export {
   collectInlineAnnotations,
   getAnnotationRevision,
   graphToAnnotation,
-  normalizeAnnotation,
   stampUuid,
   toAnnotation,
 } from "./utils/helper/annotationHelper";
-export { createAnnotationChangeCollector } from "./utils/helper/annotationChangesHelper";
-export {
-  findDecorationBoundariesByUuid,
-  findNodeBoundariesByUuid,
-  findNodePosByUuid,
-} from "./utils/helper/positionHelper";
+export { findDecorationBoundariesByUuid, findNodeBoundariesByUuid, findNodePosByUuid } from "./utils/helper/positionHelper";
 export { validateSelection } from "./utils/helper/selectionHelper";
 export { resolveSpecialCharacterGroups } from "./utils/helper/specialCharacterHelper";
 export { getSubtreeKeys } from "./utils/helper/structureHelper";

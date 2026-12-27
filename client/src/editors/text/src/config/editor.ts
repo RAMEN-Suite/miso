@@ -1,5 +1,16 @@
 import type { NativeType } from "../external";
+import type { EditorSettings } from "../models/types";
 import { isNativeType } from "./constants";
+
+/** The display settings of an editor that gets none: no block decorations, no formatting marks. */
+export const DEFAULT_DISPLAY_SETTINGS: Readonly<EditorSettings> = {
+  blockDecorations: {
+    outline: false,
+    baseType: false,
+    semanticTypes: false,
+  },
+  documentStructures: false,
+};
 
 /**
  * Allowed levels for the `heading` annotation type.

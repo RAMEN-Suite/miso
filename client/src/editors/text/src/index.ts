@@ -7,6 +7,13 @@
  * queries and events once the editor is extracted into its own package.
  */
 
+export {
+  createTextEditor,
+  type TextEditor,
+  type TextEditorContent,
+  type TextEditorRequest,
+  type TextEditorState,
+} from "./textEditor";
 export { createExtensions, type ExtensionOptions } from "./extensions";
 export { ANNOTATION_DECORATION_KEY } from "./extensions/annotationDecoration";
 
@@ -24,22 +31,14 @@ export {
   toAnnotation,
 } from "./utils/helper/annotationHelper";
 export { createAnnotationChangeCollector } from "./utils/helper/annotationChangesHelper";
-export { pastedSliceToRawText } from "./utils/helper/clipboardHelper";
 export {
   findDecorationBoundariesByUuid,
   findNodeBoundariesByUuid,
   findNodePosByUuid,
-  getVisibleDocRange,
 } from "./utils/helper/positionHelper";
 export { validateSelection } from "./utils/helper/selectionHelper";
 export { resolveSpecialCharacterGroups } from "./utils/helper/specialCharacterHelper";
-export { findIncompleteStructuralNodes } from "./utils/helper/structuralCompleteness";
-export {
-  buildDocStructure,
-  getBlockClassificationRanges,
-  getBlockKeysBetween,
-  getSubtreeKeys,
-} from "./utils/helper/structureHelper";
+export { getSubtreeKeys } from "./utils/helper/structureHelper";
 
 export { PARSE_ISSUE_CODE, type ParseIssueCode } from "./config/constants";
 export type {

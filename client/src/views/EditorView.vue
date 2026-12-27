@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { ComputedRef, computed, nextTick, onUnmounted, ref, watch } from "vue";
+import { type ComponentPublicInstance, ComputedRef, computed, nextTick, onUnmounted, ref, watch } from "vue";
 import { RouteLocationNormalizedLoaded, useRoute, useRouter, onBeforeRouteUpdate, onBeforeRouteLeave } from "vue-router";
-import { EditorContent } from "@tiptap/vue-3";
 import ConfirmDialog from "primevue/confirmdialog";
 import { useConfirm } from "primevue/useconfirm";
 import type { ConfirmationOptions } from "primevue/confirmationoptions";
@@ -67,6 +66,7 @@ let loadController: AbortController | null = null;
 const fingerprints = new Map<string, Fingerprint>();
 
 const {
+  textEditor,
   initialStructuralAnnotations,
   initialAnnotations,
   tiptap,
@@ -544,6 +544,18 @@ function hasUnsavedPropertyChanges(): boolean {
   return [...names].some((name) => JSON.stringify(current[name] ?? null) !== JSON.stringify(saved[name] ?? null));
 }
 
+/**
+ * Moves the editor into its element once the element is rendered.
+ *
+ * @param {Element | ComponentPublicInstance | null} element - The rendered element, `null` when it is removed.
+ * @returns {void} This function does not return any value.
+ */
+function mountEditor(element: Element | ComponentPublicInstance | null): void {
+  if (element instanceof HTMLElement) {
+    textEditor.value?.mount(element);
+  }
+}
+
 function preventUserFromPageLeaving(event: BeforeUnloadEvent): void {
   if (!isValidText.value) {
     return;
@@ -706,7 +718,7 @@ watch(
       <EditorAnnotationButtonPane />
       <BlockClassificationLines />
 
-      <editor-content v-if="tiptap" id="editor" :editor="tiptap" spellcheck="false" />
+      <div v-if="tiptap" id="editor" :ref="mountEditor" spellcheck="false" />
 
       <EditorActionButtonsPane
         :disabled="asyncOperationRunning"

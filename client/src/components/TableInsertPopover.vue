@@ -5,8 +5,8 @@ import InputNumber from "primevue/inputnumber";
 import Button from "primevue/button";
 import Checkbox from "primevue/checkbox";
 import type { ChainedCommands } from "@tiptap/core";
-import { useTiptapStore } from "../store/tiptap";
-const { tiptap } = useTiptapStore();
+import { injectTextEditor } from "../composables/useTextEditor";
+const { tiptap } = injectTextEditor();
 
 const popover = useTemplateRef<InstanceType<typeof Popover>>("popover");
 

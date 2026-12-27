@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { nextTick, ref, useTemplateRef, watch } from "vue";
-import { useTiptapStore } from "../store/tiptap";
+import { injectTextEditor } from "../composables/useTextEditor";
 import Panel from "primevue/panel";
 import Button from "primevue/button";
 import Popover from "primevue/popover";
@@ -15,7 +15,7 @@ interface ProblemEntry {
   uuid: string;
 }
 
-const { activeBlockKeys, tiptap, tableOfContent, incompleteStructuralNodes } = useTiptapStore();
+const { activeBlockKeys, tiptap, tableOfContent, incompleteStructuralNodes } = injectTextEditor();
 const { openStructuralAnnotationEditor, revealStructuralAnnotation } = useEditStructuralAnnotation();
 
 const expandedKeys = ref<Set<string>>(new Set());

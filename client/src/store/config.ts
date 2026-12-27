@@ -1,5 +1,4 @@
 import { computed, readonly, shallowRef } from "vue";
-import { useFilterStore } from "./filter";
 import {
   TextAnnotationAppearance,
   TextEditorSettings,
@@ -47,10 +46,23 @@ import {
 } from "../utils/helper/modelHelper";
 import { toEditorAppearance } from "../utils/helper/appearance";
 
+/** The annotation shapes a text editor offers for one Content type, by where they appear */
+export interface TextEditorShapes {
+  /** All shapes the Content type may carry */
+  all: ModelAnnotationShape[];
+  /** The shapes of the Document tab (mapped and extent `blocks`), sorted by type */
+  structure: ModelAnnotationShape[];
+  /** The inline shapes of the Annotations tab by group, each group sorted by type */
+  inlineByGroup: Record<string, ModelAnnotationShape[]>;
+  /** Whether an inline shape has a configured group: only then the Annotations tab and the filter show groups */
+  hasGroups: boolean;
+  /** The shape ref per configured shortcut in keymap notation, e.g. `Mod-Shift-e`; the last one wins on duplicates */
+  shortcuts: Record<string, string>;
+}
+
 /** Group for annotation types without a configured `group`.*/
 const DEFAULT_ANNOTATION_GROUP = "other" as const;
 
-const { initializeFilter } = useFilterStore();
 /**
  * The model of the Miso config and its settings, read by the model lookups. Not deeply reactive: it
  * doesn't change after the initialization, and the RAMEN core model is a class instance.
@@ -59,12 +71,6 @@ const modelContext = shallowRef<ModelContext>();
 /** The annotation shapes Content nodes may carry, each once. Built on initialization, for the appearances. */
 const textShapes = shallowRef<ModelAnnotationShape[]>([]);
 const isInitialized = computed<boolean>(() => modelContext.value !== undefined);
-
-/**
- * Classifier ref of the Content type of the text opened in the editor, `null` if there is none or it can't be resolved.
- * Set when a text is opened, see `setEditorContentType`.
- */
-const editorContentTypeRef = shallowRef<string | null>(null);
 
 /**
  * The appearances of the text annotation shapes as the text editor reads them (property names instead of attribute
@@ -89,35 +95,6 @@ const nativeByShapeRef = computed<Map<string, NativeType>>(() => {
 
   return byRef;
 });
-
-/** The annotation shapes the editor offers: the ones the Content type of the opened text may carry */
-const editorShapes = computed<ModelAnnotationShape[]>(() =>
-  modelContext.value && editorContentTypeRef.value ? getShapesForNode(modelContext.value, editorContentTypeRef.value) : [],
-);
-
-/** The {@linkcode editorShapes} of the Document tab (mapped and extent `blocks`), sorted by type */
-const structureShapes = computed<ModelAnnotationShape[]>(() => {
-  const context: ModelContext | undefined = modelContext.value;
-
-  return context ? sortByType(editorShapes.value.filter((shape) => representationOf(context, shape) !== "inline")) : [];
-});
-
-/** The inline {@linkcode editorShapes} of the Annotations tab by group, each group sorted by type */
-const annotationShapesByGroup = computed<Record<string, ModelAnnotationShape[]>>(() => {
-  const context: ModelContext | undefined = modelContext.value;
-
-  return context
-    ? groupInlineShapes(
-        context,
-        editorShapes.value.filter((shape) => representationOf(context, shape) === "inline"),
-      )
-    : {};
-});
-
-/** Whether an inline shape has a configured group: only then the Annotations tab and the filter show groups */
-const hasAnnotationGroups = computed<boolean>(() =>
-  Object.keys(annotationShapesByGroup.value).some((group) => group !== DEFAULT_ANNOTATION_GROUP),
-);
 
 /**
  * The annotation shapes a node may carry, from its classifier (inherited ones included, see `getShapesForNode`).
@@ -504,28 +481,6 @@ export function useConfigStore() {
   }
 
   /**
-   * Returns the configured shortcuts of the annotation shapes of the opened text (see {@linkcode setEditorContentType}).
-   * Passed to the text editor, which binds them.
-   *
-   * @returns {Record<string, string>} The shape ref per shortcut in keymap notation, e.g. `Mod-Shift-e`. If a
-   *   shortcut is configured for several shapes, the last one wins (the config check warns about it).
-   */
-  function getAnnotationShortcuts(): Record<string, string> {
-    const context: ModelContext = getModelContext();
-    const shortcuts: Record<string, string> = {};
-
-    for (const shape of editorShapes.value) {
-      const shortcut: string | undefined = getShapeConfig(context, shape)?.controls?.shortcut;
-
-      if (shortcut) {
-        shortcuts[shortcut] = shapeRefOf(shape);
-      }
-    }
-
-    return shortcuts;
-  }
-
-  /**
    * Builds the editor appearances of the text annotation shapes, see {@linkcode toEditorAppearance}.
    *
    * @param {ModelContext} context - The model context.
@@ -609,8 +564,7 @@ export function useConfigStore() {
   }
 
   /**
-   * Initializes the store with the Miso config and logs the warnings of its checks. The shapes the editor offers are
-   * set per opened text, see {@linkcode setEditorContentType}.
+   * Initializes the store with the Miso config and logs the warnings of its checks.
    *
    * @param {ParsedMisoConfig} parsed - The validated Miso config, its imported model and the warnings of its checks.
    * @return {void} This function does not return anything.
@@ -630,15 +584,35 @@ export function useConfigStore() {
   }
 
   /**
-   * Sets the Content type of the opened text, which decides the annotation shapes the editor offers (buttons,
-   * shortcuts, filter), and resets the filter to all of them.
+   * Returns the annotation shapes a text editor offers for a Content type: buttons, shortcuts and filter options.
    *
-   * @param {ContentNode} textNode - The Content node of the opened text, whose classifier is its Content type.
-   * @return {void} This function does not return anything.
+   * @param {string | null} contentTypeRef - The classifier ref of the Content type, `null` if it can't be resolved.
+   * @returns {TextEditorShapes} The shapes, empty without a Content type.
    */
-  function setEditorContentType(textNode: ContentNode): void {
-    editorContentTypeRef.value = getClassifierRef(getModelContext(), textNode);
-    initializeFilter(editorShapes.value.map(shapeRefOf));
+  function getTextEditorShapes(contentTypeRef: string | null): TextEditorShapes {
+    const context: ModelContext = getModelContext();
+    const all: ModelAnnotationShape[] = contentTypeRef ? getShapesForNode(context, contentTypeRef) : [];
+    const inlineByGroup: Record<string, ModelAnnotationShape[]> = groupInlineShapes(
+      context,
+      all.filter((shape) => representationOf(context, shape) === "inline"),
+    );
+    const shortcuts: Record<string, string> = {};
+
+    for (const shape of all) {
+      const shortcut: string | undefined = getShapeConfig(context, shape)?.controls?.shortcut;
+
+      if (shortcut) {
+        shortcuts[shortcut] = shapeRefOf(shape);
+      }
+    }
+
+    return {
+      all,
+      structure: sortByType(all.filter((shape) => representationOf(context, shape) !== "inline")),
+      inlineByGroup,
+      hasGroups: Object.keys(inlineByGroup).some((group) => group !== DEFAULT_ANNOTATION_GROUP),
+      shortcuts,
+    };
   }
 
   /**
@@ -655,11 +629,9 @@ export function useConfigStore() {
 
   return {
     annotationHasConstraints,
-    annotationShapesByGroup,
     getAllCollectionAttributes,
     getAnnotationExtent,
     getAnnotationRepresentation,
-    getAnnotationShortcuts,
     getAnnotationNodeProperties,
     getAnnotationProperties,
     getAnnotationShape,
@@ -678,11 +650,9 @@ export function useConfigStore() {
     getPriority,
     getShapeOfNative,
     getTextAnnotationAppearance,
-    hasAnnotationGroups: readonly(hasAnnotationGroups),
+    getTextEditorShapes,
     initializeConfig,
     isInitialized: readonly(isInitialized),
     isZeroPoint,
-    setEditorContentType,
-    structureShapes,
   };
 }

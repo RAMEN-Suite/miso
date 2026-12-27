@@ -2,10 +2,9 @@ import { useDialog } from "primevue";
 import { DynamicDialogInstance } from "primevue/dynamicdialogoptions";
 import { Selection } from "@tiptap/pm/state";
 import { Annotation, ModelAnnotationShape } from "../models/types";
-import { useTiptapStore } from "../store/tiptap";
 import { useConfigStore } from "../store/config";
 import { useAppStore } from "../store/app";
-import { useFilterStore } from "../store/filter";
+import { type TextEditorScope, injectTextEditor } from "./useTextEditor";
 import { useCreateAnnotation } from "./useCreateAnnotation";
 import { AnnotationRangeError, validateSelection } from "../editors/text/src";
 import ShortcutError from "../errors/shortcut.error";
@@ -18,13 +17,13 @@ import AnnotationDetailsModal from "../components/AnnotationDetailsModal.vue";
  * Annotates the editor selection (annotation buttons and configured shortcuts). Needs to be called in a component's
  * setup, since it opens a dialog.
  *
+ * @param {TextEditorScope} scope - The editor scope, the nearest provided one by default.
  * @returns The functions to annotate the selection with an inline or block classification shape, or by shape ref alone.
  */
-export function useAnnotateSelection() {
-  const { tiptap } = useTiptapStore();
+export function useAnnotateSelection(scope: TextEditorScope = injectTextEditor()) {
+  const { tiptap, selectedShapeRefs } = scope;
   const { annotationHasConstraints, getAnnotationRepresentation, getModelContext, isZeroPoint } = useConfigStore();
   const { addToastMessage, createModalInstance, destroyModalInstance } = useAppStore();
-  const { selectedOptions } = useFilterStore();
   const { createTextAnnotation: createAnnotation } = useCreateAnnotation("Content");
 
   const dialog: ReturnType<typeof useDialog> = useDialog();
@@ -37,7 +36,7 @@ export function useAnnotateSelection() {
    * @returns {boolean} True if the annotation shape is enabled.
    */
   function isShapeEnabled(shape: ModelAnnotationShape): boolean {
-    if (!selectedOptions.value.includes(shapeRefOf(shape))) {
+    if (!selectedShapeRefs.value.includes(shapeRefOf(shape))) {
       throw new ShortcutError(
         `Annotations of type "${shape.type}" are not enabled currently. Use the Filter component to enable the type.`,
       );

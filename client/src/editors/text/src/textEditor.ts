@@ -1,5 +1,5 @@
 import { Editor, getSchema, type Extensions } from "@tiptap/core";
-import { Node as DocNode, Slice } from "@tiptap/pm/model";
+import { Node as DocNode, Schema, Slice } from "@tiptap/pm/model";
 import { EditorView } from "@tiptap/pm/view";
 import { history } from "prosemirror-history";
 import type {
@@ -90,6 +90,9 @@ export interface TextEditor extends ContentEditor<Annotation> {
   /** Temporary: for host code that still calls Tiptap directly, until it uses `commands` and `state` instead. */
   readonly tiptap: Editor;
 }
+
+// Built on first use by `getTextEditorSchema`
+let schema: Schema | null = null;
 
 /**
  * Creates a text editor from a standoff document. The editor owns its Tiptap instance, the last saved state and the
@@ -522,6 +525,18 @@ function findEmptyBlocks(doc: DocNode): DocNode[] {
   });
 
   return empty;
+}
+
+/**
+ * Returns the schema every text editor uses, e.g. to read a document without creating an editor. Built once, since its
+ * node types don't depend on an editor's settings.
+ *
+ * @returns {Schema} The schema.
+ */
+export function getTextEditorSchema(): Schema {
+  schema ??= getSchema(createExtensions({ getAppearance: () => undefined }));
+
+  return schema;
 }
 
 /**

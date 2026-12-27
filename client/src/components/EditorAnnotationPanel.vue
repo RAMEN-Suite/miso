@@ -4,16 +4,14 @@ import { useInfiniteScroll } from "@vueuse/core";
 import SelectButton from "primevue/selectbutton";
 import EditorAnnotationPreviewCard from "./EditorAnnotationPreviewCard.vue";
 import EditorFilter from "./EditorFilter.vue";
-import { useFilterStore } from "../store/filter.ts";
 import { Annotation } from "../models/types.ts";
-import { useTiptapStore } from "../store/tiptap.ts";
+import { injectTextEditor } from "../composables/useTextEditor";
 import { collectInlineAnnotations } from "../editors/text/src";
 import { useIsScrolling } from "../composables/useIsScrolling";
 
 type CardCollapseMode = "collapsed" | "expanded";
 
-const { tiptap } = useTiptapStore();
-const { selectedOptions } = useFilterStore();
+const { tiptap, selectedShapeRefs } = injectTextEditor();
 
 const collapseModeOptions: { value: CardCollapseMode; label: string; icon: string }[] = [
   { value: "collapsed", label: "Show preview", icon: "icon-rows-3" },
@@ -84,7 +82,7 @@ function resetCollapseOverrides(): void {
 }
 
 function isShapeSelected(shapeRef: string | null | undefined): boolean {
-  return shapeRef ? selectedOptions.value.includes(shapeRef) : false;
+  return shapeRef ? selectedShapeRefs.value.includes(shapeRef) : false;
 }
 
 function isCardCollapsed(uuid: string): boolean {

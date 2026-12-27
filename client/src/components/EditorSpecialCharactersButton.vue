@@ -2,9 +2,9 @@
 import { useTemplateRef } from "vue";
 import Button from "primevue/button";
 import SpecialCharactersPopover from "./SpecialCharactersPopover.vue";
-import { useTiptapStore } from "../store/tiptap";
+import { injectTextEditor } from "../composables/useTextEditor";
 
-const { tiptap, specialCharacterGroups: groups } = useTiptapStore();
+const { tiptap, specialCharacterGroups: groups } = injectTextEditor();
 
 const popover = useTemplateRef<InstanceType<typeof SpecialCharactersPopover>>("popover");
 

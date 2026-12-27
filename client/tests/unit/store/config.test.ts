@@ -1,12 +1,10 @@
 import { describe, expect, test } from "vitest";
 import { testConfig, testShapeRefByType } from "../../fixtures/config";
 import type { ContentNode, ModelAnnotationShape } from "../../../src/models/types";
-import { useConfigStore } from "../../../src/store/config";
-import { useFilterStore } from "../../../src/store/filter";
+import { type TextEditorShapes, useConfigStore } from "../../../src/store/config";
 import { BASE_NODE_REF } from "../../../src/config/ramen";
 
 const configStore = useConfigStore();
-const { allOptions } = useFilterStore();
 
 configStore.initializeConfig(testConfig);
 
@@ -23,11 +21,14 @@ function typesOf(shapes: ModelAnnotationShape[]): string[] {
   return shapes.map((shape) => shape.type);
 }
 
+/** The sorted refs of the shapes */
+function refsOf(shapes: ModelAnnotationShape[]): string[] {
+  return shapes.map((shape) => `${shape.modelId}:${shape.id}`).toSorted();
+}
+
 /** The refs of all shapes the editor offers, in the Document tab and the Annotations tab */
-function offeredShapeRefs(): string[] {
-  return [...configStore.structureShapes.value, ...Object.values(configStore.annotationShapesByGroup.value).flat()]
-    .map((shape) => `${shape.modelId}:${shape.id}`)
-    .toSorted();
+function offeredShapeRefs(shapes: TextEditorShapes): string[] {
+  return refsOf([...shapes.structure, ...Object.values(shapes.inlineByGroup).flat()]);
 }
 
 /**
@@ -48,26 +49,24 @@ function initializeWithGroups(groupByType: Record<string, string>): void {
   });
 }
 
-describe("setEditorContentType", () => {
-  test("the editor offers the shapes the opened text's Content type may carry, in the groups and the filter", () => {
-    configStore.setEditorContentType(contentOf(textRef));
+describe("getTextEditorShapes", () => {
+  test("the editor offers the shapes the Content type may carry, in the groups and the filter", () => {
+    const shapes: TextEditorShapes = configStore.getTextEditorShapes(textRef);
 
-    expect(offeredShapeRefs()).toEqual(Object.values(testShapeRefByType).toSorted());
-    expect(allOptions.value.toSorted()).toEqual(Object.values(testShapeRefByType).toSorted());
+    expect(offeredShapeRefs(shapes)).toEqual(Object.values(testShapeRefByType).toSorted());
+    expect(refsOf(shapes.all)).toEqual(Object.values(testShapeRefByType).toSorted());
   });
 
   test("the editor offers no shape the Content type can't carry", () => {
-    configStore.setEditorContentType(contentOf(BASE_NODE_REF.Content));
+    const shapes: TextEditorShapes = configStore.getTextEditorShapes(BASE_NODE_REF.Content);
 
-    expect(offeredShapeRefs()).toEqual([]);
-    expect(allOptions.value).toEqual([]);
-    expect(configStore.getAnnotationShortcuts()).toEqual({});
+    expect(offeredShapeRefs(shapes)).toEqual([]);
+    expect(shapes.all).toEqual([]);
+    expect(shapes.shortcuts).toEqual({});
   });
 
-  test("the editor offers nothing for a text whose Content type can't be resolved", () => {
-    configStore.setEditorContentType(contentOf(null));
-
-    expect(offeredShapeRefs()).toEqual([]);
+  test("the editor offers nothing for a Content whose type can't be resolved", () => {
+    expect(offeredShapeRefs(configStore.getTextEditorShapes(null))).toEqual([]);
   });
 });
 
@@ -79,23 +78,23 @@ describe("getCarriedAnnotationShapes", () => {
 
 describe("toolbar tabs", () => {
   test("mapped shapes and extent blocks are in the Document tab; without groups, the rest has no group tabs", () => {
-    configStore.setEditorContentType(contentOf(textRef));
+    const shapes: TextEditorShapes = configStore.getTextEditorShapes(textRef);
 
-    expect(typesOf(configStore.structureShapes.value)).toEqual(expect.arrayContaining(["closer", "opener", "p"]));
-    expect(Object.keys(configStore.annotationShapesByGroup.value)).toEqual(["other"]);
-    expect(typesOf(configStore.annotationShapesByGroup.value.other)).toEqual(["add", "del", "metamark"]);
-    expect(configStore.hasAnnotationGroups.value).toBe(false);
+    expect(typesOf(shapes.structure)).toEqual(expect.arrayContaining(["closer", "opener", "p"]));
+    expect(Object.keys(shapes.inlineByGroup)).toEqual(["other"]);
+    expect(typesOf(shapes.inlineByGroup.other)).toEqual(["add", "del", "metamark"]);
+    expect(shapes.hasGroups).toBe(false);
   });
 
   test("with a group, shapes without one are under other; a group never moves a shape between the tabs", () => {
     initializeWithGroups({ add: "edition", metamark: "structure", opener: "edition" });
-    configStore.setEditorContentType(contentOf(textRef));
+    const shapes: TextEditorShapes = configStore.getTextEditorShapes(textRef);
 
-    expect(configStore.hasAnnotationGroups.value).toBe(true);
-    expect(typesOf(configStore.annotationShapesByGroup.value.edition)).toEqual(["add"]);
-    expect(typesOf(configStore.annotationShapesByGroup.value.structure)).toEqual(["metamark"]);
-    expect(typesOf(configStore.annotationShapesByGroup.value.other)).toEqual(["del"]);
-    expect(typesOf(configStore.structureShapes.value)).toContain("opener");
+    expect(shapes.hasGroups).toBe(true);
+    expect(typesOf(shapes.inlineByGroup.edition)).toEqual(["add"]);
+    expect(typesOf(shapes.inlineByGroup.structure)).toEqual(["metamark"]);
+    expect(typesOf(shapes.inlineByGroup.other)).toEqual(["del"]);
+    expect(typesOf(shapes.structure)).toContain("opener");
 
     configStore.initializeConfig(testConfig);
   });

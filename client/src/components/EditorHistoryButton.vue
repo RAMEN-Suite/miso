@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, ComputedRef } from "vue";
 import Button from "primevue/button";
-import { useTiptapStore } from "../store/tiptap";
+import { injectTextEditor } from "../composables/useTextEditor";
 
-const { tiptap } = useTiptapStore();
+const { tiptap } = injectTextEditor();
 
 const props = defineProps<{ action: "undo" | "redo" }>();
 

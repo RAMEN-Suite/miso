@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ComputedRef, computed, nextTick, onUnmounted, ref, useTemplateRef, watch } from "vue";
+import { ComputedRef, computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import { RouteLocationNormalizedLoaded, useRoute, useRouter, onBeforeRouteUpdate, onBeforeRouteLeave } from "vue-router";
 import ConfirmDialog from "primevue/confirmdialog";
 import { useConfirm } from "primevue/useconfirm";
@@ -18,7 +18,7 @@ import { Annotation, ContentNode, Fingerprint, ModelAttribute } from "../models/
 import { useTextStore } from "../store/text.ts";
 import { useAppStore } from "../store/app.ts";
 import PageOverlay from "../components/PageOverlay.vue";
-import { useTiptapStore } from "../store/tiptap.ts";
+import { useTextEditor } from "../composables/useTextEditor.ts";
 import EditorAnnotationButtonPane from "../components/EditorAnnotationButtonPane.vue";
 import { useConfigStore } from "../store/config.ts";
 import EditorToC from "../components/EditorToC.vue";
@@ -26,7 +26,13 @@ import { cloneDeep } from "../utils/helper/helper.ts";
 import { getErrorMessage } from "../utils/helper/error.ts";
 import AppError from "../errors/app.error.ts";
 import type { SaveProblem } from "../editors/core";
-import { PARSE_ISSUE_CODE, type ParseIssueCode, type StandoffParseIssue, type TextEditor } from "../editors/text/src";
+import {
+  PARSE_ISSUE_CODE,
+  type ParseIssueCode,
+  type StandoffParseIssue,
+  type TextEditor,
+  type TextEditorRequest,
+} from "../editors/text/src";
 import { getMediumAttributeName, isVisible } from "../utils/helper/modelHelper.ts";
 import { findInvalidAttributes, saveContent, takeModifiedAt } from "../services/contentSave.ts";
 import { useEditStructuralAnnotation } from "../composables/useEditStructuralAnnotation.ts";
@@ -48,13 +54,13 @@ let loadController: AbortController | null = null;
 /** Fingerprints of the Content and its annotations as last loaded or saved, by uuid. The editor's copies can be stale. */
 const fingerprints = new Map<string, Fingerprint>();
 
-const { textEditor, tiptap, destroyTiptap, hasUnsavedChanges, initializeTiptap, resetToInitialState } = useTiptapStore();
+const textEditorScope = useTextEditor();
+const { editor: textEditor, tiptap } = textEditorScope;
 
 const { getContentAttributes, getModelContext } = useConfigStore();
-const { openStructuralAnnotationEditor } = useEditStructuralAnnotation();
-const { annotateByShapeRef } = useAnnotateSelection();
-
-onUnmounted(() => destroyTiptap());
+// The scope is passed, since a component can't inject what it provides itself
+const { openStructuralAnnotationEditor } = useEditStructuralAnnotation(textEditorScope);
+const { annotateByShapeRef } = useAnnotateSelection(textEditorScope);
 
 const editorHost = useTemplateRef<HTMLElement>("editorHost");
 
@@ -195,6 +201,20 @@ async function handleSaveChanges(): Promise<void> {
   }
 }
 
+/**
+ * Opens what the editor asks for: the form of a line break or the annotation of the selection.
+ *
+ * @param {TextEditorRequest} request - The editor's request.
+ * @returns {void} This function does not return any value.
+ */
+function handleEditorRequest(request: TextEditorRequest): void {
+  if (request.type === "editLineBreak") {
+    openStructuralAnnotationEditor(request.uuid);
+  } else {
+    annotateByShapeRef(request.shapeRef);
+  }
+}
+
 function handleCancelChanges(): void {
   if (asyncOperationRunning.value) {
     return;
@@ -202,7 +222,7 @@ function handleCancelChanges(): void {
 
   text.value = cloneDeep(initialText.value);
 
-  resetToInitialState();
+  textEditor.value?.commands.reset();
 }
 
 function toggleSidebar(position: "left" | "right", wasCollapsed: boolean): void {
@@ -336,7 +356,7 @@ function checkProperties(content: ContentNode): boolean {
  * @returns {boolean} Whether there are unsaved changes.
  */
 function hasUnsavedEditorChanges(): boolean {
-  return hasUnsavedChanges() || hasUnsavedPropertyChanges();
+  return (textEditor.value?.state.isDirty() ?? false) || hasUnsavedPropertyChanges();
 }
 
 /**
@@ -429,10 +449,7 @@ watch(
 
       const standoffObject = { text: text.value.properties.text, annotations: fetchedAnnotations };
 
-      parseIssues = initializeTiptap(text.value, standoffObject, {
-        onHardBreakMarkerClick: openStructuralAnnotationEditor,
-        onAnnotationShortcut: annotateByShapeRef,
-      });
+      parseIssues = textEditorScope.load(text.value, standoffObject, handleEditorRequest);
     } catch (error: unknown) {
       if (signal.aborted) {
         return;

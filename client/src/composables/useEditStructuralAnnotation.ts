@@ -5,7 +5,7 @@ import { Annotation, ElementNodeStatus, ModelAnnotationShape, ModelAttribute } f
 import { isNativeType } from "../editors/text/src/config/constants";
 import { getShapeProperties } from "../utils/helper/modelHelper";
 import { type DocAnnotation, findNodePosByUuid, stampUuid, toAnnotation } from "../editors/text/src";
-import { useTiptapStore } from "../store/tiptap";
+import { type TextEditorScope, injectTextEditor } from "./useTextEditor";
 import { useConfigStore } from "../store/config";
 import { useAppStore } from "../store/app";
 import { ANNOTATION_MODAL_PROPS } from "../config/modals";
@@ -15,10 +15,11 @@ import AnnotationDetailsModal from "../components/AnnotationDetailsModal.vue";
  * Edits the annotation of a structural node (paragraph, heading, line break, ...) in the
  * {@linkcode AnnotationDetailsModal}. Needs to be called in a component's setup, since it opens a dialog.
  *
+ * @param {TextEditorScope} scope - The editor scope, the nearest provided one by default.
  * @returns The function to open the modal.
  */
-export function useEditStructuralAnnotation() {
-  const { tiptap, initialStructuralAnnotations } = useTiptapStore();
+export function useEditStructuralAnnotation(scope: TextEditorScope = injectTextEditor()) {
+  const { tiptap, savedStructuralAnnotations } = scope;
   const { getShapeOfNative, getEditorOwnedProperties } = useConfigStore();
   const { createModalInstance, destroyModalInstance } = useAppStore();
   const dialog: ReturnType<typeof useDialog> = useDialog();
@@ -63,7 +64,7 @@ export function useEditStructuralAnnotation() {
     const editorOwned: string[] = getEditorOwnedProperties(native).map((p) => p.property);
     const isEditableInForm = (field: ModelAttribute): boolean => !editorOwned.includes(field.attribute.name);
 
-    const status: ElementNodeStatus = initialStructuralAnnotations.value?.has(uuid) ? "unchanged" : "created";
+    const status: ElementNodeStatus = savedStructuralAnnotations.value?.has(uuid) ? "unchanged" : "created";
     // The node's uuid, which the annotation is saved with (the one in `_annotation` is stale for split or new blocks)
     const annotation: Annotation = toAnnotation(node.attrs._annotation as DocAnnotation, status);
 

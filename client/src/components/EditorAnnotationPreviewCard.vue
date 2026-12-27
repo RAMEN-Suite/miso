@@ -10,7 +10,7 @@ import { Annotation, EditGraph, ModelAnnotationShape, ModelAttribute } from "../
 import AnnotationTypeIcon from "./AnnotationTypeIcon.vue";
 import NodePropertiesTable from "./NodePropertiesTable.vue";
 import AnnotationDetailsModal from "./AnnotationDetailsModal.vue";
-import { useTiptapStore } from "../store/tiptap.ts";
+import { injectTextEditor } from "../composables/useTextEditor";
 import AnnotationReferencesSection from "./AnnotationReferencesSection.vue";
 import { cloneDeep, ellipsize } from "../utils/helper/helper.ts";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
@@ -30,10 +30,10 @@ const props = defineProps<{
 const dialog = useDialog();
 
 const { createModalInstance, destroyModalInstance } = useAppStore();
-const { tiptap, initialAnnotations } = useTiptapStore();
+const { tiptap, savedAnnotations } = injectTextEditor();
 
 /** Last saved state of the annotation. `undefined` if the annotation was not saved yet. */
-const initialData = computed<Annotation | undefined>(() => initialAnnotations.value?.get(props.annotation.node.properties.uuid));
+const initialData = computed<Annotation | undefined>(() => savedAnnotations.value?.get(props.annotation.node.properties.uuid));
 
 const { getAnnotationShape, getAnnotationProperties, getAnnotationExtent } = useConfigStore();
 

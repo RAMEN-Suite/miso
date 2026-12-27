@@ -9,12 +9,13 @@
 
 export {
   createTextEditor,
+  getTextEditorSchema,
   type TextEditor,
   type TextEditorContent,
   type TextEditorRequest,
   type TextEditorState,
 } from "./textEditor";
-export { createExtensions, type ExtensionOptions } from "./extensions";
+export { createExtensions } from "./extensions";
 export { ANNOTATION_DECORATION_KEY } from "./extensions/annotationDecoration";
 
 export { default as StandoffConverter } from "./services/standoffConverter";

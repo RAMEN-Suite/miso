@@ -2,7 +2,7 @@
 import { ref, computed, watch, onMounted, nextTick, useTemplateRef } from "vue";
 import { useEventListener } from "@vueuse/core";
 import { useConfigStore } from "../store/config";
-import { useTiptapStore } from "../store/tiptap";
+import { injectTextEditor } from "../composables/useTextEditor";
 import type { Annotation, ElementNodeStatus } from "../models/types";
 import { MenuItem } from "primevue/menuitem";
 import { useAppStore } from "../store/app";
@@ -18,7 +18,6 @@ import {
   toAnnotation,
 } from "../editors/text/src";
 import { Node } from "@tiptap/pm/model";
-import { useEditorSettingsStore } from "../store/editorSettings.ts";
 
 interface PositionedLine {
   uuid: string;
@@ -28,11 +27,16 @@ interface PositionedLine {
   left: number;
 }
 
-const { textEditor, tiptap, blockClassificationRanges, initialStructuralAnnotations } = useTiptapStore();
+const {
+  editor: textEditor,
+  tiptap,
+  blockClassificationRanges,
+  savedStructuralAnnotations,
+  displaySettings: settings,
+} = injectTextEditor();
 const { createModalInstance, destroyModalInstance } = useAppStore();
 const { getAnnotationShape } = useConfigStore();
 const dialog = useDialog();
-const { settings } = useEditorSettingsStore();
 const menuItems = ref<MenuItem[]>([]);
 
 const menu = useTemplateRef<InstanceType<typeof Menu>>("menu");
@@ -221,7 +225,7 @@ function handleDetailsClick(line: PositionedLine): void {
     return;
   }
 
-  const status: ElementNodeStatus = initialStructuralAnnotations.value?.has(line.uuid) ? "unchanged" : "created";
+  const status: ElementNodeStatus = savedStructuralAnnotations.value?.has(line.uuid) ? "unchanged" : "created";
   const annotation: Annotation = toAnnotation(docAnnotation, status);
 
   if (!getAnnotationShape(annotation.node)) {

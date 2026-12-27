@@ -6,8 +6,7 @@ import AnnotationButton from "./AnnotationButton.vue";
 import { ModelAnnotationShape } from "../models/types";
 import { shapeRefOf } from "../utils/helper/modelHelper";
 import { useAnnotateSelection } from "../composables/useAnnotateSelection";
-import { useFilterStore } from "../store/filter";
-import { useTiptapStore } from "../store/tiptap";
+import { injectTextEditor } from "../composables/useTextEditor";
 import { HEADING_LEVELS } from "../editors/text/src/config/editor";
 import { nativeTypeIcon } from "../editors/text/src/config/constants";
 import RAMENNodeIcon from "./RAMENNodeIcon.vue";
@@ -27,9 +26,9 @@ import TabPanel from "primevue/tabpanel";
 /** A block is either a paragraph or one of the existing heading levels. */
 type BlockTypeValue = "paragraph" | (typeof HEADING_LEVELS)[number];
 
-const { annotationShapesByGroup, hasAnnotationGroups, structureShapes, getAnnotationRepresentation } = useConfigStore();
-const { selectedOptions } = useFilterStore();
-const { tiptap } = useTiptapStore();
+const { getAnnotationRepresentation } = useConfigStore();
+const { tiptap, selectedShapeRefs, shapes: editorShapes } = injectTextEditor();
+const hasAnnotationGroups = computed<boolean>(() => editorShapes.value.hasGroups);
 const { annotateBlock, annotateInline } = useAnnotateSelection();
 
 const selectedTab = ref<"annotations" | "structure">("structure");
@@ -46,12 +45,12 @@ const structureButtonProps = {
   style: { height: "35px", width: "35px" },
 } as const;
 
-const annotationCategories = computed(() => Object.entries(annotationShapesByGroup.value));
+const annotationCategories = computed(() => Object.entries(editorShapes.value.inlineByGroup));
 
 const selectedCategory = ref<string>("");
 
 const blockClassificationShapes = computed<ModelAnnotationShape[]>(() =>
-  structureShapes.value.filter((shape) => getAnnotationRepresentation(shape) === "blockClassification"),
+  editorShapes.value.structure.filter((shape) => getAnnotationRepresentation(shape) === "blockClassification"),
 );
 
 /** Font size per heading level in the block type dropdown, so options preview their size like in a word processor. */
@@ -295,7 +294,7 @@ function openTableMenu(event: Event): void {
               :key="shapeRefOf(shape)"
               v-tooltip.hover.top="{ value: shape.type, showDelay: 50 }"
               severity="secondary"
-              :disabled="!selectedOptions.includes(shapeRefOf(shape))"
+              :disabled="!selectedShapeRefs.includes(shapeRefOf(shape))"
               :class="{ 'is-active': true }"
               :shape="shape"
               @clicked="annotateBlock($event)"
@@ -318,7 +317,7 @@ function openTableMenu(event: Event): void {
                 <AnnotationButton
                   v-for="shape in shapes"
                   :key="shapeRefOf(shape)"
-                  :disabled="!selectedOptions.includes(shapeRefOf(shape))"
+                  :disabled="!selectedShapeRefs.includes(shapeRefOf(shape))"
                   :shape="shape"
                   @clicked="annotateInline($event)"
                 />
@@ -330,7 +329,7 @@ function openTableMenu(event: Event): void {
           <AnnotationButton
             v-for="shape in annotationCategories.flatMap(([, shapes]) => shapes)"
             :key="shapeRefOf(shape)"
-            :disabled="!selectedOptions.includes(shapeRefOf(shape))"
+            :disabled="!selectedShapeRefs.includes(shapeRefOf(shape))"
             :shape="shape"
             @clicked="annotateInline($event)"
           />

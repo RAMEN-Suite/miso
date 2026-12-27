@@ -1,9 +1,8 @@
 import { Schema } from "@tiptap/pm/model";
 import { Annotation, ModelAnnotationShape } from "../models/types";
 import { shapeRefOf } from "../utils/helper/modelHelper";
-import { StandoffConverter, type TiptapJson } from "../editors/text/src";
+import { StandoffConverter, type TiptapJson, getTextEditorSchema } from "../editors/text/src";
 import { useConfigStore } from "../store/config";
-import { useTiptapStore } from "../store/tiptap";
 import { createTextPositionSelector, type TextPositionSelector } from "../utils/helper/selector";
 
 /** A read-only document built from the beginning of a text. */
@@ -27,7 +26,6 @@ interface UseTextPreviewReturnType {
  */
 export function useTextPreview(): UseTextPreviewReturnType {
   const { getAnnotationRepresentation, getAnnotationShape, getNativeShapes, getNativeType } = useConfigStore();
-  const { getEditorSchema } = useTiptapStore();
 
   /**
    * Returns the refs of the annotation shapes a text preview is built from (all structural ones), e.g. to fetch only
@@ -64,7 +62,7 @@ export function useTextPreview(): UseTextPreviewReturnType {
    * @returns {TextPreview} The preview document and whether the text was cut
    */
   function createTextPreview(text: string, annotations: Annotation[], maxLength: number): TextPreview {
-    const schema: Schema = getEditorSchema();
+    const schema: Schema = getTextEditorSchema();
     const structural: Annotation[] = annotations.filter((a) => {
       const shape: ModelAnnotationShape | undefined = getAnnotationShape(a.node);
 

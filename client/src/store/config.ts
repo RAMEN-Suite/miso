@@ -1,8 +1,5 @@
 import { computed, readonly, shallowRef } from "vue";
 import {
-  TextAnnotationAppearance,
-  TextEditorSettings,
-  AnnotationExtent,
   AnnotationNode,
   BaseNodeProperties,
   CollectionNode,
@@ -15,8 +12,7 @@ import {
   Node,
   NodeTypeOption,
 } from "../models/types";
-import type { AnnotationMapping, NativeShape, TextAnnotationRepresentation } from "../editors/text/src";
-import { getNativeTypeConfig, NATIVE_TYPES } from "../editors/text/src/config/constants";
+import { createConfigLookups, type TextConfigLookups } from "../editors/text/src/config/lookups";
 import { initializeNodeIcons } from "../config/icons";
 import { formatFinding, type ParsedMisoConfig } from "../schemas/misoConfig.schema";
 import { collectConfigWarnings } from "../utils/helper/configChecks";
@@ -24,16 +20,13 @@ import { BASE_NODE_REF } from "../config/ramen";
 import {
   canBePartOf,
   createModelContext,
-  findShape,
   getClassifierRef,
-  getMappedAttributeNames,
   getNodeAttributes,
   getNodeTypeOption,
   getRefinements,
   getShapeConfig,
   getShapeProperties,
   getShapesForNode,
-  getTextShapes,
   isRequired,
   isSystemAttribute,
   getMissingReferences,
@@ -44,7 +37,6 @@ import {
   requiresReferences,
   shapeRefOf,
 } from "../utils/helper/modelHelper";
-import { toEditorAppearance } from "../utils/helper/appearance";
 
 /** The annotation shapes a text editor offers for one Content type, by where they appear */
 export interface TextEditorShapes {
@@ -68,33 +60,10 @@ const DEFAULT_ANNOTATION_GROUP = "other" as const;
  * doesn't change after the initialization, and the RAMEN core model is a class instance.
  */
 const modelContext = shallowRef<ModelContext>();
-/** The annotation shapes Content nodes may carry, each once. Built on initialization, for the appearances. */
-const textShapes = shallowRef<ModelAnnotationShape[]>([]);
 const isInitialized = computed<boolean>(() => modelContext.value !== undefined);
 
-/**
- * The appearances of the text annotation shapes as the text editor reads them (property names instead of attribute
- * refs), by shape ref. Built once on initialization, since the editor looks them up for every annotation it renders.
- */
-const editorAppearancesByRef = shallowRef<Map<string, TextAnnotationAppearance>>(new Map());
-
-/** Mapping between the editor's native types and the project's annotation shapes. Built on initialization. */
-const annotationMapping = shallowRef<AnnotationMapping>({ shapeByNative: {}, attrByNative: {} });
-
-/** The native type of each mapped annotation shape, by shape ref. Inverse of `shapeByNative`. */
-const nativeByShapeRef = computed<Map<string, NativeType>>(() => {
-  const byRef = new Map<string, NativeType>();
-
-  for (const native of NATIVE_TYPES) {
-    const shape: ModelAnnotationShape | undefined = annotationMapping.value.shapeByNative[native];
-
-    if (shape) {
-      byRef.set(shapeRefOf(shape), native);
-    }
-  }
-
-  return byRef;
-});
+/** What the text editor reads from the config, also used by the host. Built on initialization. */
+const textLookups = shallowRef<TextConfigLookups>();
 
 /**
  * The annotation shapes a node may carry, from its classifier (inherited ones included, see `getShapesForNode`).
@@ -126,22 +95,6 @@ function groupInlineShapes(context: ModelContext, shapes: ModelAnnotationShape[]
   }
 
   return grouped;
-}
-
-/**
- * How an annotation shape is represented in the text editor: `structure` if it is mapped to a native type,
- * `blockClassification` for the extent `blocks`, otherwise `inline`.
- *
- * @param {ModelContext} context - The model context.
- * @param {ModelAnnotationShape} shape - The annotation shape.
- * @returns {TextAnnotationRepresentation} The representation.
- */
-function representationOf(context: ModelContext, shape: ModelAnnotationShape): TextAnnotationRepresentation {
-  if (nativeByShapeRef.value.has(shapeRefOf(shape))) {
-    return "structure";
-  }
-
-  return getShapeConfig(context, shape)?.editors?.text?.extent === "blocks" ? "blockClassification" : "inline";
 }
 
 /**
@@ -202,63 +155,6 @@ export function useConfigStore() {
     const referencedRefs: string[] = references.flatMap((node) => getClassifierRef(context, node) ?? []);
 
     return getMissingReferences(context, shape, referencedRefs);
-  }
-
-  /**
-   * Builds the mapping between the editor's native types/attributes and the project's annotation
-   * shapes/properties from the `editors.text.mappings` of the config, whose attribute refs are resolved to the property
-   * names. A native type mapped twice keeps its first mapping (the config check warns about it).
-   *
-   * @param {ModelContext} context - The model context to read the mappings from.
-   * @returns {AnnotationMapping} The annotation mapping.
-   */
-  function buildAnnotationMapping(context: ModelContext): AnnotationMapping {
-    const shapeByNative: Partial<Record<NativeType, ModelAnnotationShape>> = {};
-    const attrByNative: Partial<Record<NativeType, Record<string, string>>> = {};
-
-    for (const mapping of context.config.editors.text.mappings) {
-      const shape: ModelAnnotationShape | undefined = findShape(context, mapping.shape);
-
-      if (!shape || shapeByNative[mapping.native]) {
-        continue;
-      }
-
-      shapeByNative[mapping.native] = shape;
-      attrByNative[mapping.native] = getMappedAttributeNames(context, mapping);
-    }
-
-    return { shapeByNative, attrByNative };
-  }
-
-  /**
-   * Returns the extent of an annotation shape (`zeroPoint`/`range`/`blocks`). A shape mapped to a native type has the native
-   * type's extent; otherwise the configured `editors.text.extent` is used, `range` if there is none.
-   *
-   * @param {ModelAnnotationShape} shape The annotation shape
-   * @returns {AnnotationExtent} The resolved extent
-   */
-  function getAnnotationExtent(shape: ModelAnnotationShape): AnnotationExtent {
-    const native: NativeType | undefined = getNativeType(shape);
-
-    if (native) {
-      return getNativeTypeConfig(native).extent;
-    }
-
-    return getShapeConfig(getModelContext(), shape)?.editors?.text?.extent ?? "range";
-  }
-
-  /**
-   * Returns how an annotation shape is represented in the text editor: `structure` if it is mapped to a native type,
-   * `blockClassification` for the extent `blocks`, otherwise `inline`.
-   *
-   * NOTE: this is the annotation's *classification*, distinct from {@linkcode getNativeType}, which returns
-   * the tiptap node name of a structural shape.
-   *
-   * @param {ModelAnnotationShape} shape The annotation shape
-   * @returns {TextAnnotationRepresentation} The derived representation
-   */
-  function getAnnotationRepresentation(shape: ModelAnnotationShape): TextAnnotationRepresentation {
-    return representationOf(getModelContext(), shape);
   }
 
   /**
@@ -326,34 +222,6 @@ export function useConfigStore() {
       .filter(({ ref }) => isAllowedTarget(context, ref, targetRefs))
       .map(({ ref }) => getNodeTypeOption(context, ref))
       .toSorted((a, b) => a.name.localeCompare(b.name));
-  }
-
-  /**
-   * Returns the editor-owned properties of a native type: each pairs the editor
-   * `attribute` (the tiptap-native attr the editor needs, e.g. `level`) with the `property` (the
-   * project's name for it). The property equals the attribute unless the project mapped it — e.g.
-   * applying TEI semantics, `rows` instead of the native `rowspan`. `required` is taken from the native config.
-   *
-   * @param {NativeType} native The native type
-   * @returns {{ property: string; attribute: string; required: boolean }[]} The editor-owned properties
-   * @example
-   * getEditorOwnedProperties("heading")
-   *
-   * // Could return (if configured)
-   *
-   * [{
-   *    attribute: 'level',
-   *    property: 'n',
-   *    required: true,
-   * }]
-   */
-  function getEditorOwnedProperties(native: NativeType): { property: string; attribute: string; required: boolean }[] {
-    const propertyByAttribute: Readonly<Record<string, string>> = annotationMapping.value.attrByNative[native] ?? {};
-    return getNativeTypeConfig(native).attributes.map((attribute) => ({
-      attribute: attribute.name,
-      property: propertyByAttribute[attribute.name] ?? attribute.name,
-      required: attribute.bounds.lowerBound >= 1,
-    }));
   }
 
   /**
@@ -432,15 +300,13 @@ export function useConfigStore() {
   }
 
   /**
-   * Returns the annotation shape of an annotation, from its `shapeRef`: resolved by the server for stored annotations,
-   * set on creation, and by the text editor from the node's native type for its structural annotations.
+   * Returns the annotation shape of an annotation, from its `shapeRef`, see {@linkcode TextConfigLookups.getAnnotationShape}.
    *
    * @param {Pick<AnnotationNode, "shapeRef">} annotation - The annotation, also as a node of an edit graph.
-   * @returns {ModelAnnotationShape | undefined} The shape, `undefined` for annotations without one (`shapeRef: null`
-   *   for stored annotations the server couldn't resolve) or with a ref the model doesn't have.
+   * @returns {ModelAnnotationShape | undefined} The shape, `undefined` without one or for an unknown ref.
    */
   function getAnnotationShape(annotation: Pick<AnnotationNode, "shapeRef">): ModelAnnotationShape | undefined {
-    return annotation.shapeRef ? findShape(getModelContext(), annotation.shapeRef) : undefined;
+    return getTextLookups().getAnnotationShape(annotation);
   }
 
   /**
@@ -456,53 +322,6 @@ export function useConfigStore() {
   }
 
   /**
-   * Returns the properties an annotation always keeps when its data are pruned to its shape's properties: the attributes
-   * of its annotation node from the model (`uuid`, `type`, `selector` ...).
-   *
-   * @param {AnnotationNode} annotation - The annotation.
-   * @returns {string[]} The property names.
-   */
-  function getAnnotationNodeProperties(annotation: AnnotationNode): string[] {
-    const context: ModelContext = getModelContext();
-    const classifierRef: string = getClassifierRef(context, annotation) ?? BASE_NODE_REF.Annotation;
-
-    return context.model.getAttributes(classifierRef).map((info) => info.name);
-  }
-
-  /**
-   * Returns the appearance of a text annotation shape as the text editor reads it, see {@linkcode toEditorAppearance}.
-   * Passed to the text editor, which renders highlights and markers from it.
-   *
-   * @param {string} shapeRef - The ref of the annotation shape.
-   * @returns {TextAnnotationAppearance | undefined} The appearance, if one is configured.
-   */
-  function getTextAnnotationAppearance(shapeRef: string): TextAnnotationAppearance | undefined {
-    return editorAppearancesByRef.value.get(shapeRef);
-  }
-
-  /**
-   * Builds the editor appearances of the text annotation shapes, see {@linkcode toEditorAppearance}.
-   *
-   * @param {ModelContext} context - The model context.
-   * @returns {Map<string, TextAnnotationAppearance>} The appearances by shape ref; shapes without a configured appearance
-   *   are left out.
-   */
-  function collectEditorAppearances(context: ModelContext): Map<string, TextAnnotationAppearance> {
-    const byRef = new Map<string, TextAnnotationAppearance>();
-
-    for (const shape of textShapes.value) {
-      const settings: TextEditorSettings | undefined = getShapeConfig(context, shape)?.editors?.text;
-      const appearance: TextAnnotationAppearance | undefined = settings ? toEditorAppearance(shape, settings) : undefined;
-
-      if (appearance) {
-        byRef.set(shapeRefOf(shape), appearance);
-      }
-    }
-
-    return byRef;
-  }
-
-  /**
    * Returns the annotation shapes a node may carry, from its classifier (inherited ones included).
    *
    * @param {Node<BaseNodeProperties>} node - The node, e.g. a Collection.
@@ -513,54 +332,18 @@ export function useConfigStore() {
   }
 
   /**
-   * Returns the nesting priority of a structural annotation shape, from the rules of its native type.
+   * Returns what the text editor reads from the config, see {@linkcode createConfigLookups}. Only call this from code
+   * that runs after {@linkcode initializeConfig}.
    *
-   * @param {ModelAnnotationShape} shape The annotation shape
-   * @returns {number} The priority (higher is more outer), `0` for shapes not mapped to a native type
+   * @returns {TextConfigLookups} The lookups over the loaded config.
+   * @throws {Error} If the config has not been loaded yet.
    */
-  function getPriority(shape: ModelAnnotationShape): number {
-    const native: NativeType | undefined = getNativeType(shape);
+  function getTextLookups(): TextConfigLookups {
+    if (!textLookups.value) {
+      throw new Error("Config is not initialized");
+    }
 
-    return native ? getNativeTypeConfig(native).priority : 0;
-  }
-
-  /**
-   * Returns the native types with the annotation shapes mapped to them. Every native type is mapped (enforced
-   * by `checkConfig`).
-   *
-   * @returns {NativeShape[]} The native types and their shapes.
-   */
-  function getNativeShapes(): NativeShape[] {
-    return NATIVE_TYPES.flatMap((native: NativeType): NativeShape[] => {
-      const shape: ModelAnnotationShape | undefined = getShapeOfNative(native);
-
-      return shape ? [{ native, shape }] : [];
-    });
-  }
-
-  /**
-   * Returns the native type (tiptap node type) an annotation shape is mapped to.
-   *
-   * Complementary function of {@linkcode getShapeOfNative}.
-   *
-   * @param {ModelAnnotationShape} shape The annotation shape
-   * @returns {NativeType | undefined} The native type (e.g. `paragraph`), `undefined` if the shape isn't mapped
-   */
-  function getNativeType(shape: ModelAnnotationShape): NativeType | undefined {
-    return nativeByShapeRef.value.get(shapeRefOf(shape));
-  }
-
-  /**
-   * Returns the annotation shape mapped to a native type.
-   *
-   * Complementary function of {@linkcode getNativeType}.
-   *
-   * @param {NativeType} native The native type (e.g. `paragraph`)
-   * @returns {ModelAnnotationShape | undefined} The shape, `undefined` if the native type isn't mapped (the config check
-   *   prevents it)
-   */
-  function getShapeOfNative(native: NativeType): ModelAnnotationShape | undefined {
-    return annotationMapping.value.shapeByNative[native];
+    return textLookups.value;
   }
 
   /**
@@ -575,12 +358,9 @@ export function useConfigStore() {
     parsed.warnings.forEach((warning) => console.warn(`Miso config: ${warning}`));
     collectConfigWarnings(context).forEach((finding) => console.warn(`Miso config: ${formatFinding(finding)}`));
     modelContext.value = context;
-    textShapes.value = getTextShapes(context);
-    editorAppearancesByRef.value = collectEditorAppearances(context);
+    textLookups.value = createConfigLookups(context);
 
     initializeNodeIcons(context);
-
-    annotationMapping.value = buildAnnotationMapping(context);
   }
 
   /**
@@ -594,7 +374,7 @@ export function useConfigStore() {
     const all: ModelAnnotationShape[] = contentTypeRef ? getShapesForNode(context, contentTypeRef) : [];
     const inlineByGroup: Record<string, ModelAnnotationShape[]> = groupInlineShapes(
       context,
-      all.filter((shape) => representationOf(context, shape) === "inline"),
+      all.filter((shape) => getTextLookups().getAnnotationRepresentation(shape) === "inline"),
     );
     const shortcuts: Record<string, string> = {};
 
@@ -608,51 +388,39 @@ export function useConfigStore() {
 
     return {
       all,
-      structure: sortByType(all.filter((shape) => representationOf(context, shape) !== "inline")),
+      structure: sortByType(all.filter((shape) => getTextLookups().getAnnotationRepresentation(shape) !== "inline")),
       inlineByGroup,
       hasGroups: Object.keys(inlineByGroup).some((group) => group !== DEFAULT_ANNOTATION_GROUP),
       shortcuts,
     };
   }
 
-  /**
-   * Returns whether an annotation is a zero-point annotation, from its shape's extent.
-   *
-   * @param annotation - The annotation to check.
-   * @returns {boolean} `true` if the annotation is a zero-point annotation, `false` otherwise (also without a shape).
-   */
-  function isZeroPoint(annotation: AnnotationNode): boolean {
-    const shape: ModelAnnotationShape | undefined = getAnnotationShape(annotation);
-
-    return shape !== undefined && getAnnotationExtent(shape) === "zeroPoint";
-  }
-
   return {
     annotationHasConstraints,
     getAllCollectionAttributes,
-    getAnnotationExtent,
-    getAnnotationRepresentation,
-    getAnnotationNodeProperties,
+    getAnnotationExtent: (shape: ModelAnnotationShape) => getTextLookups().getAnnotationExtent(shape),
+    getAnnotationRepresentation: (shape: ModelAnnotationShape) => getTextLookups().getAnnotationRepresentation(shape),
+    getAnnotationNodeProperties: (annotation: AnnotationNode) => getTextLookups().getAnnotationNodeProperties(annotation),
     getAnnotationProperties,
     getAnnotationShape,
     getCarriedAnnotationShapes,
     getCollectionAttributes,
     getContentAttributes,
-    getEditorOwnedProperties,
+    getEditorOwnedProperties: (native: NativeType) => getTextLookups().getEditorOwnedProperties(native),
     getEntityAttributes,
     getModelContext,
     getHierarchyClassifierRefs,
-    getNativeShapes,
-    getNativeType,
+    getNativeShapes: () => getTextLookups().getNativeShapes(),
+    getNativeType: (shape: ModelAnnotationShape) => getTextLookups().getNativeType(shape),
     getNodeTypeOptions,
     getReferenceTypeOptions,
     getMissingAnnotationReferences,
-    getPriority,
-    getShapeOfNative,
-    getTextAnnotationAppearance,
+    getPriority: (shape: ModelAnnotationShape) => getTextLookups().getPriority(shape),
+    getShapeOfNative: (native: NativeType) => getTextLookups().getShapeOfNative(native),
+    getTextAnnotationAppearance: (shapeRef: string) => getTextLookups().getAppearance(shapeRef),
     getTextEditorShapes,
     initializeConfig,
     isInitialized: readonly(isInitialized),
-    isZeroPoint,
+    isZeroPoint: (annotation: AnnotationNode) => getTextLookups().isZeroPoint(annotation),
   };
 }

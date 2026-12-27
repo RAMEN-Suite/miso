@@ -1,6 +1,7 @@
 /**
  * Public entry point of the text editor. Code outside of `editors/text` imports the editor only from here, from
- * `config/*` (which only holds constants and is safe to import from modules the editor itself depends on), or from
+ * `config/*` (constants, safe to import from modules the editor itself depends on, and `config/lookups`, what the
+ * editor reads from the model and its config), or from
  * `rendering/*` (pure rendering of appearances, without the extensions and their store, e.g. for previews).
  *
  * Interim surface: it exports what the app uses today. It gets narrowed down to the editor class, its commands,
@@ -29,17 +30,14 @@ export { getSubtreeKeys } from "./utils/helper/structureHelper";
 
 export { PARSE_ISSUE_CODE, type ParseIssueCode } from "./config/constants";
 export type {
-  AnnotationMapping,
   BlockClassificationRange,
   EditorSettings,
   IncompleteStructuralNode,
-  NativeShape,
   Range,
   SpecialCharacter,
   SpecialCharacterGroup,
   SpecialCharacterGroupConfig,
   StandoffParseIssue,
-  TextAnnotationRepresentation,
   ToCItem,
   TiptapNode,
 } from "./models/types";

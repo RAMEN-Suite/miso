@@ -8,9 +8,15 @@ export { useConfigStore } from "../../../store/config";
 export { cloneDeep, pruneUnconfiguredProperties } from "../../../utils/helper/helper";
 export { applySaveResult, findNode, referencesOf } from "../../../utils/helper/editGraph";
 export { checkSelector, checkTextRange, createTextPositionSelector } from "../../../utils/helper/selector";
+export { BASE_NODE_REF } from "../../../config/ramen";
+export { toEditorAppearance } from "../../../utils/helper/appearance";
 export {
   familyRefOf,
   findShape,
+  getClassifierRef,
+  getMappedAttributeNames,
+  getShapeConfig,
+  getTextShapes,
   getAttributeConfig,
   getNodeAttributes,
   getShapeProperties,
@@ -36,6 +42,8 @@ export type {
   MathTextStyle,
   ModelAnnotationShape,
   ModelAttribute,
+  ModelContext,
   NativeType,
   TextAnnotationAppearance,
+  TextEditorSettings as ShapeTextSettings,
 } from "../../../models/types";

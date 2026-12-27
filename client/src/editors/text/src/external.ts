@@ -4,7 +4,6 @@
  * editor is its own package.
  */
 
-export { useConfigStore } from "../../../store/config";
 export { cloneDeep, pruneUnconfiguredProperties } from "../../../utils/helper/helper";
 export { applySaveResult, findNode, referencesOf } from "../../../utils/helper/editGraph";
 export { checkSelector, checkTextRange, createTextPositionSelector } from "../../../utils/helper/selector";

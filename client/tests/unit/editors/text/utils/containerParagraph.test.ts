@@ -5,8 +5,7 @@ import { createExtensions } from "../../../../../src/editors/text/src";
 import { DocAnnotation, TiptapNode } from "../../../../../src/editors/text/src/models/types";
 import { isContainerParagraph } from "../../../../../src/editors/text/src/utils/helper/containerParagraph";
 import { createConfigLookups, type TextConfigLookups } from "../../../../../src/editors/text/src/config/lookups";
-import { useConfigStore } from "../../../../../src/store/config";
-import { testConfig, testFamilyRef, testShapeRefByType } from "../../../../fixtures/config";
+import { testContext, testFamilyRef, testShapeRefByType } from "../../../../fixtures/config";
 
 /** A paragraph in a document, with its parent. */
 interface ParagraphInDoc {
@@ -19,9 +18,8 @@ let lookups: TextConfigLookups;
 
 // The schema after the config, since the structural nodes only get their `_annotation` attribute for configured shapes
 beforeAll(() => {
-  useConfigStore().initializeConfig(testConfig);
-  schema = getSchema(createExtensions({ getAppearance: () => undefined }));
-  lookups = createConfigLookups(useConfigStore().getModelContext());
+  lookups = createConfigLookups(testContext);
+  schema = getSchema(createExtensions({ lookups }));
 });
 
 /**

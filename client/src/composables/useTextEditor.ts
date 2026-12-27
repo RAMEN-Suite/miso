@@ -97,7 +97,7 @@ export function injectTextEditor(): TextEditorScope {
  * @returns {TextEditorScope} The scope, also for the component itself, since it can't inject its own scope.
  */
 export function useTextEditor(): TextEditorScope {
-  const { getModelContext, getTextAnnotationAppearance, getTextEditorShapes } = useConfigStore();
+  const { getModelContext, getTextEditorShapes } = useConfigStore();
 
   const editor = shallowRef<TextEditor | null>(null);
   const contentTypeRef = shallowRef<string | null>(null);
@@ -154,7 +154,6 @@ export function useTextEditor(): TextEditorScope {
       content: standoff,
       context: getModelContext(),
       settings: {
-        getAppearance: getTextAnnotationAppearance,
         annotationShortcuts: shapes.value.shortcuts,
         filter: [...selectedShapeRefs.value],
         displaySettings: { ...displaySettings.value },

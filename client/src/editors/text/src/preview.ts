@@ -2,12 +2,12 @@ import { DOMSerializer, Node as DocNode, Schema } from "@tiptap/pm/model";
 import {
   createTextPositionSelector,
   shapeRefOf,
-  useConfigStore,
   type Annotation,
   type ModelAnnotationShape,
+  type ModelContext,
   type TextPositionSelector,
 } from "./external";
-import { createConfigLookups } from "./config/lookups";
+import { createConfigLookups, type TextConfigLookups } from "./config/lookups";
 import StandoffConverter from "./services/standoffConverter";
 import { getTextEditorSchema, type TextEditorContent } from "./textEditor";
 
@@ -50,24 +50,30 @@ function clipAnnotations(annotations: Annotation[], cut: number): Annotation[] {
  *
  * @param {TextEditorContent} content The full text and its annotations
  * @param {number} maxLength Number of characters to show at most (roughly)
+ * @param {ModelContext} context The model and its config
  * @returns {TextPreview} The rendered preview and whether the text was cut
  */
-export function createTextPreview({ text, annotations }: TextEditorContent, maxLength: number): TextPreview {
-  const { getAnnotationRepresentation, getAnnotationShape } = useConfigStore();
-  const schema: Schema = getTextEditorSchema();
+export function createTextPreview(
+  { text, annotations }: TextEditorContent,
+  maxLength: number,
+  context: ModelContext,
+): TextPreview {
+  const lookups: TextConfigLookups = createConfigLookups(context);
+  const { getAnnotationRepresentation, getAnnotationShape } = lookups;
+  const schema: Schema = getTextEditorSchema(lookups);
   const structural: Annotation[] = annotations.filter((a) => {
     const shape: ModelAnnotationShape | undefined = getAnnotationShape(a.node);
 
     return shape !== undefined && getAnnotationRepresentation(shape) === "structure";
   });
 
-  const cut: number = findCutIndex(text, structural, maxLength, schema);
+  const cut: number = findCutIndex(text, structural, maxLength, schema, lookups);
   const isTruncated: boolean = cut < text.length;
 
   const converter = new StandoffConverter(
     { text: text.slice(0, cut), annotations: isTruncated ? clipAnnotations(structural, cut) : structural },
     schema,
-    createConfigLookups(useConfigStore().getModelContext()),
+    lookups,
   );
   const doc: DocNode = schema.nodeFromJSON(converter.getData().tipTapJson);
   const element: HTMLElement = document.createElement("div");
@@ -88,9 +94,16 @@ export function createTextPreview({ text, annotations }: TextEditorContent, maxL
  * @param {Annotation[]} structural The structural annotations of the text
  * @param {number} maxLength Number of characters to show at most (roughly)
  * @param {Schema} schema The editor schema, tells which types are text blocks
+ * @param {TextConfigLookups} lookups The config lookups
  * @returns {number} The exclusive end index of the shown text
  */
-function findCutIndex(text: string, structural: Annotation[], maxLength: number, schema: Schema): number {
+function findCutIndex(
+  text: string,
+  structural: Annotation[],
+  maxLength: number,
+  schema: Schema,
+  lookups: TextConfigLookups,
+): number {
   if (text.length <= maxLength) {
     return text.length;
   }
@@ -98,7 +111,7 @@ function findCutIndex(text: string, structural: Annotation[], maxLength: number,
   const lastIndex: number = maxLength - 1;
   const textBlock: Annotation | undefined = structural.find(
     (a) =>
-      schema.nodes[nativeTypeOf(a) ?? ""]?.isTextblock &&
+      schema.nodes[nativeTypeOf(a, lookups) ?? ""]?.isTextblock &&
       a.node.properties.selector.start <= lastIndex &&
       a.node.properties.selector.end >= lastIndex,
   );
@@ -112,10 +125,11 @@ function findCutIndex(text: string, structural: Annotation[], maxLength: number,
  * Returns the refs of the annotation shapes a text preview is built from (all structural ones), e.g. to fetch only
  * those.
  *
+ * @param {ModelContext} context The model and its config
  * @returns {string[]} The shape refs
  */
-export function getTextPreviewShapeRefs(): string[] {
-  return useConfigStore()
+export function getTextPreviewShapeRefs(context: ModelContext): string[] {
+  return createConfigLookups(context)
     .getNativeShapes()
     .map(({ shape }) => shapeRefOf(shape));
 }
@@ -124,10 +138,10 @@ export function getTextPreviewShapeRefs(): string[] {
  * Returns the native type of an annotation's shape.
  *
  * @param {Annotation} annotation The annotation
+ * @param {TextConfigLookups} lookups The config lookups
  * @returns {string | undefined} The native type, `undefined` if the annotation has no shape mapped to one
  */
-function nativeTypeOf(annotation: Annotation): string | undefined {
-  const { getAnnotationShape, getNativeType } = useConfigStore();
+function nativeTypeOf(annotation: Annotation, { getAnnotationShape, getNativeType }: TextConfigLookups): string | undefined {
   const shape: ModelAnnotationShape | undefined = getAnnotationShape(annotation.node);
 
   return shape ? getNativeType(shape) : undefined;

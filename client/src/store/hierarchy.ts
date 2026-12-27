@@ -292,7 +292,7 @@ function createStore() {
 
       const [content, annotations] = await Promise.all([
         api.getContent(uuid, signal),
-        api.getAnnotations(uuid, { shapes: getTextPreviewShapeRefs() }, signal),
+        api.getAnnotations(uuid, { shapes: getTextPreviewShapeRefs(getModelContext()) }, signal),
       ]);
 
       return {

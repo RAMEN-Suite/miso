@@ -3,10 +3,14 @@ import { Plugin, PluginKey, Transaction } from "@tiptap/pm/state";
 import { Node } from "@tiptap/pm/model";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { DocAnnotation, EditorSettings } from "../models/types";
-import { NativeType, useConfigStore } from "../external";
+import { NativeType } from "../external";
 import { isNativeType } from "../config/constants";
+import { type TextConfigLookups } from "../config/lookups";
 
-const { getShapeOfNative } = useConfigStore();
+interface BlockDecorationsOptions {
+  /** The editor's config lookups, for the labels of the base block tags */
+  lookups: TextConfigLookups;
+}
 
 interface BlockDecorationState {
   decoSet: DecorationSet;
@@ -49,9 +53,10 @@ const EXCLUDED_PARAGRAPH_PARENTS: ReadonlySet<NativeType> = new Set(["tableCell"
  *
  * @param {Node} doc The root doc node
  * @param {EditorSettings} settings The editor settings
+ * @param {TextConfigLookups} lookups The editor's config lookups
  * @returns The built decoration set
  */
-function buildDecorations(doc: Node, settings: EditorSettings | null): DecorationSet {
+function buildDecorations(doc: Node, settings: EditorSettings | null, lookups: TextConfigLookups): DecorationSet {
   if (!settings) {
     return DecorationSet.empty;
   }
@@ -73,7 +78,7 @@ function buildDecorations(doc: Node, settings: EditorSettings | null): Decoratio
       decorations.push(Decoration.node(pos, pos + node.nodeSize, { class: "block-deco-outline" }));
     }
 
-    const tags: TagData[] = buildTags(node, base, semantic);
+    const tags: TagData[] = buildTags(node, base, semantic, lookups);
 
     // "pos + 1" since it should be placed inside the node's HTML container
     decorations.push(
@@ -94,15 +99,16 @@ function buildDecorations(doc: Node, settings: EditorSettings | null): Decoratio
  * @param {Node} node - The current node.
  * @param {boolean} showBase - Whether to show the base block tag
  * @param {boolean} showSemantic - Whether to show the block classification tags
+ * @param {TextConfigLookups} lookups - The editor's config lookups
  * @returns {TagData[]} An array of tag data objects
  */
-function buildTags(node: Node, showBase: boolean, showSemantic: boolean): TagData[] {
+function buildTags(node: Node, showBase: boolean, showSemantic: boolean, lookups: TextConfigLookups): TagData[] {
   const tags: TagData[] = [];
 
   if (showBase) {
     tags.push({
       kind: "base",
-      label: getBaseLabel(node),
+      label: getBaseLabel(node, lookups),
       type: node.type.name,
       uuid: node.attrs.uuid,
     });
@@ -139,9 +145,10 @@ function createTagKey(node: Node, tags: TagData[]): string {
  * node's native type, with the level for headings.
  *
  * @param {Node} node - The current node
+ * @param {TextConfigLookups} lookups - The editor's config lookups
  * @returns {string} The label to be displayed
  */
-function getBaseLabel(node: Node): string {
+function getBaseLabel(node: Node, { getShapeOfNative }: TextConfigLookups): string {
   const native: string = node.type.name;
   const label: string = (isNativeType(native) ? getShapeOfNative(native)?.type : undefined) ?? native;
 
@@ -220,7 +227,7 @@ function renderTagBar(tags: TagData[]): HTMLElement {
   return bar;
 }
 
-export const BlockDecorations = Extension.create({
+export const BlockDecorations = Extension.create<BlockDecorationsOptions>({
   name: "blockDecorations",
 
   addCommands() {
@@ -240,6 +247,8 @@ export const BlockDecorations = Extension.create({
   },
 
   addProseMirrorPlugins() {
+    const { lookups } = this.options;
+
     return [
       new Plugin<BlockDecorationState>({
         key: BLOCK_DECORATION_KEY,
@@ -253,7 +262,7 @@ export const BlockDecorations = Extension.create({
 
             if (meta?.type === "settingsChanged") {
               return {
-                decoSet: buildDecorations(tr.doc, meta.settings),
+                decoSet: buildDecorations(tr.doc, meta.settings, lookups),
                 settings: meta.settings,
               };
             }
@@ -262,7 +271,7 @@ export const BlockDecorations = Extension.create({
               // Cheap to rebuild — there are that many blocks, tags/outlines depend on live node attrs (e.g. _blockClassifications)
               // and existing decorations are cached with a key anyway.
               return {
-                decoSet: buildDecorations(tr.doc, oldState.settings),
+                decoSet: buildDecorations(tr.doc, oldState.settings, lookups),
                 settings: oldState.settings,
               };
             }

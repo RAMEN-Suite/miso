@@ -3,6 +3,7 @@ import { computed, ref, toRaw, useTemplateRef, watch } from "vue";
 import { useResizeObserver } from "@vueuse/core";
 import { Annotation } from "../models/types";
 import { type TextPreview, createTextPreview } from "../editors/text/src";
+import { useConfigStore } from "../store/config";
 
 /**
  * Read-only preview of the beginning of a text, showing its structure (paragraphs, headings, lists, tables, line
@@ -23,6 +24,8 @@ const props = withDefaults(
   { maxLength: 3000 },
 );
 
+const { getModelContext } = useConfigStore();
+
 const viewportElement = useTemplateRef<HTMLDivElement>("viewport");
 const documentElement = useTemplateRef<HTMLDivElement>("document");
 
@@ -31,7 +34,7 @@ const isOverflowing = ref<boolean>(false);
 
 // Raw, so filtering thousands of annotations doesn't create a reactive proxy for each of them
 const preview = computed<TextPreview>(() =>
-  createTextPreview({ text: props.text, annotations: toRaw(props.annotations) }, props.maxLength),
+  createTextPreview({ text: props.text, annotations: toRaw(props.annotations) }, props.maxLength, getModelContext()),
 );
 
 /** Whether only a part of the text is visible, either cut by the length limit or clipped by the available height. */

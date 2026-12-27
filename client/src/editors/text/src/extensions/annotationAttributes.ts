@@ -1,6 +1,7 @@
 import { Attribute, Extension, GlobalAttributes } from "@tiptap/core";
 import { DocAnnotation, NativeShape } from "../models/types";
-import { Annotation, ModelAnnotationShape, useConfigStore } from "../external";
+import { Annotation, ModelAnnotationShape } from "../external";
+import { type TextConfigLookups } from "../config/lookups";
 import { isBlockClassificationTarget, VALID_BLOCK_CLASSIFICATION_TARGETS } from "../config/editor";
 import {
   createDefaultDocAnnotation,
@@ -55,7 +56,10 @@ declare module "@tiptap/core" {
   }
 }
 
-const { getNativeShapes } = useConfigStore();
+interface AnnotationAttributesOptions {
+  /** The editor's config lookups, for the annotation shapes mapped to node types */
+  lookups: TextConfigLookups;
+}
 
 /**
  * Creates the annotation attributes for a structural node type. Both hold {@link DocAnnotation} objects.
@@ -105,11 +109,11 @@ function createDefaultAttrs(shape: ModelAnnotationShape, isBlockClassificationTa
  * Native types (paragraph, heading, ...) are tiptap nodes with their annotation in `_annotation`. Block
  * classifications (address, closer, ...) are no nodes; they live in `_blockClassifications` of every node they cover.
  */
-export const AnnotationAttributes = Extension.create({
+export const AnnotationAttributes = Extension.create<AnnotationAttributesOptions>({
   name: "annotationAttributes",
 
   addGlobalAttributes() {
-    const nativeAttrs: GlobalAttributes = getNativeShapes().map(({ native, shape }: NativeShape) => ({
+    const nativeAttrs: GlobalAttributes = this.options.lookups.getNativeShapes().map(({ native, shape }: NativeShape) => ({
       types: [native],
       attributes: createDefaultAttrs(shape, VALID_BLOCK_CLASSIFICATION_TARGETS.includes(native)),
     }));

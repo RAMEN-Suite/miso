@@ -3,16 +3,12 @@ import { describe, expect, test, vi } from "vitest";
 import { PARSE_ISSUE_CODE, StandoffConverter, TiptapNode, createExtensions } from "../../../../../src/editors/text/src";
 import { ApiJson } from "../../../../../src/editors/text/src/models/types";
 import { createConfigLookups, type TextConfigLookups } from "../../../../../src/editors/text/src/config/lookups";
-import { useConfigStore } from "../../../../../src/store/config";
-import { testConfig } from "../../../../fixtures/config";
+import { testContext } from "../../../../fixtures/config";
 import * as fixtures from "../../../../fixtures/standoff";
 
-// Before the schema: its structural attributes come from the native mappings
-useConfigStore().initializeConfig(testConfig);
-
-// Appearance only affects rendering, the node types don't depend on it
-const schema = getSchema(createExtensions({ getAppearance: () => undefined }));
-const lookups: TextConfigLookups = createConfigLookups(useConfigStore().getModelContext());
+const lookups: TextConfigLookups = createConfigLookups(testContext);
+// Its structural attributes come from the native mappings
+const schema = getSchema(createExtensions({ lookups }));
 
 function convert(doc: ApiJson) {
   return new StandoffConverter(doc, schema, lookups).getData();

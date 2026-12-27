@@ -5,14 +5,13 @@ import { Extension } from "@tiptap/core";
 import { Node } from "@tiptap/pm/model";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { AddAnnotationStep } from "../steps/addAnnotationStep";
-import { Annotation, TextAnnotationAppearance, cloneDeep, useConfigStore } from "../external";
+import { Annotation, cloneDeep } from "../external";
+import { type TextConfigLookups } from "../config/lookups";
 import { getHighlightStyle, toInlineStyle } from "../rendering/highlight";
 import { RemoveAnnotationStep } from "../steps/removeAnnotationStep";
 import { UpdateAnnotationStep } from "../steps/updateAnnotationStep";
 import { indexToPosition, trimRangeToText } from "../utils/helper/positionHelper";
 import { Range } from "../models/types";
-
-const { isZeroPoint } = useConfigStore();
 
 /**
  * Whether range annotations may overflow their text, i.e. grow over a line break, zero-point or new paragraph
@@ -126,13 +125,8 @@ export interface AnnotationDecorationSpec {
 }
 
 interface AnnotationDecorationOptions {
-  /**
-   * Returns the configured appearance of the given annotation shape, used for the inline style of its decorations.
-   *
-   * @param {string} shapeRef The ref of the annotation shape
-   * @returns {TextAnnotationAppearance | undefined} The configured appearance or undefined if not found
-   */
-  getAppearance: (shapeRef: string) => TextAnnotationAppearance | undefined;
+  /** The editor's config lookups: the appearances for the inline styles, and which annotations are zero-points */
+  lookups: TextConfigLookups;
 }
 
 function findDecorationsByUuid(decorationSet: DecorationSet, uuid: string): Decoration[] {
@@ -190,12 +184,6 @@ export function isClippedBy(deco: Decoration, mapping: Mapping): boolean {
 export const AnnotationDecoration = Extension.create<AnnotationDecorationOptions>({
   name: "annotationDecoration",
 
-  addOptions() {
-    return {
-      getAppearance: () => undefined,
-    };
-  },
-
   /**
    * Starts a new undo group with every transaction that clips an annotation. Undo restores the clipped range from the
    * positions before the transaction, which are only right if no earlier edit is grouped with it.
@@ -213,6 +201,8 @@ export const AnnotationDecoration = Extension.create<AnnotationDecorationOptions
   },
 
   addCommands() {
+    const { isZeroPoint } = this.options.lookups;
+
     return {
       addAnnotationDecoration:
         (annotation: Annotation, from: number, to: number) =>
@@ -356,7 +346,7 @@ export const AnnotationDecoration = Extension.create<AnnotationDecorationOptions
   },
 
   addProseMirrorPlugins() {
-    const { getAppearance } = this.options;
+    const { getAppearance } = this.options.lookups;
 
     function createDecoration(from: number, to: number, annotation: Annotation): Decoration {
       const { type, uuid } = annotation.node.properties;

@@ -6,8 +6,7 @@ import { createAnnotationChangeCollector } from "../../../../../src/editors/text
 import { ApiJson } from "../../../../../src/editors/text/src/models/types";
 import { Annotation } from "../../../../../src/models/types";
 import { createConfigLookups, type TextConfigLookups } from "../../../../../src/editors/text/src/config/lookups";
-import { useConfigStore } from "../../../../../src/store/config";
-import { testConfig } from "../../../../fixtures/config";
+import { testContext } from "../../../../fixtures/config";
 import { twoParagraphs } from "../../../../fixtures/standoff";
 
 let schema: ReturnType<typeof getSchema>;
@@ -15,9 +14,8 @@ let lookups: TextConfigLookups;
 
 // The schema after the config, since the structural nodes only get their `_annotation` attribute for configured shapes
 beforeAll(() => {
-  useConfigStore().initializeConfig(testConfig);
-  schema = getSchema(createExtensions({ getAppearance: () => undefined }));
-  lookups = createConfigLookups(useConfigStore().getModelContext());
+  lookups = createConfigLookups(testContext);
+  schema = getSchema(createExtensions({ lookups }));
 });
 
 /**

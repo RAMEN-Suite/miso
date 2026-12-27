@@ -417,7 +417,6 @@ export function useConfigStore() {
     getMissingAnnotationReferences,
     getPriority: (shape: ModelAnnotationShape) => getTextLookups().getPriority(shape),
     getShapeOfNative: (native: NativeType) => getTextLookups().getShapeOfNative(native),
-    getTextAnnotationAppearance: (shapeRef: string) => getTextLookups().getAppearance(shapeRef),
     getTextEditorShapes,
     initializeConfig,
     isInitialized: readonly(isInitialized),

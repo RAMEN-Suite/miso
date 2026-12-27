@@ -128,7 +128,7 @@ export type TextEditorRequest =
   | { type: "annotate"; shapeRef: string };
 
 /** The settings of a text editor instance */
-export interface TextEditorSettings extends Pick<ExtensionOptions, "getAppearance" | "annotationShortcuts"> {
+export interface TextEditorSettings extends Pick<ExtensionOptions, "annotationShortcuts"> {
   /** Shapes whose annotations are shown */
   filter: string[];
   /** Block decorations and formatting marks, {@linkcode DEFAULT_DISPLAY_SETTINGS} if not given */
@@ -194,9 +194,6 @@ export interface TextEditor extends ContentEditor<Annotation> {
   readonly state: TextEditorState;
 }
 
-// Built on first use by `getTextEditorSchema`
-let schema: Schema | null = null;
-
 /**
  * Creates a text editor from a standoff document. The editor owns its Tiptap instance, the last saved state and the
  * data derived from the document (ToC, block ranges, ...).
@@ -236,7 +233,7 @@ export function createTextEditor(
   element.spellcheck = false;
 
   const extensions: Extensions = createExtensions({
-    getAppearance: settings.getAppearance,
+    lookups,
     annotationShortcuts: settings.annotationShortcuts,
     onHardBreakMarkerClick: (uuid: string) => onRequest?.({ type: "editLineBreak", uuid }),
     onAnnotationShortcut: (shapeRef: string) => onRequest?.({ type: "annotate", shapeRef }),
@@ -860,15 +857,14 @@ function findEmptyBlocks(doc: DocNode): DocNode[] {
 }
 
 /**
- * Returns the schema every text editor uses, e.g. to read a document without creating an editor. Built once, since its
- * node types don't depend on an editor's settings.
+ * Returns the schema a text editor over this config uses, e.g. to read a document without creating an editor. The
+ * structural node types get their annotation attributes from the config's native mappings.
  *
+ * @param {TextConfigLookups} lookups - The config lookups.
  * @returns {Schema} The schema.
  */
-export function getTextEditorSchema(): Schema {
-  schema ??= getSchema(createExtensions({ getAppearance: () => undefined }));
-
-  return schema;
+export function getTextEditorSchema(lookups: TextConfigLookups): Schema {
+  return getSchema(createExtensions({ lookups }));
 }
 
 /**

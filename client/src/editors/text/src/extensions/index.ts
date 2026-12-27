@@ -7,7 +7,7 @@ import { BulletList, ListItem } from "@tiptap/extension-list";
 import { TableKit } from "@tiptap/extension-table";
 import { Gapcursor, UndoRedo } from "@tiptap/extensions";
 import InvisibleCharacters, { ParagraphNode, SpaceCharacter } from "@tiptap/extension-invisible-characters";
-import { TextAnnotationAppearance } from "../external";
+import { type TextConfigLookups } from "../config/lookups";
 import { AnnotationAttributes } from "./annotationAttributes";
 import { AnnotationDecoration } from "./annotationDecoration";
 import { AnnotationHighlight } from "./annotationHighlight";
@@ -19,10 +19,10 @@ import { TableRowWithoutHeader } from "./tableRow";
 import { UniqueIDWithReuseCheck } from "./uniqueId";
 import { ZeroPointAnnotation } from "./zeroPointAnnotation";
 
-/** What the host provides to configure the editor's extensions. */
+/** What the editor configures its extensions with. */
 export interface ExtensionOptions {
-  /** Returns the configured appearance of an annotation shape (by ref), used to render markers and highlights. */
-  getAppearance: (shapeRef: string) => TextAnnotationAppearance | undefined;
+  /** The editor's lookups over the model and its config: native mappings, appearances, zero-points, ... */
+  lookups: TextConfigLookups;
   /** Called with the uuid of a line break whose `¬` formatting mark was clicked, e.g. to edit its properties. */
   onHardBreakMarkerClick?: (uuid: string) => void;
   /** Annotation shape ref per shortcut in keymap notation, e.g. `{ "Mod-Shift-e": "<modelId>:<shapeId>" }`. */
@@ -38,7 +38,7 @@ export interface ExtensionOptions {
  * @returns {Extensions} The configured extensions.
  */
 export function createExtensions(options: ExtensionOptions): Extensions {
-  const { getAppearance, onHardBreakMarkerClick, annotationShortcuts, onAnnotationShortcut } = options;
+  const { lookups, onHardBreakMarkerClick, annotationShortcuts, onAnnotationShortcut } = options;
 
   return [
     Document,
@@ -54,21 +54,22 @@ export function createExtensions(options: ExtensionOptions): Extensions {
     BulletList,
     ListItem,
     Gapcursor,
-    AnnotatedHardBreak.configure({ onMarkerClick: onHardBreakMarkerClick }),
+    AnnotatedHardBreak.configure({ lookups, onMarkerClick: onHardBreakMarkerClick }),
     UndoRedo,
-    ZeroPointAnnotation.configure({ getAppearance }),
+    ZeroPointAnnotation.configure({ getAppearance: lookups.getAppearance }),
     InvisibleCharacters.configure({
       visible: false,
       builders: [new ParagraphNode(), new SpaceCharacter()],
     }),
-    AnnotationDecoration.configure({ getAppearance }),
-    BlockDecorations,
+    AnnotationDecoration.configure({ lookups }),
+    BlockDecorations.configure({ lookups }),
     UniqueIDWithReuseCheck.configure({
+      lookups,
       types: "all",
       attributeName: "uuid",
       generateID: () => crypto.randomUUID(),
     }),
-    AnnotationAttributes,
+    AnnotationAttributes.configure({ lookups }),
     AnnotationHighlight,
     AnnotationShortcuts.configure({ shortcuts: annotationShortcuts ?? {}, onShortcut: onAnnotationShortcut }),
     SpecialCharacters,

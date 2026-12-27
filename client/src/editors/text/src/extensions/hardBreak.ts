@@ -2,8 +2,9 @@ import HardBreak, { type HardBreakOptions } from "@tiptap/extension-hard-break";
 import { Node as PmNode } from "@tiptap/pm/model";
 import { EditorState, Plugin, PluginKey, Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, EditorView } from "@tiptap/pm/view";
-import { ModelAnnotationShape, getShapeProperties, useConfigStore } from "../external";
+import { ModelAnnotationShape, getShapeProperties } from "../external";
 import { isNativeType } from "../config/constants";
+import { type TextConfigLookups } from "../config/lookups";
 import { DocAnnotation } from "../models/types";
 
 /** Inline styles of marker elements, keyed by their camelCase CSS property names. */
@@ -37,9 +38,9 @@ const UUID_ATTRIBUTE = "data-hard-break-uuid" as const;
 
 const HARD_BREAK_MARKERS_KEY = new PluginKey<DecorationSet>("hardBreakMarkers");
 
-const { getShapeOfNative, getEditorOwnedProperties } = useConfigStore();
-
 interface AnnotatedHardBreakOptions extends HardBreakOptions {
+  /** The editor's config lookups, for the properties of the shape mapped to line breaks */
+  lookups: TextConfigLookups;
   /** Called with the hard break's uuid when its `¬` is clicked, e.g. to edit its properties. */
   onMarkerClick?: (uuid: string) => void;
 }
@@ -49,9 +50,10 @@ interface AnnotatedHardBreakOptions extends HardBreakOptions {
  * line breaks without the editor-owned ones.
  *
  * @param {string} nodeName - The name of the hard break node type.
+ * @param {TextConfigLookups} lookups - The editor's config lookups.
  * @returns {string[]} The property names, empty if the project gives line breaks no properties.
  */
-function getEditableProperties(nodeName: string): string[] {
+function getEditableProperties(nodeName: string, { getShapeOfNative, getEditorOwnedProperties }: TextConfigLookups): string[] {
   if (!isNativeType(nodeName)) {
     return [];
   }
@@ -115,11 +117,12 @@ function createMarkerElement(uuid: string | null, values: [string, string][]): H
  *
  * @param {PmNode} doc - The document.
  * @param {string} nodeName - The name of the hard break node type.
+ * @param {TextConfigLookups} lookups - The editor's config lookups.
  * @returns {DecorationSet} One widget per hard break.
  */
-function buildMarkers(doc: PmNode, nodeName: string): DecorationSet {
+function buildMarkers(doc: PmNode, nodeName: string, lookups: TextConfigLookups): DecorationSet {
   const decorations: Decoration[] = [];
-  const editableProperties: string[] = getEditableProperties(nodeName);
+  const editableProperties: string[] = getEditableProperties(nodeName, lookups);
   const isClickable: boolean = editableProperties.length > 0;
 
   doc.descendants((node, pos) => {
@@ -148,17 +151,11 @@ function buildMarkers(doc: PmNode, nodeName: string): DecorationSet {
  * formatting marks of the invisible characters extension are visible (replaces that extension's own hard break marker).
  * Hard breaks with set property values are colored, and clicking a `¬` calls `onMarkerClick`.
  */
+// No `addOptions`: the parent's defaults are kept, `lookups` and `onMarkerClick` come from `configure`
 export const AnnotatedHardBreak = HardBreak.extend<AnnotatedHardBreakOptions>({
-  addOptions() {
-    return {
-      // The fallback is tiptap's default, the parent's options always exist though
-      ...(this.parent?.() ?? { keepMarks: true, HTMLAttributes: {} }),
-      onMarkerClick: undefined,
-    };
-  },
-
   addProseMirrorPlugins() {
     const nodeName: string = this.name;
+    const { lookups } = this.options;
     const isVisible = (): boolean => this.editor.storage.invisibleCharacters?.visibility() ?? false;
     const onMarkerClick = (uuid: string): void => this.options.onMarkerClick?.(uuid);
 
@@ -166,8 +163,8 @@ export const AnnotatedHardBreak = HardBreak.extend<AnnotatedHardBreakOptions>({
       new Plugin<DecorationSet>({
         key: HARD_BREAK_MARKERS_KEY,
         state: {
-          init: (_, state: EditorState) => buildMarkers(state.doc, nodeName),
-          apply: (tr: Transaction, markers: DecorationSet) => (tr.docChanged ? buildMarkers(tr.doc, nodeName) : markers),
+          init: (_, state: EditorState) => buildMarkers(state.doc, nodeName, lookups),
+          apply: (tr: Transaction, markers: DecorationSet) => (tr.docChanged ? buildMarkers(tr.doc, nodeName, lookups) : markers),
         },
         props: {
           decorations(state: EditorState) {

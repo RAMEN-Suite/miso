@@ -10,7 +10,9 @@
 export {
   createTextEditor,
   getTextEditorSchema,
+  type TextBlockType,
   type TextEditor,
+  type TextEditorCommands,
   type TextEditorContent,
   type TextEditorRequest,
   type TextEditorState,

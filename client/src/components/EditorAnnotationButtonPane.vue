@@ -8,6 +8,7 @@ import { shapeRefOf } from "../utils/helper/modelHelper";
 import { useAnnotateSelection } from "../composables/useAnnotateSelection";
 import { injectTextEditor } from "../composables/useTextEditor";
 import { HEADING_LEVELS } from "../editors/text/src/config/editor";
+import type { TextBlockType, TextEditorCommands } from "../editors/text/src";
 import { nativeTypeIcon } from "../editors/text/src/config/constants";
 import RAMENNodeIcon from "./RAMENNodeIcon.vue";
 import Button from "primevue/button";
@@ -16,18 +17,14 @@ import Select from "primevue/select";
 import TableInsertPopover from "./TableInsertPopover.vue";
 import TieredMenu from "primevue/tieredmenu";
 import { MenuItem, MenuItemCommandEvent } from "primevue/menuitem";
-import type { ChainedCommands } from "@tiptap/core";
 import Tabs from "primevue/tabs";
 import TabList from "primevue/tablist";
 import Tab from "primevue/tab";
 import TabPanels from "primevue/tabpanels";
 import TabPanel from "primevue/tabpanel";
 
-/** A block is either a paragraph or one of the existing heading levels. */
-type BlockTypeValue = "paragraph" | (typeof HEADING_LEVELS)[number];
-
 const { getAnnotationRepresentation } = useConfigStore();
-const { tiptap, selectedShapeRefs, shapes: editorShapes } = injectTextEditor();
+const { editor, selectedShapeRefs, shapes: editorShapes } = injectTextEditor();
 const hasAnnotationGroups = computed<boolean>(() => editorShapes.value.hasGroups);
 const { annotateBlock, annotateInline } = useAnnotateSelection();
 
@@ -63,7 +60,7 @@ const HEADING_OPTION_FONT_SIZES = {
   6: "0.8rem",
 } as const satisfies Record<(typeof HEADING_LEVELS)[number], string>;
 
-const blockTypeOptions: { label: string; value: BlockTypeValue; style: CSSProperties }[] = [
+const blockTypeOptions: { label: string; value: TextBlockType; style: CSSProperties }[] = [
   { label: "Paragraph", value: "paragraph", style: {} },
   ...HEADING_LEVELS.map((level: (typeof HEADING_LEVELS)[number]) => ({
     label: `Heading ${level}`,
@@ -72,36 +69,12 @@ const blockTypeOptions: { label: string; value: BlockTypeValue; style: CSSProper
   })),
 ];
 
-/**
- * Block type at the editor caret position.
- *
- * Used to drive the block type Select. `null` when the caret sits in neither a paragraph nor a heading.
- */
-const currentBlockType = computed<BlockTypeValue | null>({
-  get: () => {
-    const activeLevel: (typeof HEADING_LEVELS)[number] | undefined = HEADING_LEVELS.find((level) =>
-      tiptap.value?.isActive("heading", { level }),
-    );
-
-    if (activeLevel) {
-      return activeLevel;
-    }
-
-    if (tiptap.value?.isActive("paragraph")) {
-      return "paragraph";
-    }
-
-    return null;
-  },
-  set: (value: BlockTypeValue | null) => {
-    if (value === null) {
-      return;
-    }
-
-    if (value === "paragraph") {
-      tiptap.value?.chain().focus().setNode("paragraph").run();
-    } else {
-      tiptap.value?.chain().focus().setNode("heading", { level: value }).run();
+/** Block type at the caret, drives the block type Select. `null` outside paragraphs and headings. */
+const currentBlockType = computed<TextBlockType | null>({
+  get: () => editor.value?.state.getBlockType() ?? null,
+  set: (value: TextBlockType | null) => {
+    if (value !== null) {
+      editor.value?.commands.setBlockType(value);
     }
   },
 });
@@ -117,30 +90,22 @@ const tableMenu = useTemplateRef<InstanceType<typeof TieredMenu>>("table-menu");
 const tableMenuItems = ref<MenuItem[]>([]);
 
 /**
- * Wrapper for running TipTap table chain commands on the focused editor (e.g., `mergeCells`)
+ * The table commands of the editor, for the menu items.
  *
- * @param {(chain: ChainedCommands) => ChainedCommands} fn - Callback that receives the focused command chain
- * and returns the modified chain to be executed.
- * @example runTableCommand((c) => c.mergeCells())
+ * @returns {TextEditorCommands["table"] | undefined} The commands, `undefined` without an editor.
  */
-function runTableCommand(fn: (chain: ChainedCommands) => ChainedCommands): void {
-  if (!tiptap.value) {
-    return;
-  }
-
-  const chain: ChainedCommands = tiptap.value.chain().focus();
-
-  fn(chain).run();
+function table(): TextEditorCommands["table"] | undefined {
+  return editor.value?.commands.table;
 }
 
 /**
  * Builds the table menu model. Rebuilt on each open (see `openTableMenu`) so that `disabled` reflects the
- * current caret position — TipTap's `isActive` is not Vue-reactive, so a static/computed model would go stale.
+ * current caret position, which a static model wouldn't follow.
  *
  * @returns {MenuItem[]} The tiered menu items
  */
 function buildTableMenuItems(): MenuItem[] {
-  const inTable: boolean = tiptap.value?.isActive("table") ?? false;
+  const inTable: boolean = editor.value?.state.isInTable() ?? false;
 
   return [
     {
@@ -150,7 +115,7 @@ function buildTableMenuItems(): MenuItem[] {
       iconSpec: nativeTypeIcon("table"),
       command: (e: MenuItemCommandEvent) => tablePopover.value?.toggle(e.originalEvent),
     },
-    { label: "Delete table", icon: "icon-trash-2", command: () => runTableCommand((c) => c.deleteTable()) },
+    { label: "Delete table", icon: "icon-trash-2", command: () => table()?.delete() },
 
     { separator: true },
     {
@@ -159,10 +124,10 @@ function buildTableMenuItems(): MenuItem[] {
       icon: "icon-plus",
       disabled: !inTable,
       items: [
-        { label: "Row above", title: "Add row above", command: () => runTableCommand((c) => c.addRowBefore()) },
-        { label: "Row below", title: "Add row below", command: () => runTableCommand((c) => c.addRowAfter()) },
-        { label: "Column left", title: "Add column left", command: () => runTableCommand((c) => c.addColumnBefore()) },
-        { label: "Column right", title: "Add column right", command: () => runTableCommand((c) => c.addColumnAfter()) },
+        { label: "Row above", title: "Add row above", command: () => table()?.addRowBefore() },
+        { label: "Row below", title: "Add row below", command: () => table()?.addRowAfter() },
+        { label: "Column left", title: "Add column left", command: () => table()?.addColumnBefore() },
+        { label: "Column right", title: "Add column right", command: () => table()?.addColumnAfter() },
       ],
     },
     {
@@ -171,8 +136,8 @@ function buildTableMenuItems(): MenuItem[] {
       icon: "icon-minus",
       disabled: !inTable,
       items: [
-        { label: "Delete row", title: "Delete row", command: () => runTableCommand((c) => c.deleteRow()) },
-        { label: "Delete column", title: "Delete column", command: () => runTableCommand((c) => c.deleteColumn()) },
+        { label: "Delete row", title: "Delete row", command: () => table()?.deleteRow() },
+        { label: "Delete column", title: "Delete column", command: () => table()?.deleteColumn() },
       ],
     },
     {
@@ -181,9 +146,9 @@ function buildTableMenuItems(): MenuItem[] {
       icon: "icon-move-horizontal",
       disabled: !inTable,
       items: [
-        { label: "Merge cells", title: "Merge cells", command: () => runTableCommand((c) => c.mergeCells()) },
-        { label: "Split cell", title: "Split cell", command: () => runTableCommand((c) => c.splitCell()) },
-        { label: "Merge or split", title: "Merge or split cell", command: () => runTableCommand((c) => c.mergeOrSplit()) },
+        { label: "Merge cells", title: "Merge cells", command: () => table()?.mergeCells() },
+        { label: "Split cell", title: "Split cell", command: () => table()?.splitCell() },
+        { label: "Merge or split", title: "Merge or split cell", command: () => table()?.mergeOrSplit() },
       ],
     },
     {
@@ -195,21 +160,17 @@ function buildTableMenuItems(): MenuItem[] {
         {
           label: "Toggle header cell",
           title: "Toggle header for the selected cells",
-          command: () => {
-            const isHeader: boolean = tiptap.value?.isActive("tableCell", { role: "label" }) ?? false;
-
-            runTableCommand((c) => c.setCellAttribute("role", isHeader ? null : "label"));
-          },
+          command: () => table()?.toggleLabelCells(),
         },
         {
           label: "Toggle header row",
           title: "Toggle header for the first row",
-          command: () => runTableCommand((c) => c.toggleLabelRow()),
+          command: () => table()?.toggleLabelRow(),
         },
         {
           label: "Toggle header column",
           title: "Toggle header for the first column",
-          command: () => runTableCommand((c) => c.toggleLabelColumn()),
+          command: () => table()?.toggleLabelColumn(),
         },
       ],
     },
@@ -264,8 +225,8 @@ function openTableMenu(event: Event): void {
             v-tooltip.hover.top="{ value: 'list', showDelay: 50 }"
             v-bind="structureButtonProps"
             aria-label="List"
-            :class="{ 'is-active': tiptap?.isActive('bulletList') }"
-            @click="tiptap?.chain().focus().toggleBulletList().run()"
+            :class="{ 'is-active': editor?.state.isInList() }"
+            @click="editor?.commands.toggleList()"
           >
             <template #icon><RAMENNodeIcon :spec="nativeTypeIcon('bulletList')" /></template>
           </Button>
@@ -274,7 +235,7 @@ function openTableMenu(event: Event): void {
             v-bind="structureButtonProps"
             aria-label="Table"
             aria-haspopup="true"
-            :class="{ 'is-active': tiptap?.isActive('table') }"
+            :class="{ 'is-active': editor?.state.isInTable() }"
             @click="openTableMenu($event)"
           >
             <template #icon><RAMENNodeIcon :spec="nativeTypeIcon('table')" /></template>
@@ -283,7 +244,7 @@ function openTableMenu(event: Event): void {
             v-tooltip.hover.top="{ value: 'line break', showDelay: 50 }"
             v-bind="structureButtonProps"
             aria-label="Line break"
-            @click="tiptap?.chain().focus().setHardBreak().run()"
+            @click="editor?.commands.insertLineBreak()"
           >
             <template #icon><RAMENNodeIcon :spec="nativeTypeIcon('hardBreak')" /></template>
           </Button>

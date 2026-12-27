@@ -17,6 +17,8 @@ export const DEFAULT_DISPLAY_SETTINGS: Readonly<EditorSettings> = {
  */
 export const HEADING_LEVELS = [1, 2, 3, 4, 5, 6] as const;
 
+export type HeadingLevel = (typeof HEADING_LEVELS)[number];
+
 /**
  * Native types on which block classification annotations can be attached. During document parsing
  * and annotation cration this prevents structural parents to be annotated, too, when their leaf child is annotated.

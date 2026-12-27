@@ -4,9 +4,8 @@ import Popover from "primevue/popover";
 import InputNumber from "primevue/inputnumber";
 import Button from "primevue/button";
 import Checkbox from "primevue/checkbox";
-import type { ChainedCommands } from "@tiptap/core";
 import { injectTextEditor } from "../composables/useTextEditor";
-const { tiptap } = injectTextEditor();
+const { editor } = injectTextEditor();
 
 const popover = useTemplateRef<InstanceType<typeof Popover>>("popover");
 
@@ -19,20 +18,7 @@ function toggle(event: Event): void {
 }
 
 function addTable(): void {
-  if (!tiptap.value) {
-    return;
-  }
-
-  const chain: ChainedCommands = tiptap.value
-    .chain()
-    .focus()
-    .insertTable({ cols: columns.value, rows: rows.value, withHeaderRow: false });
-
-  if (hasHeaderRow.value) {
-    chain.toggleLabelRow();
-  }
-
-  chain.run();
+  editor.value?.commands.table.insert({ rows: rows.value, columns: columns.value, withLabelRow: hasHeaderRow.value });
 
   columns.value = 3;
   rows.value = 3;

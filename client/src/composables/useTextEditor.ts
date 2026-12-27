@@ -38,11 +38,13 @@ import { getClassifierRef, shapeRefOf } from "../utils/helper/modelHelper";
  * {@linkcode useTextEditor}; its parts (annotation bar, filter, ToC, ...) get it with {@linkcode injectTextEditor}.
  */
 export interface TextEditorScope {
-  /** The editor, `null` until {@linkcode TextEditorScope.load} created one */
+  /**
+   * The editor, `null` until {@linkcode TextEditorScope.load} created one. Triggered on every transaction, so computeds
+   * that read its `state` update.
+   */
   editor: ShallowRef<TextEditor | null>;
   /**
-   * The editor's Tiptap instance, for host code that still calls Tiptap directly. Triggered on every transaction, so
-   * computeds that read its state update.
+   * The editor's Tiptap instance, for host code that still calls Tiptap directly. Triggered like `editor`.
    */
   tiptap: ShallowRef<Editor | null>;
   /** The annotation shapes the editor offers, from the Content type of the loaded Content */
@@ -170,7 +172,7 @@ export function useTextEditor(): TextEditorScope {
     created.on("update", syncDocumentData);
     created.on("selectionUpdate", () => (activeBlockKeys.value = created.state.getActiveBlockKeys()));
     created.on("resize", () => (blockClassificationRanges.value = created.state.getBlockClassificationRanges()));
-    created.on("transaction", triggerTiptap);
+    created.on("transaction", triggerEditor);
 
     savedAnnotations.value = created.state.getSavedAnnotations();
     savedStructuralAnnotations.value = created.state.getSavedStructuralAnnotations();
@@ -211,11 +213,16 @@ export function useTextEditor(): TextEditorScope {
   }
 
   /**
-   * Re-runs what reads the Tiptap instance's state. Two animation frames later, as Tiptap's Vue binding does, so the
-   * view's DOM is up to date.
+   * Re-runs what reads the editor's state. Two animation frames later, as Tiptap's Vue binding does, so the view's DOM
+   * is up to date.
    */
-  function triggerTiptap(): void {
-    requestAnimationFrame(() => requestAnimationFrame(() => triggerRef(tiptap)));
+  function triggerEditor(): void {
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        triggerRef(editor);
+        triggerRef(tiptap);
+      }),
+    );
   }
 
   const scope: TextEditorScope = {

@@ -1,4 +1,4 @@
-import { Editor, getSchema, type Extensions } from "@tiptap/core";
+import { type ChainedCommands, Editor, getSchema, type Extensions } from "@tiptap/core";
 import { Node as DocNode, Schema, Slice } from "@tiptap/pm/model";
 import { EditorView } from "@tiptap/pm/view";
 import { history } from "prosemirror-history";
@@ -15,7 +15,7 @@ import type {
   SaveProblem,
 } from "../../core";
 import { isNativeType, PARSE_ISSUE_CODE } from "./config/constants";
-import { DEFAULT_DISPLAY_SETTINGS } from "./config/editor";
+import { DEFAULT_DISPLAY_SETTINGS, HEADING_LEVELS, type HeadingLevel } from "./config/editor";
 import { createExtensions, type ExtensionOptions } from "./extensions";
 import { cloneDeep, useConfigStore, type Annotation } from "./external";
 import type {
@@ -42,11 +42,49 @@ export interface TextEditorChanges extends ContentChanges<Annotation> {
   structural: Annotation[];
 }
 
-/** What the text editor changes */
+/** The type of a text block: a paragraph or a heading of a level */
+export type TextBlockType = "paragraph" | HeadingLevel;
+
+/** The shape of a new table */
+export interface TableOptions {
+  rows: number;
+  columns: number;
+  /** Whether the first row holds label cells */
+  withLabelRow: boolean;
+}
+
+/**
+ * What the text editor changes. Commands that act on the selection focus the editor first, e.g. after a toolbar click.
+ */
 export interface TextEditorCommands extends ContentEditorCommands<Annotation> {
   applySaved(changes: TextEditorChanges, result: ContentSaveResult): boolean;
+  insertLineBreak(): boolean;
+  insertSpecialCharacter(character: string): boolean;
+  redo(): boolean;
+  /** Turns the blocks of the selection into paragraphs or headings. */
+  setBlockType(type: TextBlockType): boolean;
   /** Shows or hides the block decorations and the formatting marks. */
   setDisplaySettings(settings: EditorSettings): boolean;
+  toggleList(): boolean;
+  undo(): boolean;
+  /** Table commands, for the table at the selection */
+  table: {
+    addColumnAfter(): boolean;
+    addColumnBefore(): boolean;
+    addRowAfter(): boolean;
+    addRowBefore(): boolean;
+    delete(): boolean;
+    deleteColumn(): boolean;
+    deleteRow(): boolean;
+    insert(options: TableOptions): boolean;
+    mergeCells(): boolean;
+    mergeOrSplit(): boolean;
+    splitCell(): boolean;
+    /** Makes the selected cells label cells, or normal cells if they are label cells already. */
+    toggleLabelCells(): boolean;
+    toggleLabelColumn(): boolean;
+    toggleLabelRow(): boolean;
+  };
 }
 
 /** The text editor's content: a standoff document as fetched from the API */
@@ -81,6 +119,10 @@ export interface TextEditorState extends ContentEditorState<Annotation> {
   /** The structural annotations as last loaded or saved, by uuid */
   getSavedStructuralAnnotations(): Map<string, Annotation>;
   getToC(): ToCItem[];
+  /** The type of the block at the selection, `null` outside paragraphs and headings */
+  getBlockType(): TextBlockType | null;
+  isInList(): boolean;
+  isInTable(): boolean;
 }
 
 /** A text editor instance, created by {@linkcode createTextEditor} */
@@ -240,6 +282,18 @@ export function createTextEditor(
     return pos !== null && tiptap.chain().focus().setTextSelection(pos).scrollIntoView().run();
   }
 
+  function getBlockType(): TextBlockType | null {
+    const level: HeadingLevel | undefined = HEADING_LEVELS.find((candidate) => tiptap.isActive("heading", { level: candidate }));
+
+    if (level) {
+      return level;
+    } else if (tiptap.isActive("paragraph")) {
+      return "paragraph";
+    }
+
+    return null;
+  }
+
   function getChanges(): TextEditorChanges {
     const { annotations: inline, structureElements: structural } = createAnnotationChangeCollector(tiptap.state, {
       annotations: savedAnnotations,
@@ -390,6 +444,23 @@ export function createTextEditor(
     tiptap.registerPlugin(history());
   }
 
+  /**
+   * Runs a Tiptap command chain on the focused editor.
+   *
+   * @returns {boolean} Whether the chain ran.
+   */
+  function run(build: (chain: ChainedCommands) => ChainedCommands): boolean {
+    return build(tiptap.chain().focus()).run();
+  }
+
+  function setBlockType(type: TextBlockType): boolean {
+    if (type === "paragraph") {
+      return run((chain) => chain.setNode("paragraph"));
+    }
+
+    return run((chain) => chain.setNode("heading", { level: type }));
+  }
+
   function setDisplaySettings(newSettings: EditorSettings): boolean {
     displaySettings = newSettings;
     tiptap.commands.setBlockDecorationSettings(newSettings);
@@ -436,6 +507,12 @@ export function createTextEditor(
     return written;
   }
 
+  function toggleLabelCells(): boolean {
+    const isLabel: boolean = tiptap.isActive("tableCell", { role: "label" });
+
+    return run((chain) => chain.setCellAttribute("role", isLabel ? null : "label"));
+  }
+
   /** Assigns new keys only if they changed, so moving within a block doesn't re-render the ToC. */
   function updateActiveBlockKeys(): void {
     const { $from, $to } = tiptap.state.selection;
@@ -466,9 +543,36 @@ export function createTextEditor(
     commands: {
       applySaved,
       focusNode,
+      insertLineBreak: () => run((chain) => chain.setHardBreak()),
+      insertSpecialCharacter: (character: string) => run((chain) => chain.insertSpecialCharacter(character)),
+      redo: () => tiptap.commands.redo(),
       reset,
+      setBlockType,
       setDisplaySettings,
       setFilter,
+      toggleList: () => run((chain) => chain.toggleBulletList()),
+      undo: () => tiptap.commands.undo(),
+      table: {
+        addColumnAfter: () => run((chain) => chain.addColumnAfter()),
+        addColumnBefore: () => run((chain) => chain.addColumnBefore()),
+        addRowAfter: () => run((chain) => chain.addRowAfter()),
+        addRowBefore: () => run((chain) => chain.addRowBefore()),
+        delete: () => run((chain) => chain.deleteTable()),
+        deleteColumn: () => run((chain) => chain.deleteColumn()),
+        deleteRow: () => run((chain) => chain.deleteRow()),
+        insert: ({ rows, columns, withLabelRow }: TableOptions) =>
+          run((chain) => {
+            const inserted: ChainedCommands = chain.insertTable({ rows, cols: columns, withHeaderRow: false });
+
+            return withLabelRow ? inserted.toggleLabelRow() : inserted;
+          }),
+        mergeCells: () => run((chain) => chain.mergeCells()),
+        mergeOrSplit: () => run((chain) => chain.mergeOrSplit()),
+        splitCell: () => run((chain) => chain.splitCell()),
+        toggleLabelCells,
+        toggleLabelColumn: () => run((chain) => chain.toggleLabelColumn()),
+        toggleLabelRow: () => run((chain) => chain.toggleLabelRow()),
+      },
     },
     state: {
       parseIssues: issues,
@@ -476,12 +580,15 @@ export function createTextEditor(
       getChanges,
       getSaveProblems,
       getActiveBlockKeys: () => activeBlockKeys,
+      getBlockType,
       getBlockClassificationRanges: () => blockClassificationRanges,
       getIncompleteStructuralNodes: () => incompleteStructuralNodes,
       getSavedAnnotations: () => savedAnnotations,
       getSavedStructuralAnnotations: () => savedStructuralAnnotations,
       getToC: () => tableOfContent,
       isDirty,
+      isInList: () => tiptap.isActive("bulletList"),
+      isInTable: () => tiptap.isActive("table"),
     },
     get isDestroyed() {
       return tiptap.isDestroyed;

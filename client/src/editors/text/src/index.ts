@@ -9,7 +9,6 @@
 
 export {
   createTextEditor,
-  getTextEditorSchema,
   type StructuralAnnotation,
   type TextBlockType,
   type TextEditor,
@@ -19,6 +18,7 @@ export {
   type TextEditorState,
 } from "./textEditor";
 export { createExtensions } from "./extensions";
+export { createTextPreview, getTextPreviewShapeRefs, type TextPreview } from "./preview";
 
 export { default as StandoffConverter } from "./services/standoffConverter";
 export { default as AnnotationRangeError } from "./utils/errors/annotationRange.error";
@@ -41,6 +41,5 @@ export type {
   StandoffParseIssue,
   TextAnnotationRepresentation,
   ToCItem,
-  TiptapJson,
   TiptapNode,
 } from "./models/types";

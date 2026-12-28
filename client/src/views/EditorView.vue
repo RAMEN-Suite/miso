@@ -1,18 +1,16 @@
 <script setup lang="ts">
-import { ComputedRef, computed, nextTick, ref, useTemplateRef, watch } from "vue";
+import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import { RouteLocationNormalizedLoaded, useRoute, useRouter, onBeforeRouteUpdate, onBeforeRouteLeave } from "vue-router";
+import Button from "primevue/button";
 import ConfirmDialog from "primevue/confirmdialog";
 import { useConfirm } from "primevue/useconfirm";
 import type { ConfirmationOptions } from "primevue/confirmationoptions";
 import { useEventListener, useTitle } from "@vueuse/core";
 import EditorAnnotationPanel from "../components/EditorAnnotationPanel.vue";
-import EditorSidebar from "../components/EditorSidebar.vue";
 import EditorHeader from "../components/EditorHeader.vue";
-import EditorActionButtonsPane from "../components/EditorActionButtonsPane.vue";
 import EditorError from "../components/EditorError.vue";
-import EditorResizer from "../components/EditorResizer.vue";
+import EditorLayout from "../components/EditorLayout.vue";
 import BlockClassificationLines from "../components/BlockClassificationLines.vue";
-import EditorMetadata from "../components/EditorMetadata.vue";
 import LoadingSpinner from "../components/LoadingSpinner.vue";
 import { Annotation, ContentNode, Fingerprint, ModelAttribute } from "../models/types.ts";
 import { useTextStore } from "../store/text.ts";
@@ -38,11 +36,8 @@ import { findInvalidAttributes, saveContent, takeModifiedAt } from "../services/
 import { useEditStructuralAnnotation } from "../composables/useEditStructuralAnnotation.ts";
 import { useAnnotateSelection } from "../composables/useAnnotateSelection.ts";
 
-interface SidebarConfig {
-  isCollapsed: boolean;
-  resizerActive: boolean;
-  width: number;
-}
+const isDevelopment: boolean = import.meta.env.DEV;
+
 const route: RouteLocationNormalizedLoaded = useRoute();
 const router = useRouter();
 const confirm: ReturnType<typeof useConfirm> = useConfirm();
@@ -74,8 +69,6 @@ watch([textEditor, editorHost], ([editor, host]) => {
 onBeforeRouteUpdate(() => preventUserFromRouteLeaving());
 onBeforeRouteLeave(() => preventUserFromRouteLeaving());
 
-useEventListener("mouseup", handleMouseUp);
-useEventListener("mousedown", handleMouseDown);
 useEventListener("beforeunload", handleBeforeUnload);
 
 // Initial page load
@@ -109,29 +102,6 @@ const propertyFields = computed<ModelAttribute[]>(() => {
     (field) => field.attribute.name !== textAttribute && isVisible(getModelContext(), field),
   );
 });
-
-const resizerWidth = 5;
-
-const mainWidth: ComputedRef<number> = computed(() => {
-  const leftSidebarWidth: number = sidebars.value.left.isCollapsed ? 0 : sidebars.value.left.width;
-  const rightSidebarWidth: number = sidebars.value.right.isCollapsed ? 0 : sidebars.value.right.width;
-  return window.innerWidth - leftSidebarWidth - rightSidebarWidth - resizerWidth * 2;
-});
-
-const sidebars = ref<Record<string, SidebarConfig>>({
-  left: {
-    isCollapsed: false,
-    resizerActive: false,
-    width: 350,
-  },
-  right: {
-    isCollapsed: false,
-    resizerActive: false,
-    width: 350,
-  },
-});
-
-const activeResizer = ref<string>("");
 
 /**
  * What each kind of parse issue means for the user. Shown in the toast (warnings) and in the parse error dialog
@@ -223,39 +193,6 @@ function handleCancelChanges(): void {
   text.value = cloneDeep(initialText.value);
 
   textEditor.value?.commands.reset();
-}
-
-function toggleSidebar(position: "left" | "right", wasCollapsed: boolean): void {
-  const sidebar = sidebars.value[position];
-  sidebar.isCollapsed = !wasCollapsed;
-}
-
-function handleResize(event: MouseEvent): void {
-  const sidebar: SidebarConfig = sidebars.value[activeResizer.value];
-  sidebar.width = activeResizer.value === "left" ? event.clientX : window.innerWidth - event.clientX;
-}
-
-function handleMouseDown(event: MouseEvent): void {
-  if (!(event.target as Element).classList.contains("resizer")) {
-    return;
-  }
-
-  const side: string | null = (event.target as Element).getAttribute("resizer-id");
-
-  if (!side || !(side === "left" || side === "right")) {
-    return;
-  }
-
-  event.preventDefault();
-
-  activeResizer.value = side;
-
-  window.addEventListener("mousemove", handleResize);
-}
-
-function handleMouseUp(): void {
-  activeResizer.value = "";
-  window.removeEventListener("mousemove", handleResize);
 }
 
 function handleBeforeUnload(event: BeforeUnloadEvent): void {
@@ -483,7 +420,7 @@ watch(
     <LoadingSpinner />
   </PageOverlay>
   <EditorError v-else-if="loadError" :uuid="textUuid" :error="loadError" />
-  <div v-else class="page-container flex h-full">
+  <template v-else-if="text && initialText">
     <PageOverlay v-if="asyncOperationRunning">
       <LoadingSpinner />
     </PageOverlay>
@@ -510,49 +447,37 @@ watch(
       </template>
     </ConfirmDialog>
 
-    <EditorSidebar position="left" :is-collapsed="sidebars['left'].isCollapsed === true" :width="sidebars['left'].width">
-      <EditorMetadata
-        v-if="text && initialText"
-        v-model:properties="text.properties"
-        :fields="propertyFields"
-        :saved-content="initialText"
-      />
-      <EditorToC />
-    </EditorSidebar>
-    <EditorResizer
-      position="left"
-      :is-active="activeResizer === 'left'"
-      :default-width="resizerWidth"
-      :sidebar-is-collapsed="sidebars['left'].isCollapsed === true"
-      @toggle-sidebar="toggleSidebar"
-    />
-    <section class="main flex flex-col grow min-w-0 px-4 pb-0 pt-4" :style="{ width: mainWidth + 'px' }">
-      <EditorHeader ref="labelInputRef" />
-      <EditorAnnotationButtonPane />
+    <EditorLayout
+      v-model:properties="text.properties"
+      :fields="propertyFields"
+      :saved-content="initialText"
+      :disabled="asyncOperationRunning"
+      :save-blocked-reason="saveBlockedReason"
+      @save="handleSaveChanges"
+      @cancel="handleCancelChanges"
+    >
+      <template #left>
+        <EditorToC />
+      </template>
+      <template #toolbar>
+        <EditorHeader />
+        <EditorAnnotationButtonPane />
+      </template>
       <BlockClassificationLines />
-
       <div ref="editorHost" class="flex grow min-h-0" />
-
-      <EditorActionButtonsPane
-        :disabled="asyncOperationRunning"
-        :save-blocked-reason="saveBlockedReason"
-        @save="handleSaveChanges"
-        @cancel="handleCancelChanges"
-        @log-json="console.log(textEditor?.state.getDocumentJson())"
-        @log-text="console.log(textEditor?.state.getText())"
-      />
-    </section>
-    <EditorResizer
-      position="right"
-      :is-active="activeResizer === 'right'"
-      :default-width="resizerWidth"
-      :sidebar-is-collapsed="sidebars['right'].isCollapsed === true"
-      @toggle-sidebar="toggleSidebar"
-    />
-    <EditorSidebar position="right" :is-collapsed="sidebars['right'].isCollapsed === true" :width="sidebars['right'].width">
-      <EditorAnnotationPanel />
-    </EditorSidebar>
-  </div>
+      <template v-if="isDevelopment" #actions>
+        <Button aria-label="Log doc" title="Log doc" severity="info" @click="console.log(textEditor?.state.getDocumentJson())">
+          JSON
+        </Button>
+        <Button aria-label="Log text" title="Log text" severity="info" @click="console.log(textEditor?.state.getText())">
+          Text
+        </Button>
+      </template>
+      <template #right>
+        <EditorAnnotationPanel />
+      </template>
+    </EditorLayout>
+  </template>
 </template>
 
 <style>

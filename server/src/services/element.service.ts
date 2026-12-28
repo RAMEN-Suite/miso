@@ -13,17 +13,126 @@ import {
 } from "../models/types.js";
 import type { WritePayload } from "../schemas/requestFormats.schema.js";
 import { toNeo4jTypes } from "../utils/helper.js";
-import { getContentMedium, getNodeAttributes, isEditable, resolveClassifierRef, validateValue } from "../utils/modelHelper.js";
+import {
+  findShape,
+  getContentMedium,
+  getNodeAttributes,
+  isEditable,
+  resolveClassifierRef,
+  validateValue,
+} from "../utils/modelHelper.js";
 import { MEDIUM_ATTRIBUTES } from "../constants.js";
 import { toNodeChanges } from "../utils/nodeUpdate.js";
-import { StoredNodeRecord, toElementResponse } from "../utils/storedGraph.js";
+import {
+  parentCountCypher,
+  referrerCountCypher,
+  StoredGraphRelation,
+  StoredNodeRecord,
+  storedNodeCypher,
+  toElementResponse,
+} from "../utils/storedGraph.js";
 import { getSystemAttributeNames, stampSystemAttributes, SystemStamp } from "../utils/systemAttributes.js";
 import ConfigService from "./config.service.js";
 import WriteValidationService from "./writeValidation.service.js";
 
 /* eslint-disable @typescript-eslint/no-unsafe-assignment -- db results can not be typed (only with assertion) which is too cumbersome for now */
 
+/**
+ * The `type` the annotations of an annotation shape are stored with.
+ *
+ * @param {ModelContext} context - The model context.
+ * @param {string} shapeRef - The qualified ref of the shape.
+ * @returns {string} The type.
+ * @throws {ValidationError} If the model has no shape with this ref.
+ */
+function typeOfShape(context: ModelContext, shapeRef: string): string {
+  const type: string | undefined = findShape(context, shapeRef)?.type;
+
+  if (type === undefined) {
+    throw new ValidationError(`Unknown annotation shape: ${shapeRef}`);
+  }
+
+  return type;
+}
+
 export default class ElementService {
+  /**
+   * Retrieves a Collection or Content with its annotations in the element format: the node first (with fingerprint,
+   * `parentCount` and `referrerCount`), then its annotations, their nested annotations, the nodes they refer to (once
+   * each, without their own annotations) and the relations between them.
+   *
+   * Refs are resolved like on writes (`toElementGraph`); unresolvable data gets `null` refs and a diagnostic instead of
+   * failing the read.
+   *
+   * @param {string} uuid - UUID of the node.
+   * @param {object} [options] - Optional filters.
+   * @param {string[]} [options.shapes] - Only top-level annotations of these annotation shapes (refs), matched by their
+   *   stored `type`. All if omitted.
+   * @throws {NotFoundError} If no Collection or Content with the given UUID exists.
+   * @throws {ValidationError} If a shape ref is not in the model.
+   * @returns {Promise<ElementResponse>} The nodes, relations and diagnostics.
+   */
+  public async getElement(uuid: string, options: { shapes?: string[] } = {}): Promise<ElementResponse> {
+    const context: ModelContext = await ConfigService.getModelContext();
+    const types: string[] | null = options.shapes ? options.shapes.map((ref: string) => typeOfShape(context, ref)) : null;
+
+    const nodeQuery: string = `
+    MATCH (n:Collection|Content {uuid: $uuid})
+
+    WITH n, ${storedNodeCypher("n")} AS record
+
+    RETURN record {.*, parentCount: ${parentCountCypher("n")}, referrerCount: ${referrerCountCypher("n")}} AS node
+    `;
+
+    const annotationsQuery: string = `
+    MATCH (n:Collection|Content {uuid: $uuid})-[:HAS_ANNOTATION]->(a:Annotation)
+    WHERE $types IS NULL OR a.type IN $types
+
+    // Traverse the HAS_ANNOTATION tree if it exists (it has an unknown depth)
+    CALL apoc.path.subgraphAll(a, {
+        relationshipFilter: 'HAS_ANNOTATION>',
+        nodeFilter: 'Annotation',
+        maxLevel: -1
+    }) YIELD nodes, relationships
+
+    WITH
+        n,
+        collect(a) AS topLevel,
+        apoc.coll.toSet(apoc.coll.flatten(collect(nodes))) AS annotations,
+        apoc.coll.toSet(apoc.coll.flatten(collect(relationships))) AS nested
+
+    // The nodes the annotations refer to (Entity, Collection or Content)
+    UNWIND annotations AS annotation
+    OPTIONAL MATCH (annotation)-[r:REFERS_TO]->(leaf:Entity|Collection|Content)
+
+    WITH n, topLevel, annotations, nested, collect(DISTINCT leaf) AS leaves, collect(r) AS references
+
+    RETURN
+        [x IN annotations + leaves | ${storedNodeCypher("x")}] AS nodes,
+        [t IN topLevel | {type: 'HAS_ANNOTATION', from: n.uuid, to: t.uuid}]
+            + [rel IN references + nested | {type: type(rel), from: startNode(rel).uuid, to: endNode(rel).uuid}] AS relations
+    `;
+
+    const [nodeResult, annotationsResult]: [QueryResult, QueryResult] = await Promise.all([
+      Neo4jDriver.runQuery(nodeQuery, { uuid }),
+      Neo4jDriver.runQuery(annotationsQuery, { uuid, types }),
+    ]);
+    const node: StoredNodeRecord | undefined = nodeResult.records[0]?.get("node");
+
+    if (!node) {
+      throw new NotFoundError(`No entry with UUID ${uuid} found`);
+    }
+
+    const annotationsRecord = annotationsResult.records[0];
+
+    // First, so it keeps its counts if an annotation refers back to it (the first record of a uuid wins)
+    return toElementResponse(
+      context,
+      [node, ...((annotationsRecord?.get("nodes") as StoredNodeRecord[] | undefined) ?? [])],
+      (annotationsRecord?.get("relations") as StoredGraphRelation[] | undefined) ?? [],
+    );
+  }
+
   /**
    * Updates only the given properties of a Collection or Content node (JSON Merge Patch semantics: `null` removes a
    * property). The properties are validated with RAMEN core against the attributes of the node's type, resolved from

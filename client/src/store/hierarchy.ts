@@ -1,6 +1,8 @@
 import { computed, EffectScope, effectScope, readonly, ref, watch } from "vue";
 import { until } from "@vueuse/core";
 import {
+  CollectionNode,
+  ContentNode,
   FilterRule,
   FilterSpec,
   HierarchyEntry,
@@ -16,8 +18,7 @@ import {
 import { useAppStore } from "./app";
 import { useConfigStore } from "./config";
 import { useSmartViewsStore } from "./smartViews";
-import { cloneDeep } from "../utils/helper/helper";
-import { addExistingNode, toGraphNode } from "../utils/helper/editGraph";
+import { toAnnotations } from "../utils/helper/readPayload";
 import { getBaseNodeLabel } from "../utils/helper/modelHelper";
 import { getErrorMessage } from "../utils/helper/error";
 import { getTextPreviewShapeRefs } from "../editors/text/src";
@@ -265,40 +266,32 @@ function createStore() {
     }
 
     /**
-     * Fetches the focus-pane data for a hierarchy item. A Collection loads its node and the graph of its annotations,
-     * with the Collection added as their carrier; a Content loads its node and the annotations its text preview is built from.
+     * Fetches the focus-pane data for a hierarchy item: a Collection with the graph of its annotations, a Content with
+     * the annotations its text preview is built from.
      *
      * @param {HierarchyNode} item - The item to focus.
-     * @param {AbortSignal} signal - Aborts the requests.
+     * @param {AbortSignal} signal - Aborts the request.
      * @returns {Promise<FocusData>} The focus data for the pane.
      */
     async function fetchFocusData(item: HierarchyNode, signal: AbortSignal): Promise<FocusData> {
       const uuid: string = item.properties.uuid;
 
       if (getBaseNodeLabel(getModelContext(), item) === "Collection") {
-        const [collection, graph] = await Promise.all([
-          api.getCollection(uuid, signal),
-          api.getAnnotationGraph(uuid, {}, signal),
-        ]);
-
-        addExistingNode(graph, toGraphNode(getModelContext(), cloneDeep(collection)));
+        const { node, graph } = await api.getNodeWithGraph(uuid, {}, signal);
 
         return {
           kind: "collection",
-          collection,
+          collection: node as CollectionNode,
           graph,
         };
       }
 
-      const [content, annotations] = await Promise.all([
-        api.getContent(uuid, signal),
-        api.getAnnotations(uuid, { shapes: getTextPreviewShapeRefs(getModelContext()) }, signal),
-      ]);
+      const { node, graph } = await api.getNodeWithGraph(uuid, { shapes: getTextPreviewShapeRefs(getModelContext()) }, signal);
 
       return {
         kind: "content",
-        content,
-        annotations,
+        content: node as ContentNode,
+        annotations: toAnnotations(graph, uuid),
       };
     }
 

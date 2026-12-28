@@ -1,9 +1,6 @@
 import express, { Router } from "express";
-import annotationRoutes from "./annotations.routes.js";
-import collectionRoutes from "./collections.routes.js";
 import faviconRoutes from "./favicon.routes.js";
 import configRoutes from "./config.routes.js";
-import contentRoutes from "./content.routes.js";
 import elementRoutes from "./elements.routes.js";
 import hierarchyRoutes from "./hierarchy.routes.js";
 import healthRoutes from "./health.routes.js";
@@ -13,11 +10,8 @@ import toolRoutes from "./tool.routes.js";
 const router: Router = express.Router();
 
 router.use("/health", healthRoutes);
-router.use("/annotations", annotationRoutes);
-router.use("/collections", collectionRoutes);
 router.use("/config", configRoutes);
 router.use("/favicon", faviconRoutes);
-router.use("/contents", contentRoutes);
 router.use("/elements", elementRoutes);
 router.use("/search", searchRoutes);
 router.use("/hierarchy", hierarchyRoutes);

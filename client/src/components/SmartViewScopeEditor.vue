@@ -100,7 +100,7 @@ async function loadAncestor(): Promise<void> {
   }
 
   try {
-    ancestor.value = await api.getCollection(props.scope.ancestorUuid);
+    ancestor.value = (await api.getNodeWithGraph(props.scope.ancestorUuid)).node as CollectionNode;
   } catch (error: unknown) {
     if (error instanceof ApiError && error.code === "not-found") {
       isAncestorMissing.value = true;

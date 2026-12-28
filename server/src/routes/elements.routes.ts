@@ -1,13 +1,26 @@
 import express, { Request, Response, Router } from "express";
 import ElementService from "../services/element.service.js";
 import { ElementResponse, WriteResponse } from "../models/types.js";
-import { parseRequest, propertiesPatchSchema, uuidParamsSchema } from "../schemas/request.schema.js";
+import { elementQuerySchema, parseRequest, propertiesPatchSchema, uuidParamsSchema } from "../schemas/request.schema.js";
 import { WritePayload, writePayloadSchema } from "../schemas/requestFormats.schema.js";
 import { createSystemStamp } from "../utils/systemAttributes.js";
 
 const router: Router = express.Router();
 
 const elementService: ElementService = new ElementService();
+
+/**
+ * A Collection or Content with its annotations, in the element format. `shapes` (comma-separated shape refs) limits
+ * them to the top-level annotations of these annotation shapes.
+ */
+router.get("/:uuid", async (req: Request, res: Response) => {
+  const { uuid } = parseRequest(uuidParamsSchema, req.params);
+  const { shapes } = parseRequest(elementQuerySchema, req.query);
+
+  const element: ElementResponse = await elementService.getElement(uuid, { shapes });
+
+  res.status(200).json(element);
+});
 
 /**
  * Writes the changed nodes and relations of a graph in one transaction (create, update, delete, attach, remove).

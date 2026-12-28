@@ -7,7 +7,7 @@ import EditorLayout from "../components/EditorLayout.vue";
 import LoadingSpinner from "../components/LoadingSpinner.vue";
 import PageOverlay from "../components/PageOverlay.vue";
 import TextContentEditor from "../components/TextContentEditor.vue";
-import { ContentMedium, ModelContext } from "../models/types.ts";
+import { ContentMedium } from "../models/types.ts";
 import { useContentSession } from "../composables/useContentSession.ts";
 import { useConfigStore } from "../store/config.ts";
 import { getClassifierRef, getContentMedium } from "../utils/helper/modelHelper.ts";
@@ -19,13 +19,21 @@ const { getModelContext } = useConfigStore();
 
 const { content, isLoading, loadError, load } = useContentSession();
 
-/** The medium of the loaded Content, which decides its editor */
-const medium = computed<ContentMedium | undefined>(() => {
-  const context: ModelContext = getModelContext();
-  const classifierRef: string | null = content.value ? getClassifierRef(context, content.value) : null;
+/** The type of the loaded Content */
+const classifierRef = computed<string | null>(() => (content.value ? getClassifierRef(getModelContext(), content.value) : null));
 
-  return classifierRef ? getContentMedium(context, classifierRef) : undefined;
-});
+/** The medium of the loaded Content, which decides its editor */
+const medium = computed<ContentMedium | undefined>(() =>
+  classifierRef.value ? getContentMedium(getModelContext(), classifierRef.value) : undefined,
+);
+
+/** The name of the Content's type for the user, e.g. `Letter` */
+const typeName = computed<string>(
+  () =>
+    (classifierRef.value ? getModelContext().model.getNode(classifierRef.value)?.name : undefined) ??
+    content.value?.nodeLabels.at(-1) ??
+    "item",
+);
 
 useTitle(computed(() => `Text | ${content.value?.nodeLabels.join(", ") ?? ""}`));
 
@@ -40,7 +48,16 @@ watch(uuid, (current: string) => void load(current), { immediate: true });
   <template v-else-if="content">
     <TextContentEditor v-if="medium === 'text'" :key="uuid" />
     <EditorLayout v-else>
-      <p class="m-auto text-center text-(--p-text-muted-color)">This item can't be edited here yet.</p>
+      <div class="m-auto flex max-w-md flex-col items-center gap-3 text-center text-(--p-text-muted-color)">
+        <i class="icon-alert-triangle text-3xl" aria-hidden="true" />
+        <p v-if="medium">
+          This {{ typeName }} can't be edited, since there is no editor for its medium "{{ medium }}" yet. You can still edit and
+          save its metadata.
+        </p>
+        <p v-else>
+          This {{ typeName }} can't be edited, since its type has no medium configured. You can still edit and save its metadata.
+        </p>
+      </div>
     </EditorLayout>
   </template>
 </template>

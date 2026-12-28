@@ -193,8 +193,10 @@ onBeforeUnmount(() => {
       <EditorHeader />
       <EditorAnnotationButtonPane />
     </template>
-    <BlockClassificationLines />
-    <div ref="editorHost" class="flex grow min-h-0" />
+    <template #editor>
+      <BlockClassificationLines />
+      <div ref="editorHost" class="flex grow min-h-0" />
+    </template>
     <template v-if="isDevelopment" #actions>
       <Button aria-label="Log doc" title="Log doc" severity="info" @click="console.log(textEditor?.state.getDocumentJson())">
         JSON

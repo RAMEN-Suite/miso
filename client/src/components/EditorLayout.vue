@@ -21,8 +21,8 @@ defineSlots<{
   left?: () => unknown;
   /** The editor's toolbars above it */
   toolbar?: () => unknown;
-  /** The editor itself */
-  default?: () => unknown;
+  /** The editor itself, with what is drawn beside it */
+  editor?: () => unknown;
   /** Further buttons next to save and cancel */
   actions?: () => unknown;
   /** The editor's parts in the right sidebar, e.g. the annotations */
@@ -122,7 +122,7 @@ function toggleSidebar(position: SidebarPosition, wasCollapsed: boolean): void {
     />
     <section class="main flex flex-col grow min-w-0 px-4 pb-0 pt-4" :style="{ width: mainWidth + 'px' }">
       <slot name="toolbar" />
-      <slot />
+      <slot name="editor" />
       <EditorActionButtonsPane :disabled="isSaving" :save-blocked-reason="saveBlockedReason" @save="save" @cancel="cancel">
         <slot name="actions" />
       </EditorActionButtonsPane>

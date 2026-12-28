@@ -48,16 +48,19 @@ watch(uuid, (current: string) => void load(current), { immediate: true });
   <template v-else-if="content">
     <TextContentEditor v-if="medium === 'text'" :key="uuid" />
     <EditorLayout v-else>
-      <div class="m-auto flex max-w-md flex-col items-center gap-3 text-center text-(--p-text-muted-color)">
-        <i class="icon-alert-triangle text-3xl" aria-hidden="true" />
-        <p v-if="medium">
-          This {{ typeName }} can't be edited, since there is no editor for its medium "{{ medium }}" yet. You can still edit and
-          save its metadata.
-        </p>
-        <p v-else>
-          This {{ typeName }} can't be edited, since its type has no medium configured. You can still edit and save its metadata.
-        </p>
-      </div>
+      <template #editor>
+        <div class="m-auto flex max-w-md flex-col items-center gap-3 text-center text-(--p-text-muted-color)">
+          <i class="icon-alert-triangle text-3xl" aria-hidden="true" />
+          <p v-if="medium">
+            This {{ typeName }} can't be edited, since there is no editor for its medium "{{ medium }}" yet. You can still edit
+            and save its metadata.
+          </p>
+          <p v-else>
+            This {{ typeName }} can't be edited, since its type has no medium configured. You can still edit and save its
+            metadata.
+          </p>
+        </div>
+      </template>
     </EditorLayout>
   </template>
 </template>

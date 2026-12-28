@@ -10,14 +10,11 @@ const props = defineProps<{
   entity: EntityNode;
   /** Highlighted like the focused item of the hierarchy */
   selected: boolean;
-  /** Locks the delete button, e.g. while a deletion is running */
-  disabled: boolean;
 }>();
 
 const emit = defineEmits<{
   select: [];
   open: [];
-  delete: [event: Event];
 }>();
 
 const icon = computed<IconSpec>(() => resolveNodeIcon(props.entity));
@@ -26,7 +23,7 @@ const typeName = computed<string>(() => filterBaseNodeLabels(props.entity.nodeLa
 </script>
 
 <template>
-  <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -- The selection is a visual aid; edit and delete are buttons -->
+  <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -- The selection is a visual aid; edit is a button -->
   <div
     class="entity-list-item flex items-center gap-2 p-1 select-none"
     :class="{ emphasized: props.selected }"
@@ -45,16 +42,6 @@ const typeName = computed<string>(() => filterBaseNodeLabels(props.entity.nodeLa
       class="action shrink-0"
       :title="`Edit “${props.entity.properties.label}”`"
       @click.stop="emit('open')"
-    />
-    <Button
-      icon="icon-trash"
-      size="small"
-      text
-      severity="danger"
-      class="action shrink-0"
-      :title="`Delete “${props.entity.properties.label}”`"
-      :disabled="props.disabled"
-      @click.stop="emit('delete', $event)"
     />
   </div>
 </template>

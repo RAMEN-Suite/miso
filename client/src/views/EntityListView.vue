@@ -3,16 +3,16 @@ import { computed, onScopeDispose, ref, useTemplateRef } from "vue";
 import { useRouter } from "vue-router";
 import { useDebounceFn, useInfiniteScroll } from "@vueuse/core";
 import Button from "primevue/button";
-import ConfirmPopup from "primevue/confirmpopup";
 import InputText from "primevue/inputtext";
-import { useConfirm } from "primevue/useconfirm";
+import Splitter from "primevue/splitter";
+import SplitterPanel from "primevue/splitterpanel";
 import { EntityNode, NodeTypeOption, PaginationResult } from "../models/types";
 import { BASE_NODE_REF } from "../config/ramen";
 import { FETCH_DELAY } from "../config/constants";
 import { useAppStore } from "../store/app";
 import { useConfigStore } from "../store/config";
-import { useDeleteEntity } from "../composables/useDeleteEntity";
 import { getErrorMessage } from "../utils/helper/error";
+import EntityFocusPane from "../components/EntityFocusPane.vue";
 import EntityListItem from "../components/EntityListItem.vue";
 import EntityTypeFilterPopover from "../components/EntityTypeFilterPopover.vue";
 import LoadingSpinner from "../components/LoadingSpinner.vue";
@@ -27,11 +27,9 @@ const PAGE_SIZE: number = 50;
 const NEXT_PAGE_SCROLL_DISTANCE: number = 25;
 
 const router = useRouter();
-const confirm: ReturnType<typeof useConfirm> = useConfirm();
 
 const { api, addToastMessage } = useAppStore();
 const { getNodeTypeOptions } = useConfigStore();
-const { isDeleting, deleteEntity } = useDeleteEntity();
 
 const scrollPane = useTemplateRef<HTMLDivElement>("scroll-pane");
 const filterPopover = useTemplateRef<InstanceType<typeof EntityTypeFilterPopover>>("filter-popover");
@@ -49,8 +47,6 @@ const isLoading = ref<boolean>(false);
 const isReloading = ref<boolean>(false);
 
 const selectedUuid = ref<string | null>(null);
-/** The Entity the deletion confirmation is open for */
-const entityPendingDeletion = ref<EntityNode | null>(null);
 
 const isFilterActive = computed<boolean>(() => selectedTypes.value.length < entityTypes.length);
 
@@ -159,44 +155,20 @@ function handleClearTypes(): void {
 }
 
 /**
- * Deletes the Entity of the open confirmation and removes it from the list.
+ * Shows the properties saved in the focus pane in the Entity's row.
  *
- * @param {() => void} closePopup - Closes the confirmation popup.
- * @returns {Promise<void>} Resolves when the deletion is done.
- */
-async function handleConfirmDeletion(closePopup: () => void): Promise<void> {
-  const entity: EntityNode | null = entityPendingDeletion.value;
-
-  if (!entity || !(await deleteEntity(entity))) {
-    return;
-  }
-
-  entities.value = entities.value.filter((listed) => listed.properties.uuid !== entity.properties.uuid);
-  totalRecords.value--;
-  entityPendingDeletion.value = null;
-  closePopup();
-}
-
-/**
- * Selects the Entity and opens the deletion confirmation next to its delete button.
- *
- * @param {EntityNode} entity - The Entity.
- * @param {Event} event - The click, used to anchor the popup.
+ * @param {EntityNode} saved - The Entity as the server returned it.
  * @returns {void} This function does not return a value.
  */
-function handleDeleteClick(entity: EntityNode, event: Event): void {
-  if (isDeleting.value) {
-    return;
+function handleEntitySaved(saved: EntityNode): void {
+  const listed: EntityNode | undefined = entities.value.find((entity) => entity.properties.uuid === saved.properties.uuid);
+
+  if (listed) {
+    listed.properties = saved.properties;
+    listed.nodeLabels = saved.nodeLabels;
+    listed.classifierRef = saved.classifierRef;
+    listed.fingerprint = saved.fingerprint;
   }
-
-  selectedUuid.value = entity.properties.uuid;
-  entityPendingDeletion.value = entity;
-
-  confirm.require({
-    group: "entity-list-delete",
-    target: event.currentTarget as HTMLElement,
-    message: `Delete “${entity.properties.label}”? This can't be undone.`,
-  });
 }
 
 /**
@@ -208,78 +180,125 @@ function handleDeleteClick(entity: EntityNode, event: Event): void {
 async function openEntity(entity: EntityNode): Promise<void> {
   await router.push(`/entities/${entity.properties.uuid}`);
 }
+
+/**
+ * Removes a deleted Entity from the list and the focus pane.
+ *
+ * @param {string} uuid - UUID of the deleted Entity.
+ * @returns {void} This function does not return a value.
+ */
+function removeEntity(uuid: string): void {
+  entities.value = entities.value.filter((entity) => entity.properties.uuid !== uuid);
+  totalRecords.value--;
+
+  if (selectedUuid.value === uuid) {
+    selectedUuid.value = null;
+  }
+}
 </script>
 
 <template>
-  <div class="page flex h-full">
-    <div class="list-container flex flex-col grow min-w-0 h-full p-1">
-      <div class="header flex gap-1">
-        <InputText
-          v-model="search"
-          size="small"
-          class="search-input w-full"
-          spellcheck="false"
-          placeholder="Search..."
-          title="Filter by name"
-          @update:model-value="debouncedFetchFirstPage"
-        />
-        <Button size="small" severity="secondary" text title="Filter by type" class="shrink-0" @click="filterPopover?.toggle">
-          <i class="icon-filter" :class="{ 'filter-active': isFilterActive }" />
-        </Button>
-      </div>
-      <EntityTypeFilterPopover
-        ref="filter-popover"
-        :types="entityTypes"
-        :selected="selectedTypes"
-        @apply="handleApplyTypes"
-        @clear="handleClearTypes"
-      />
-
-      <div class="content-wrapper">
-        <LoadingSpinner v-if="isReloading" :size="20" color="grey" />
-        <div ref="scroll-pane" class="content scrollbar-on-demand" :class="{ 'is-stale': isReloading }">
-          <EntityListItem
-            v-for="entity in entities"
-            :key="entity.properties.uuid"
-            :entity="entity"
-            :selected="selectedUuid === entity.properties.uuid"
-            :disabled="isDeleting"
-            @select="selectedUuid = entity.properties.uuid"
-            @open="openEntity(entity)"
-            @delete="handleDeleteClick(entity, $event)"
-          />
-          <div v-if="isLoading && !isReloading" class="text-center" title="More data are loading...">
-            <span class="icon-loader-circle animate-spin"></span>
+  <div class="page h-full">
+    <Splitter
+      class="h-full"
+      :gutter-size="1"
+      :pt="{
+        gutter: {
+          class: 'hairline-gutter',
+          // Replaces the style PrimeVue derives from `gutter-size`, so the width has to be repeated here
+          style: { width: '1px', zIndex: 'var(--z-index-gutter)' },
+        },
+      }"
+    >
+      <SplitterPanel :size="70" class="overflow-hidden">
+        <div class="list-container flex flex-col h-full">
+          <div class="header flex gap-1">
+            <InputText
+              v-model="search"
+              size="small"
+              class="search-input w-full"
+              spellcheck="false"
+              placeholder="Search..."
+              title="Filter by name"
+              @update:model-value="debouncedFetchFirstPage"
+            />
+            <Button size="small" severity="secondary" text title="Filter by type" class="shrink-0" @click="filterPopover?.toggle">
+              <i class="icon-filter" :class="{ 'filter-active': isFilterActive }" />
+            </Button>
           </div>
-          <p v-if="!isLoading && entities.length === 0" class="empty-hint text-center text-sm italic">No entities found.</p>
-        </div>
-      </div>
-
-      <div class="footer">
-        <div class="count">{{ countLabel }}</div>
-      </div>
-    </div>
-
-    <ConfirmPopup group="entity-list-delete">
-      <template #container="{ message, acceptCallback }">
-        <div class="delete-confirmation">
-          <span>{{ message.message }}</span>
-          <Button
-            icon="icon-trash-2"
-            label="Delete"
-            severity="danger"
-            size="small"
-            :loading="isDeleting"
-            :disabled="isDeleting"
-            @click="handleConfirmDeletion(acceptCallback)"
+          <EntityTypeFilterPopover
+            ref="filter-popover"
+            :types="entityTypes"
+            :selected="selectedTypes"
+            @apply="handleApplyTypes"
+            @clear="handleClearTypes"
           />
+
+          <div class="content-wrapper">
+            <LoadingSpinner v-if="isReloading" :size="20" color="grey" />
+            <div ref="scroll-pane" class="content scrollbar-on-demand" :class="{ 'is-stale': isReloading }">
+              <EntityListItem
+                v-for="entity in entities"
+                :key="entity.properties.uuid"
+                :entity="entity"
+                :selected="selectedUuid === entity.properties.uuid"
+                @select="selectedUuid = entity.properties.uuid"
+                @open="openEntity(entity)"
+              />
+              <div v-if="isLoading && !isReloading" class="text-center" title="More data are loading...">
+                <span class="icon-loader-circle animate-spin"></span>
+              </div>
+              <p v-if="!isLoading && entities.length === 0" class="empty-hint text-center text-sm italic">No entities found.</p>
+            </div>
+          </div>
+
+          <div class="footer">
+            <div class="count">{{ countLabel }}</div>
+          </div>
         </div>
-      </template>
-    </ConfirmPopup>
+      </SplitterPanel>
+      <SplitterPanel :size="30" class="overflow-y-auto">
+        <EntityFocusPane :uuid="selectedUuid" @saved="handleEntitySaved" @deleted="removeEntity" />
+      </SplitterPanel>
+    </Splitter>
   </div>
 </template>
 
 <style scoped>
+/* Blank space on the left, the list in the middle, the focus pane on the right */
+.list-container {
+  max-width: 56rem;
+  margin: 0 auto;
+  padding: 0.5rem 1rem 0.25rem 3rem;
+}
+
+/* The panes are separated by hairlines, the splitter needs no frame of its own */
+.page :deep(.p-splitter) {
+  border: none;
+  border-radius: 0;
+}
+
+/* A 1px line with a wider invisible grab area, like in the hierarchy view */
+.page :deep(.hairline-gutter) {
+  position: relative;
+  background-color: var(--p-content-border-color);
+  transition: background-color 150ms;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0 -3px;
+  }
+
+  &:hover {
+    background-color: var(--p-primary-color);
+  }
+
+  .p-splitter-gutter-handle {
+    display: none;
+  }
+}
+
 .header {
   margin-bottom: 0.375rem;
 }
@@ -330,12 +349,5 @@ async function openEntity(entity: EntityNode): Promise<void> {
     text-align: center;
     color: var(--p-text-muted-color);
   }
-}
-
-.delete-confirmation {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.75rem;
 }
 </style>

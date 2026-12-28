@@ -22,7 +22,11 @@ const props = defineProps<{
   entity: EntityNode;
 }>();
 
-const emit = defineEmits<{ deleted: [] }>();
+const emit = defineEmits<{
+  /** A property was saved; carries the Entity as the server returned it */
+  saved: [entity: EntityNode];
+  deleted: [];
+}>();
 
 const { getEntityAttributes, getModelContext } = useConfigStore();
 const confirm: ReturnType<typeof useConfirm> = useConfirm();
@@ -37,6 +41,7 @@ const saved = ref<EntityNode>(cloneDeep(props.entity));
 const { fieldStates, commitField, commitProperty, handleFieldInput, revertProperty } = useInlinePropertySave(
   () => draft.value,
   () => saved.value,
+  (updated: EntityNode) => emit("saved", updated),
 );
 
 /** The attributes shown in the table; the label is edited in the heading */

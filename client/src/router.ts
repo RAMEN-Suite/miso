@@ -2,6 +2,7 @@ import { Router, createWebHistory, createRouter } from "vue-router";
 import EditorView from "./views/EditorView.vue";
 import HierarchyView from "./views/HierarchyView.vue";
 import CollectionSingleView from "./views/CollectionSingleView.vue";
+import EntityListView from "./views/EntityListView.vue";
 import EntitySingleView from "./views/EntitySingleView.vue";
 import NotFound from "./views/NotFound.vue";
 import { useNavigationGuard } from "./composables/useNavigationGuard";
@@ -16,6 +17,7 @@ const allRoutes = [
     props: true,
     meta: { layout: "default" as const },
   },
+  { path: "/entities", component: EntityListView, meta: { layout: "default" as const } },
   {
     path: "/entities/:uuid",
     component: EntitySingleView,

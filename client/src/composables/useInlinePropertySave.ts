@@ -1,6 +1,6 @@
 import { ref, Ref } from "vue";
 import { useEventListener } from "@vueuse/core";
-import { CollectionNode, ContentNode, ModelAttribute } from "../models/types";
+import { CollectionNode, ContentNode, EntityNode, ModelAttribute } from "../models/types";
 import NetworkError from "../errors/network.error";
 import { useAppStore } from "../store/app";
 import { useConfigStore } from "../store/config";
@@ -32,7 +32,7 @@ export interface FieldSaveState {
 }
 
 /** A node whose properties are saved one by one */
-type PatchableNode = CollectionNode | ContentNode;
+type PatchableNode = CollectionNode | ContentNode | EntityNode;
 
 /** A save that takes longer than this is aborted. */
 export const SAVE_TIMEOUT_MS: number = 15_000;

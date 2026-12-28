@@ -58,6 +58,17 @@ function toggleAppsMenu(event: PointerEvent): void {
         class="w-8! h-8!"
       />
       <Button
+        as="a"
+        href="/entities"
+        target="_blank"
+        rel="noopener"
+        icon="icon-user"
+        severity="secondary"
+        aria-label="Entities"
+        title="Open the entities in a new tab"
+        class="w-8! h-8!"
+      />
+      <Button
         icon="icon-grip"
         severity="secondary"
         aria-label="Open apps"

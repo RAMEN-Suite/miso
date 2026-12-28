@@ -1,10 +1,7 @@
 <script setup lang="ts">
 import { ElementStatus, EntityNode } from "../models/types";
-import Button from "primevue/button";
 import NodeCard from "./NodeCard.vue";
-import NodePreviewPopover from "./NodePreviewPopover.vue";
-import NodePropertiesTable from "./NodePropertiesTable.vue";
-import { computed, useTemplateRef } from "vue";
+import { computed } from "vue";
 import { filterBaseNodeLabels } from "../config/ramen.ts";
 
 const props = withDefaults(
@@ -26,15 +23,9 @@ const props = withDefaults(
 
 const emit = defineEmits<(e: "remove-node") => void>();
 
-const infoIcon = useTemplateRef<InstanceType<typeof NodePreviewPopover>>("info-icon");
-
 const htmlTitle = computed<string>(() => {
   return `Open ${filterBaseNodeLabels(props.node.nodeLabels).join(", ")} in external tool`;
 });
-
-function togglePopover(event: MouseEvent): void {
-  infoIcon.value?.toggle(event);
-}
 </script>
 
 <template>
@@ -52,17 +43,5 @@ function togglePopover(event: MouseEvent): void {
     <span class="wrap-break-word min-w-0">
       {{ props.node.properties.label }}
     </span>
-    <Button
-      icon="icon-info"
-      size="small"
-      severity="secondary"
-      class="shrink-0"
-      title="Click to show preview of entity data"
-      @click="togglePopover"
-    ></Button>
-
-    <NodePreviewPopover ref="info-icon">
-      <NodePropertiesTable :properties="props.node.properties" />
-    </NodePreviewPopover>
   </NodeCard>
 </template>

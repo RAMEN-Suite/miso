@@ -15,7 +15,6 @@ import { useDeleteEntity } from "../composables/useDeleteEntity";
 import { getErrorMessage } from "../utils/helper/error";
 import EntityListItem from "../components/EntityListItem.vue";
 import EntityTypeFilterPopover from "../components/EntityTypeFilterPopover.vue";
-import HierarchySidebar from "../components/HierarchySidebar.vue";
 import LoadingSpinner from "../components/LoadingSpinner.vue";
 
 /** Formats the counts in the footer with the user's thousands separator, like the hierarchy columns */
@@ -36,8 +35,6 @@ const { isDeleting, deleteEntity } = useDeleteEntity();
 
 const scrollPane = useTemplateRef<HTMLDivElement>("scroll-pane");
 const filterPopover = useTemplateRef<InstanceType<typeof EntityTypeFilterPopover>>("filter-popover");
-
-const isSidebarCollapsed = ref<boolean>(false);
 
 const entityTypes: NodeTypeOption[] = getNodeTypeOptions(BASE_NODE_REF.Entity);
 
@@ -215,7 +212,6 @@ async function openEntity(entity: EntityNode): Promise<void> {
 
 <template>
   <div class="page flex h-full">
-    <HierarchySidebar v-model:collapsed="isSidebarCollapsed" />
     <div class="list-container flex flex-col grow min-w-0 h-full p-1">
       <div class="header flex gap-1">
         <InputText

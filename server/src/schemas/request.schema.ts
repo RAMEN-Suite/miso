@@ -30,6 +30,9 @@ export const uuidListSchema = z
   .max(MAX_BATCH_UUIDS)
   .transform((uuids: string[]) => [...new Set(uuids)]);
 
+/** The query of a single-node read: optionally the shape refs to limit its annotations to */
+export const elementQuerySchema = z.object({ shapes: commaListSchema.optional() });
+
 /** Request params of the routes for a single node */
 export const uuidParamsSchema = z.object({ uuid: uuidSchema });
 

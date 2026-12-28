@@ -1,38 +1,26 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
-import { RouteLocationNormalizedLoaded, useRoute, useRouter, onBeforeRouteUpdate, onBeforeRouteLeave } from "vue-router";
+import { RouteLocationNormalizedLoaded, useRoute, useRouter } from "vue-router";
 import Button from "primevue/button";
 import ConfirmDialog from "primevue/confirmdialog";
 import { useConfirm } from "primevue/useconfirm";
 import type { ConfirmationOptions } from "primevue/confirmationoptions";
-import { useEventListener, useTitle } from "@vueuse/core";
+import { useTitle } from "@vueuse/core";
 import EditorAnnotationPanel from "../components/EditorAnnotationPanel.vue";
 import EditorHeader from "../components/EditorHeader.vue";
 import EditorError from "../components/EditorError.vue";
 import EditorLayout from "../components/EditorLayout.vue";
 import BlockClassificationLines from "../components/BlockClassificationLines.vue";
 import LoadingSpinner from "../components/LoadingSpinner.vue";
-import { Annotation, ContentNode, Fingerprint, ModelAttribute } from "../models/types.ts";
-import { useTextStore } from "../store/text.ts";
+import { Annotation } from "../models/types.ts";
 import { useAppStore } from "../store/app.ts";
 import PageOverlay from "../components/PageOverlay.vue";
+import { useContentSession } from "../composables/useContentSession.ts";
 import { useTextEditor } from "../composables/useTextEditor.ts";
 import EditorAnnotationButtonPane from "../components/EditorAnnotationButtonPane.vue";
-import { useConfigStore } from "../store/config.ts";
 import EditorToC from "../components/EditorToC.vue";
-import { cloneDeep } from "../utils/helper/helper.ts";
-import { getErrorMessage } from "../utils/helper/error.ts";
 import AppError from "../errors/app.error.ts";
-import type { SaveProblem } from "../editors/core";
-import {
-  PARSE_ISSUE_CODE,
-  type ParseIssueCode,
-  type StandoffParseIssue,
-  type TextEditor,
-  type TextEditorRequest,
-} from "../editors/text/src";
-import { getMediumAttributeName, isVisible } from "../utils/helper/modelHelper.ts";
-import { findInvalidAttributes, saveContent, takeModifiedAt } from "../services/contentSave.ts";
+import { PARSE_ISSUE_CODE, type ParseIssueCode, type StandoffParseIssue, type TextEditorRequest } from "../editors/text/src";
 import { useEditStructuralAnnotation } from "../composables/useEditStructuralAnnotation.ts";
 import { useAnnotateSelection } from "../composables/useAnnotateSelection.ts";
 
@@ -43,16 +31,14 @@ const router = useRouter();
 const confirm: ReturnType<typeof useConfirm> = useConfirm();
 const textUuid = computed<string>(() => route.params.uuid as string);
 
-/** Aborts the load of the previous text when another one is opened. */
-let loadController: AbortController | null = null;
+const { addToastMessage } = useAppStore();
 
-/** Fingerprints of the Content and its annotations as last loaded or saved, by uuid. The editor's copies can be stale. */
-const fingerprints = new Map<string, Fingerprint>();
+const session = useContentSession();
+const { content: text, isLoading, loadError } = session;
 
 const textEditorScope = useTextEditor();
 const { editor: textEditor } = textEditorScope;
 
-const { getContentAttributes, getModelContext } = useConfigStore();
 // The scope is passed, since a component can't inject what it provides itself
 const { openStructuralAnnotationEditor } = useEditStructuralAnnotation(textEditorScope);
 const { annotateByShapeRef } = useAnnotateSelection(textEditorScope);
@@ -66,42 +52,12 @@ watch([textEditor, editorHost], ([editor, host]) => {
   }
 });
 
-onBeforeRouteUpdate(() => preventUserFromRouteLeaving());
-onBeforeRouteLeave(() => preventUserFromRouteLeaving());
-
-useEventListener("beforeunload", handleBeforeUnload);
-
-// Initial page load
-const isLoading = ref<boolean>(true);
-/** Error of loading the annotations or building the editor, after the text itself was loaded */
-const editorLoadError = ref<Error | null>(null);
-/** Why the text can't be shown, if it can't */
-const loadError = computed<Error | null>(() => textFetchError.value ?? editorLoadError.value);
-const isValidText = computed<boolean>(() => !loadError.value);
-
-// For fetch during save/cancel action
-const asyncOperationRunning = ref<boolean>(false);
-
-const { api, addToastMessage } = useAppStore();
-
-const { error: textFetchError, text, initialText, fetchAndInitializeText } = useTextStore();
+// The session saves, cancels and guards against leaving with the editor of the current text
+watch(textEditor, (editor) => {
+  session.editor.value = editor;
+});
 
 useTitle(computed(() => `Text | ${text.value?.nodeLabels.join(", ") ?? ""}`));
-
-/** The visible properties of the Content, edited in the metadata section and saved with the text. The body is the editor's. */
-const propertyFields = computed<ModelAttribute[]>(() => {
-  const content: ContentNode | null = text.value;
-
-  if (!content) {
-    return [];
-  }
-
-  const textAttribute: string | undefined = getMediumAttributeName(getModelContext(), content);
-
-  return getContentAttributes(content).filter(
-    (field) => field.attribute.name !== textAttribute && isVisible(getModelContext(), field),
-  );
-});
 
 /**
  * What each kind of parse issue means for the user. Shown in the toast (warnings) and in the parse error dialog
@@ -121,55 +77,10 @@ const PARSE_ISSUE_CONSEQUENCES: Record<ParseIssueCode, string> = {
 /** The parse errors of the current document, displayed in the parse error dialog. */
 const parseErrors = ref<StandoffParseIssue[]>([]);
 
-/** Why the document can't be saved, `undefined` if it can. */
-const saveBlockedReason = computed<string | undefined>(() => textEditor.value?.state.saveBlockedReason);
-
 /** The consequences of the current parse errors, one per kind of error. */
 const parseErrorConsequences = computed<string[]>(() =>
   [...new Set(parseErrors.value.map((e) => e.code))].map((code) => PARSE_ISSUE_CONSEQUENCES[code]),
 );
-
-async function handleSaveChanges(): Promise<void> {
-  const editor: TextEditor | null = textEditor.value;
-
-  if (asyncOperationRunning.value || saveBlockedReason.value || !editor || !text.value) {
-    return;
-  }
-
-  const [problem]: SaveProblem[] = editor.state.getSaveProblems();
-
-  if (problem) {
-    showSaveProblem(editor, problem);
-    return;
-  }
-
-  if (!checkProperties(text.value)) {
-    return;
-  }
-
-  asyncOperationRunning.value = true;
-  editor.setEditable(false);
-
-  try {
-    const { content, stampedAt } = await saveContent(editor, text.value, { api, context: getModelContext(), fingerprints });
-
-    initialText.value = cloneDeep(content);
-
-    // Only the text itself, so metadata edited during the save stays an unsaved change
-    if (text.value) {
-      text.value.properties.text = content.properties.text;
-      takeModifiedAt(getModelContext(), text.value, stampedAt);
-    }
-
-    showMessage("success");
-  } catch (error: unknown) {
-    showMessage("error", getErrorMessage(error, "The changes could not be saved."));
-    console.error("Error updating text:", error);
-  } finally {
-    editor.setEditable(true);
-    asyncOperationRunning.value = false;
-  }
-}
 
 /**
  * Opens what the editor asks for: the form of a line break or the annotation of the selection.
@@ -183,20 +94,6 @@ function handleEditorRequest(request: TextEditorRequest): void {
   } else {
     annotateByShapeRef(request.shapeRef);
   }
-}
-
-function handleCancelChanges(): void {
-  if (asyncOperationRunning.value) {
-    return;
-  }
-
-  text.value = cloneDeep(initialText.value);
-
-  textEditor.value?.commands.reset();
-}
-
-function handleBeforeUnload(event: BeforeUnloadEvent): void {
-  preventUserFromPageLeaving(event);
 }
 
 /**
@@ -240,172 +137,30 @@ function showParseIssues(issues: StandoffParseIssue[]): void {
   }
 }
 
-/**
- * Names a problem that prevents saving in a toast and moves the caret to the first affected element.
- *
- * @param {TextEditor} editor - The editor of the text.
- * @param {SaveProblem} problem - The problem.
- * @returns {void} This function does not return any value.
- */
-function showSaveProblem(editor: TextEditor, problem: SaveProblem): void {
-  console.warn(`${problem.summary}:`, problem.details);
-
-  addToastMessage({ severity: "warn", summary: problem.summary, detail: problem.message, life: 5000 });
-
-  if (problem.target) {
-    editor.commands.focusNode(problem.target);
-  }
-}
-
-function showMessage(result: "success" | "error", detail: string = "") {
-  addToastMessage({
-    severity: result,
-    summary: result === "success" ? "Changes saved successfully" : "Error saving changes",
-    detail,
-    life: result === "success" ? 2000 : 8000,
-  });
-}
-
-/**
- * Checks the Content's visible properties against the model and warns about the invalid ones.
- *
- * @param {ContentNode} content - The Content with its current properties.
- * @returns {boolean} Whether all properties are valid.
- */
-function checkProperties(content: ContentNode): boolean {
-  const invalidFields: ModelAttribute[] = findInvalidAttributes(getModelContext(), propertyFields.value, content);
-
-  if (invalidFields.length > 0) {
-    addToastMessage({
-      severity: "warn",
-      summary: "Invalid metadata",
-      detail: "Please correct these values first: " + invalidFields.map((field) => field.attribute.name).join(", "),
-      life: 3000,
-    });
-  }
-
-  return invalidFields.length === 0;
-}
-
-/**
- * Whether the text or annotations in the editor, or the Content's properties, differ from the saved state.
- *
- * @returns {boolean} Whether there are unsaved changes.
- */
-function hasUnsavedEditorChanges(): boolean {
-  return (textEditor.value?.state.isDirty() ?? false) || hasUnsavedPropertyChanges();
-}
-
-/**
- * Whether a property of the Content differs from its saved value. A missing property equals `null`.
- *
- * @returns {boolean} Whether a property changed.
- */
-function hasUnsavedPropertyChanges(): boolean {
-  const current: Record<string, unknown> = text.value?.properties ?? {};
-  const saved: Record<string, unknown> = initialText.value?.properties ?? {};
-  const names = new Set<string>([...Object.keys(current), ...Object.keys(saved)]);
-
-  return [...names].some((name) => JSON.stringify(current[name] ?? null) !== JSON.stringify(saved[name] ?? null));
-}
-
-function preventUserFromPageLeaving(event: BeforeUnloadEvent): void {
-  if (!isValidText.value) {
-    return;
-  }
-
-  if (!hasUnsavedEditorChanges()) {
-    return;
-  }
-
-  event.preventDefault();
-}
-
-function preventUserFromRouteLeaving(): boolean {
-  if (asyncOperationRunning.value) {
-    return false;
-  }
-
-  if (!isValidText.value) {
-    return true;
-  }
-
-  if (!hasUnsavedEditorChanges()) {
-    return true;
-  }
-
-  // TODO: Use PrimeVue confirmation dialog instead of browser default?
-  const answer: boolean = window.confirm("Do you really want to leave? you have unsaved changes");
-
-  // cancel the navigation and stay on the same page
-  if (!answer) {
-    return false;
-  }
-
-  return true;
-}
-
 watch(
   textUuid,
-  async () => {
-    loadController?.abort();
-    loadController = new AbortController();
+  async (uuid: string) => {
+    const annotations: Annotation[] | null = await session.load(uuid);
 
-    const { signal } = loadController;
-
-    isLoading.value = true;
-    editorLoadError.value = null;
-
-    // TODO: This needs refactoring. Centralize fetches, split fetch/initialize logic
-    await fetchAndInitializeText(textUuid.value, { signal });
-
-    if (signal.aborted) {
-      return;
-    }
-
-    if (!isValidText.value || !text.value) {
-      isLoading.value = false;
+    if (!annotations || !text.value || textUuid.value !== uuid) {
       return;
     }
 
     let parseIssues: StandoffParseIssue[];
 
     try {
-      const fetchedAnnotations: Annotation[] = await api.getAnnotations(textUuid.value, {}, signal);
-
-      if (signal.aborted) {
-        return;
-      }
-
-      fingerprints.clear();
-      [text.value, ...fetchedAnnotations.flatMap((annotation) => [annotation.node, ...annotation.nodes])].forEach((node) => {
-        if (node.fingerprint) {
-          fingerprints.set(node.properties.uuid, node.fingerprint);
-        }
-      });
-
-      const standoffObject = { text: text.value.properties.text, annotations: fetchedAnnotations };
-
-      parseIssues = textEditorScope.load(text.value, standoffObject, handleEditorRequest);
+      parseIssues = textEditorScope.load(text.value, { text: text.value.properties.text, annotations }, handleEditorRequest);
     } catch (error: unknown) {
-      if (signal.aborted) {
-        return;
-      }
-
       console.error("Error loading the text:", error);
-      editorLoadError.value = error instanceof Error ? error : new AppError("The text could not be loaded.", { cause: error });
+      loadError.value = error instanceof Error ? error : new AppError("The text could not be loaded.", { cause: error });
 
       return;
-    } finally {
-      if (!signal.aborted) {
-        isLoading.value = false;
-      }
     }
 
     // The confirm dialog is part of the editor layout, which is only rendered once loading has finished
     await nextTick();
 
-    if (signal.aborted) {
+    if (textUuid.value !== uuid) {
       return;
     }
 
@@ -420,10 +175,7 @@ watch(
     <LoadingSpinner />
   </PageOverlay>
   <EditorError v-else-if="loadError" :uuid="textUuid" :error="loadError" />
-  <template v-else-if="text && initialText">
-    <PageOverlay v-if="asyncOperationRunning">
-      <LoadingSpinner />
-    </PageOverlay>
+  <template v-else-if="text">
     <ConfirmDialog :closable="false" class="w-136 max-w-[calc(100vw-2rem)]" :pt="{ footer: { class: 'flex justify-center!' } }">
       <template #message>
         <div class="flex flex-col gap-3">
@@ -447,15 +199,7 @@ watch(
       </template>
     </ConfirmDialog>
 
-    <EditorLayout
-      v-model:properties="text.properties"
-      :fields="propertyFields"
-      :saved-content="initialText"
-      :disabled="asyncOperationRunning"
-      :save-blocked-reason="saveBlockedReason"
-      @save="handleSaveChanges"
-      @cancel="handleCancelChanges"
-    >
+    <EditorLayout>
       <template #left>
         <EditorToC />
       </template>

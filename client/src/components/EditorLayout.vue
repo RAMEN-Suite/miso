@@ -5,7 +5,9 @@ import EditorActionButtonsPane from "./EditorActionButtonsPane.vue";
 import EditorMetadata from "./EditorMetadata.vue";
 import EditorResizer from "./EditorResizer.vue";
 import EditorSidebar from "./EditorSidebar.vue";
-import { ContentNode, ModelAttribute } from "../models/types.ts";
+import LoadingSpinner from "./LoadingSpinner.vue";
+import PageOverlay from "./PageOverlay.vue";
+import { injectContentSession } from "../composables/useContentSession";
 
 type SidebarPosition = "left" | "right";
 
@@ -13,22 +15,6 @@ interface SidebarConfig {
   isCollapsed: boolean;
   width: number;
 }
-
-/** The properties of the Content, edited in the metadata section and saved with the editor's save */
-const properties = defineModel<Record<string, unknown>>("properties", { required: true });
-
-defineProps<{
-  /** The Content's visible properties without its body */
-  fields: ModelAttribute[];
-  /** The Content as last saved */
-  savedContent: ContentNode;
-  /** Disables save and cancel, e.g. while a save is running */
-  disabled: boolean;
-  /** Why the Content can't be saved, `undefined` if it can */
-  saveBlockedReason?: string;
-}>();
-
-const emit = defineEmits<{ save: []; cancel: [] }>();
 
 defineSlots<{
   /** The editor's parts in the left sidebar, below the metadata, e.g. a table of contents */
@@ -44,6 +30,8 @@ defineSlots<{
 }>();
 
 const RESIZER_WIDTH = 5 as const;
+
+const { content, savedContent, fields, isSaving, saveBlockedReason, cancel, save } = injectContentSession();
 
 const sidebars = ref<Record<SidebarPosition, SidebarConfig>>({
   left: { isCollapsed: false, width: 350 },
@@ -101,8 +89,16 @@ function toggleSidebar(position: SidebarPosition, wasCollapsed: boolean): void {
 
 <template>
   <div class="page-container flex h-full">
+    <PageOverlay v-if="isSaving">
+      <LoadingSpinner />
+    </PageOverlay>
     <EditorSidebar position="left" :is-collapsed="sidebars.left.isCollapsed" :width="sidebars.left.width">
-      <EditorMetadata v-model:properties="properties" :fields="fields" :saved-content="savedContent" />
+      <EditorMetadata
+        v-if="content && savedContent"
+        v-model:properties="content.properties"
+        :fields="fields"
+        :saved-content="savedContent"
+      />
       <slot name="left" />
     </EditorSidebar>
     <EditorResizer
@@ -115,12 +111,7 @@ function toggleSidebar(position: SidebarPosition, wasCollapsed: boolean): void {
     <section class="main flex flex-col grow min-w-0 px-4 pb-0 pt-4" :style="{ width: mainWidth + 'px' }">
       <slot name="toolbar" />
       <slot />
-      <EditorActionButtonsPane
-        :disabled="disabled"
-        :save-blocked-reason="saveBlockedReason"
-        @save="emit('save')"
-        @cancel="emit('cancel')"
-      >
+      <EditorActionButtonsPane :disabled="isSaving" :save-blocked-reason="saveBlockedReason" @save="save" @cancel="cancel">
         <slot name="actions" />
       </EditorActionButtonsPane>
     </section>

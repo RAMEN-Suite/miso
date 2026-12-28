@@ -94,21 +94,21 @@ export default class ApiService {
   }
 
   /**
-   * Fetches an anchor node (a Collection or Content) with the graph around it: its annotations, their nested
+   * Fetches an anchor node (a Collection, Content or Entity) with the graph around it: its annotations, their nested
    * annotations, the nodes they refer to and the relations between them.
    *
    * @param {string} uuid - The UUID of the anchor node.
    * @param {object} [options] - Optional filters.
    * @param {string[]} [options.shapes] - Only top-level annotations of these annotation shapes (refs). All if omitted.
    * @param {AbortSignal} [signal] - Aborts the request, e.g. when a newer one replaces it.
-   * @returns {Promise<{ node: CollectionNode | ContentNode; graph: EditGraph }>} The anchor node (with fingerprint and
-   *   counts) and the editing graph, which contains a separate copy of the anchor; everything `unchanged`.
+   * @returns {Promise<{ node: CollectionNode | ContentNode | EntityNode; graph: EditGraph }>} The anchor node (with
+   *   fingerprint and counts) and the editing graph, which contains a separate copy of the anchor; everything `unchanged`.
    */
   public async getNodeWithGraph(
     uuid: string,
     options: { shapes?: string[] } = {},
     signal?: AbortSignal,
-  ): Promise<{ node: CollectionNode | ContentNode; graph: EditGraph }> {
+  ): Promise<{ node: CollectionNode | ContentNode | EntityNode; graph: EditGraph }> {
     const query: string = options.shapes ? `?${new URLSearchParams({ shapes: options.shapes.join(",") }).toString()}` : "";
     const response: Response = await this.request(`${this.baseUrl}/elements/${uuid}${query}`, { signal });
 
@@ -116,7 +116,7 @@ export default class ApiService {
 
     this.reportReadDiagnostics(`Element ${uuid}`, elements.diagnostics);
 
-    return { node: toNode(elements, uuid) as CollectionNode | ContentNode, graph: toEditGraph(elements) };
+    return { node: toNode(elements, uuid) as CollectionNode | ContentNode | EntityNode, graph: toEditGraph(elements) };
   }
 
   /**
@@ -139,9 +139,11 @@ export default class ApiService {
   }
 
   /**
-   * Fetches one page of the nodes of a type (refinements included) whose label or text contains the search input.
+   * Fetches one page of the nodes of one or several types (refinements included, all of one base node) whose label or
+   * text contains the search input.
    *
-   * @param {SearchQuery} query - The node type, search input, sort direction and pagination, sent as query parameters.
+   * @param {SearchQuery} query - The node types, search input, sort direction and pagination, sent as query parameters
+   *   (the types comma-separated).
    * @param {AbortSignal} [signal] - Aborts the request, e.g. when a newer one replaces it.
    * @returns {Promise<PaginationResult<(CollectionNode | EntityNode | ContentNode)[]>>} The page.
    */
@@ -150,7 +152,10 @@ export default class ApiService {
     signal?: AbortSignal,
   ): Promise<PaginationResult<(CollectionNode | EntityNode | ContentNode)[]>> {
     const urlParams: URLSearchParams = new URLSearchParams(
-      Object.entries(query).map(([name, value]): [string, string] => [name, String(value)]),
+      Object.entries(query).map(([name, value]): [string, string] => [
+        name,
+        Array.isArray(value) ? value.join(",") : String(value),
+      ]),
     );
 
     const fetchUrl: string = `${this.baseUrl}/search?${urlParams.toString()}`;
@@ -159,7 +164,7 @@ export default class ApiService {
 
     const result: PaginationResult<ElementResponse> = await response.json();
 
-    this.reportReadDiagnostics(`Search results (${query.classifierRef})`, result.data.diagnostics);
+    this.reportReadDiagnostics(`Search results (${query.classifierRefs.join(", ")})`, result.data.diagnostics);
 
     return { data: toNodes<CollectionNode | EntityNode | ContentNode>(result.data), pagination: result.pagination };
   }
@@ -287,7 +292,7 @@ export default class ApiService {
   }
 
   /**
-   * Updates only the given properties of a Collection or Content. `null` removes a property, all others stay untouched.
+   * Updates only the given properties of a Collection, Content or Entity. `null` removes a property, all others stay untouched.
    * The text body of a Content is saved with the editor only.
    *
    * @param {T} node - The node. The server checks the properties against its stored type.
@@ -295,7 +300,7 @@ export default class ApiService {
    * @param {AbortSignal} [signal] - Aborts the request, e.g. after a timeout.
    * @returns {Promise<T>} The updated node.
    */
-  public async patchNode<T extends CollectionNode | ContentNode>(
+  public async patchNode<T extends CollectionNode | ContentNode | EntityNode>(
     node: T,
     properties: Record<string, unknown>,
     signal?: AbortSignal,

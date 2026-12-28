@@ -57,9 +57,9 @@ function typeOfShape(context: ModelContext, shapeRef: string): string {
 
 export default class ElementService {
   /**
-   * Retrieves a Collection or Content with its annotations in the element format: the node first (with fingerprint,
-   * `parentCount` and `referrerCount`), then its annotations, their nested annotations, the nodes they refer to (once
-   * each, without their own annotations) and the relations between them.
+   * Retrieves a Collection, Content or Entity with its annotations in the element format: the node first (with
+   * fingerprint, `parentCount` and `referrerCount`), then its annotations, their nested annotations, the nodes they
+   * refer to (once each, without their own annotations) and the relations between them.
    *
    * Refs are resolved like on writes (`toElementGraph`); unresolvable data gets `null` refs and a diagnostic instead of
    * failing the read.
@@ -68,7 +68,7 @@ export default class ElementService {
    * @param {object} [options] - Optional filters.
    * @param {string[]} [options.shapes] - Only top-level annotations of these annotation shapes (refs), matched by their
    *   stored `type`. All if omitted.
-   * @throws {NotFoundError} If no Collection or Content with the given UUID exists.
+   * @throws {NotFoundError} If no Collection, Content or Entity with the given UUID exists.
    * @throws {ValidationError} If a shape ref is not in the model.
    * @returns {Promise<ElementResponse>} The nodes, relations and diagnostics.
    */
@@ -77,7 +77,7 @@ export default class ElementService {
     const types: string[] | null = options.shapes ? options.shapes.map((ref: string) => typeOfShape(context, ref)) : null;
 
     const nodeQuery: string = `
-    MATCH (n:Collection|Content {uuid: $uuid})
+    MATCH (n:Collection|Content|Entity {uuid: $uuid})
 
     WITH n, ${storedNodeCypher("n")} AS record
 
@@ -85,7 +85,7 @@ export default class ElementService {
     `;
 
     const annotationsQuery: string = `
-    MATCH (n:Collection|Content {uuid: $uuid})-[:HAS_ANNOTATION]->(a:Annotation)
+    MATCH (n:Collection|Content|Entity {uuid: $uuid})-[:HAS_ANNOTATION]->(a:Annotation)
     WHERE $types IS NULL OR a.type IN $types
 
     // Traverse the HAS_ANNOTATION tree if it exists (it has an unknown depth)
@@ -134,14 +134,14 @@ export default class ElementService {
   }
 
   /**
-   * Updates only the given properties of a Collection or Content node (JSON Merge Patch semantics: `null` removes a
-   * property). The properties are validated with RAMEN core against the attributes of the node's type, resolved from
-   * its labels in the same transaction as the write. A mapped MODIFIED_AT attribute gets the time of the write.
+   * Updates only the given properties of a Collection, Content or Entity node (JSON Merge Patch semantics: `null`
+   * removes a property). The properties are validated with RAMEN core against the attributes of the node's type,
+   * resolved from its labels in the same transaction as the write. A mapped MODIFIED_AT attribute gets the time of the write.
    *
    * @param {string} uuid - UUID of the node.
    * @param {Record<string, unknown>} properties - The changed properties.
    * @param {SystemStamp} stamp - The time and user of the write.
-   * @throws {NotFoundError} If no Collection or Content with the given UUID exists.
+   * @throws {NotFoundError} If no Collection, Content or Entity with the given UUID exists.
    * @throws {ValidationError} If the node's type can't be resolved, or a property is no attribute of it, a system
    *   attribute, not editable, the body of a Content (e.g. its `text`) or its value is invalid.
    * @returns {Promise<ElementResponse>} The updated node as the only node.
@@ -154,12 +154,12 @@ export default class ElementService {
     const context: ModelContext = await ConfigService.getModelContext();
 
     const labelsQuery: string = `
-    MATCH (n:Collection|Content {uuid: $uuid})
+    MATCH (n:Collection|Content|Entity {uuid: $uuid})
     RETURN labels(n) AS nodeLabels
     `;
 
     const updateQuery: string = `
-    MATCH (n:Collection|Content {uuid: $uuid})
+    MATCH (n:Collection|Content|Entity {uuid: $uuid})
     SET n += $properties
 
     RETURN {

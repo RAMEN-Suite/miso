@@ -271,7 +271,7 @@ export type CollectionNode = Node<ICollection>;
  * The state of a node search in the UI: the request fields of a {@linkcode SearchQuery} without the node type, which
  * comes from the component.
  */
-export type NodeSearchState = Omit<SearchQuery, "classifierRef">;
+export type NodeSearchState = Omit<SearchQuery, "classifierRefs">;
 
 export type EntityNode = Node<IEntity>;
 

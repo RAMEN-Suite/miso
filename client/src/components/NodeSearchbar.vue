@@ -179,7 +179,7 @@ async function fetchData(
   signal: AbortSignal,
 ): Promise<PaginationResult<(CollectionNode | EntityNode | ContentNode)[]>> {
   const { data, pagination } = await api.searchNodes(
-    { classifierRef: props.classifierRef, ...searchState.value, offset },
+    { classifierRefs: [props.classifierRef], ...searchState.value, offset },
     signal,
   );
 

@@ -69,7 +69,7 @@ const MAX_PAGINATION_LIMIT = 1000 as const;
 const MAX_SCOPE_UUIDS = 10000 as const;
 
 /** Message of a search without node type */
-const MISSING_CLASSIFIER_REF_MESSAGE = "`classifierRef` (the qualified ref of a node type) is required.";
+const MISSING_CLASSIFIER_REFS_MESSAGE = "`classifierRefs` (comma-separated qualified refs of node types) is required.";
 
 /** Comparators whose value is a list rather than a raw value. */
 export const LIST_COMPARATORS: readonly FilterComparator[] = ["in", "between"];
@@ -183,13 +183,16 @@ export const filterRuleSchema = z
   });
 
 /**
- * The query of `GET /search`: the nodes of a type (refinements included) whose label (Contents: text) contains the
- * search string, sorted by it, with offset pagination. The values arrive as query strings: only `classifierRef` is
- * required, the others get their defaults when missing or invalid.
+ * The query of `GET /search`: the nodes of one or several types (refinements included) whose label (Contents: text)
+ * contains the search string, sorted by it, with offset pagination. The values arrive as query strings: only
+ * `classifierRefs` is required, the others get their defaults when missing or invalid.
  */
 export const searchQuerySchema = z.object({
-  /** Qualified ref of the node type to search, refinements included */
-  classifierRef: z.string(MISSING_CLASSIFIER_REF_MESSAGE).min(1, MISSING_CLASSIFIER_REF_MESSAGE),
+  /** Qualified refs of the node types to search (comma-separated), refinements included, all of one base node */
+  classifierRefs: z
+    .string(MISSING_CLASSIFIER_REFS_MESSAGE)
+    .transform((value: string) => value.split(",").filter(Boolean))
+    .pipe(z.array(z.string()).min(1, MISSING_CLASSIFIER_REFS_MESSAGE)),
   /** The text the node's label (Contents: text) must contain, case-insensitive */
   search: z.string().catch(""),
   /** Direction of the sort by the label (Contents: text) */

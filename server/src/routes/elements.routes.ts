@@ -10,8 +10,8 @@ const router: Router = express.Router();
 const elementService: ElementService = new ElementService();
 
 /**
- * A Collection or Content with its annotations, in the element format. `shapes` (comma-separated shape refs) limits
- * them to the top-level annotations of these annotation shapes.
+ * A Collection, Content or Entity with its annotations, in the element format. `shapes` (comma-separated shape refs)
+ * limits them to the top-level annotations of these annotation shapes.
  */
 router.get("/:uuid", async (req: Request, res: Response) => {
   const { uuid } = parseRequest(uuidParamsSchema, req.params);
@@ -33,7 +33,7 @@ router.post("/", async (req: Request, res: Response) => {
 });
 
 /**
- * Updates single properties of a Collection or Content, validated against its type.
+ * Updates single properties of a Collection, Content or Entity, validated against its type.
  */
 router.patch("/:uuid", async (req: Request, res: Response) => {
   const { uuid } = parseRequest(uuidParamsSchema, req.params);

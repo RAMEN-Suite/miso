@@ -6,7 +6,7 @@ import type { SearchQuery } from "../schemas/requestFormats.schema.js";
 import { labelsOfClassifiers } from "../utils/filter.js";
 import { getBaseNodeRef } from "../utils/modelHelper.js";
 import { BASE_NODE_LABEL_BY_REF } from "../utils/ramen.js";
-import { StoredNodeRecord, toElementResponse } from "../utils/storedGraph.js";
+import { StoredNodeRecord, storedNodeCypher, toElementResponse } from "../utils/storedGraph.js";
 import ConfigService from "./config.service.js";
 
 /* eslint-disable @typescript-eslint/no-unsafe-assignment -- db results can not be typed (only with assertion) which is too cumbersome for now */
@@ -18,25 +18,49 @@ const SEARCHED_PROPERTY: Readonly<Record<Exclude<BaseNodeLabel, "Annotation">, "
   Entity: "label",
 };
 
+/**
+ * The searchable base node of a type.
+ *
+ * @param {ModelContext} context - The model context.
+ * @param {string} classifierRef - Qualified ref of the node type.
+ * @returns {Exclude<BaseNodeLabel, "Annotation"> | undefined} Collection, Content or Entity; `undefined` for an unknown
+ *   type or an annotation type.
+ */
+function searchedBaseLabel(context: ModelContext, classifierRef: string): Exclude<BaseNodeLabel, "Annotation"> | undefined {
+  const baseLabel: BaseNodeLabel | undefined = context.model.getNode(classifierRef)
+    ? BASE_NODE_LABEL_BY_REF[getBaseNodeRef(context, classifierRef) ?? ""]
+    : undefined;
+
+  return baseLabel === "Annotation" ? undefined : baseLabel;
+}
+
 export default class SearchService {
   /**
-   * Searches the nodes of a type (refinements included) whose label (Contents: text) contains the search string,
-   * case-insensitive, sorted by it in the requested direction.
+   * Searches the nodes of one or several types (refinements included) whose label (Contents: text) contains the search
+   * string, case-insensitive, sorted by it in the requested direction.
    *
-   * @param {SearchQuery} query - The node type, search string, sort direction and offset pagination.
-   * @return {Promise<PaginationResult<ElementResponse>>} A page of the matching nodes in the element format, in listing
-   *   order.
-   * @throws {ValidationError} If the model doesn't know the node type, or it is no Collection, Content or Entity.
+   * @param {SearchQuery} query - The node types, search string, sort direction and offset pagination.
+   * @return {Promise<PaginationResult<ElementResponse>>} A page of the matching nodes in the element format (with
+   *   fingerprints), in listing order.
+   * @throws {ValidationError} If the model doesn't know a node type, it is no Collection, Content or Entity, or the
+   *   types belong to different base nodes.
    */
   public async searchNodes(query: SearchQuery): Promise<PaginationResult<ElementResponse>> {
-    const { classifierRef, limit, order, offset, search } = query;
+    const { classifierRefs, limit, order, offset, search } = query;
     const context: ModelContext = await ConfigService.getModelContext();
-    const baseLabel: BaseNodeLabel | undefined = context.model.getNode(classifierRef)
-      ? BASE_NODE_LABEL_BY_REF[getBaseNodeRef(context, classifierRef) ?? ""]
-      : undefined;
+    const baseLabels = new Set<Exclude<BaseNodeLabel, "Annotation"> | undefined>(
+      classifierRefs.map((ref: string) => searchedBaseLabel(context, ref)),
+    );
+    const [baseLabel] = baseLabels;
 
-    if (!baseLabel || baseLabel === "Annotation") {
-      throw new ValidationError(`No Collection, Content or Entity type has the ref "${classifierRef}".`);
+    if (baseLabels.has(undefined)) {
+      const unknownRefs: string[] = classifierRefs.filter((ref: string) => !searchedBaseLabel(context, ref));
+
+      throw new ValidationError(`No Collection, Content or Entity type has the ref "${unknownRefs.join('", "')}".`);
+    }
+
+    if (!baseLabel || baseLabels.size > 1) {
+      throw new ValidationError(`The searched types ${classifierRefs.join(", ")} must be of the same base node.`);
     }
 
     const property: "label" | "text" = SEARCHED_PROPERTY[baseLabel];
@@ -59,15 +83,12 @@ export default class SearchService {
       SKIP $offset
       LIMIT $limit
 
-      RETURN collect({
-        nodeLabels: labels(n),
-        properties: n {.*}
-      }) AS nodes
+      RETURN collect(${storedNodeCypher("n")}) AS nodes
     `;
 
     const queryParams = {
       search,
-      nodeLabels: labelsOfClassifiers(context, [classifierRef]),
+      nodeLabels: labelsOfClassifiers(context, classifierRefs),
       offset: int(offset),
       limit: int(limit),
     };

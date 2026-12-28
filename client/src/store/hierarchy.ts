@@ -266,11 +266,11 @@ function createStore() {
     }
 
     /**
-     * Fetches the focus-pane data for a hierarchy item in one request: a Collection with the graph of its annotations, a
-     * Content with the annotations its text preview is built from.
+     * Fetches the focus-pane data for a hierarchy item: a Collection with the graph of its annotations, a Content with
+     * the annotations its text preview is built from.
      *
      * @param {HierarchyNode} item - The item to focus.
-     * @param {AbortSignal} signal - Aborts the requests.
+     * @param {AbortSignal} signal - Aborts the request.
      * @returns {Promise<FocusData>} The focus data for the pane.
      */
     async function fetchFocusData(item: HierarchyNode, signal: AbortSignal): Promise<FocusData> {
@@ -286,11 +286,7 @@ function createStore() {
         };
       }
 
-      const { node, graph } = await api.getNodeWithGraph(
-        uuid,
-        { shapes: getTextPreviewShapeRefs(getModelContext()) },
-        signal,
-      );
+      const { node, graph } = await api.getNodeWithGraph(uuid, { shapes: getTextPreviewShapeRefs(getModelContext()) }, signal);
 
       return {
         kind: "content",

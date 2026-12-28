@@ -58,12 +58,11 @@ function typeOfShape(context: ModelContext, shapeRef: string): string {
 export default class ElementService {
   /**
    * Retrieves a Collection or Content with its annotations in the element format: the node first (with fingerprint,
-   * `parentCount` and `referrerCount`), then the annotations, their nested annotations and the nodes they refer to, and
-   * the relations between them, starting with the `HAS_ANNOTATION` relations from the node. Referenced nodes appear
-   * once, however many annotations refer to them; their own annotations are not included.
+   * `parentCount` and `referrerCount`), then its annotations, their nested annotations, the nodes they refer to (once
+   * each, without their own annotations) and the relations between them.
    *
-   * The refs are resolved like on writes (`toElementGraph`): an annotation's shape from its carrier and `type`.
-   * Unresolvable data never fails the read: it gets `null` refs and a diagnostic.
+   * Refs are resolved like on writes (`toElementGraph`); unresolvable data gets `null` refs and a diagnostic instead of
+   * failing the read.
    *
    * @param {string} uuid - UUID of the node.
    * @param {object} [options] - Optional filters.
@@ -124,14 +123,13 @@ export default class ElementService {
       throw new NotFoundError(`No entry with UUID ${uuid} found`);
     }
 
-    const annotations = annotationsResult.records[0];
+    const annotationsRecord = annotationsResult.records[0];
 
-    // The node comes first: it keeps its counts if an annotation refers back to it, and it decides the shapes of the
-    // top-level annotations
+    // First, so it keeps its counts if an annotation refers back to it (the first record of a uuid wins)
     return toElementResponse(
       context,
-      [node, ...((annotations?.get("nodes") as StoredNodeRecord[] | undefined) ?? [])],
-      (annotations?.get("relations") as StoredGraphRelation[] | undefined) ?? [],
+      [node, ...((annotationsRecord?.get("nodes") as StoredNodeRecord[] | undefined) ?? [])],
+      (annotationsRecord?.get("relations") as StoredGraphRelation[] | undefined) ?? [],
     );
   }
 

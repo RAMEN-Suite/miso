@@ -94,9 +94,8 @@ export default class ApiService {
   }
 
   /**
-   * Fetches an anchor node (a Collection or Content) together with the graph around it in one request: the anchor, its
-   * annotations, their nested annotations, the nodes they refer to and the relations between them, starting with the
-   * `HAS_ANNOTATION` relations from the anchor.
+   * Fetches an anchor node (a Collection or Content) with the graph around it: its annotations, their nested
+   * annotations, the nodes they refer to and the relations between them.
    *
    * @param {string} uuid - The UUID of the anchor node.
    * @param {object} [options] - Optional filters.
@@ -110,13 +109,7 @@ export default class ApiService {
     options: { shapes?: string[] } = {},
     signal?: AbortSignal,
   ): Promise<{ node: CollectionNode | ContentNode; graph: EditGraph }> {
-    const params: URLSearchParams = new URLSearchParams();
-
-    if (options.shapes) {
-      params.set("shapes", options.shapes.join(","));
-    }
-
-    const query: string = params.size > 0 ? `?${params.toString()}` : "";
+    const query: string = options.shapes ? `?${new URLSearchParams({ shapes: options.shapes.join(",") }).toString()}` : "";
     const response: Response = await this.request(`${this.baseUrl}/elements/${uuid}${query}`, { signal });
 
     const elements: ElementResponse = await response.json();

@@ -45,37 +45,39 @@ export function findInvalidAttributes(context: ModelContext, fields: ModelAttrib
 
 /**
  * Saves a Content with its properties, its body and its annotations from the editor, then makes the editor take over
- * the saved state. The caller checks `editor.state.getSaveProblems()` and the properties first.
+ * the saved state. Without an editor (a medium that can't be edited yet), only the properties are saved. The caller
+ * checks `editor.state.getSaveProblems()` and the properties first.
  *
- * @param {ContentEditor<Annotation>} editor - The editor of the Content.
+ * @param {ContentEditor<Annotation> | null} editor - The editor of the Content, `null` if there is none.
  * @param {ContentNode} content - The Content with its current properties.
  * @param {ContentSaveOptions} options - The API, the model context and the fingerprints.
  * @returns {Promise<ContentSaveOutcome>} The saved Content and the time of the save.
  * @throws {Error} If the changes can't be converted or the save fails. The editor is left untouched then.
  */
 export async function saveContent(
-  editor: ContentEditor<Annotation>,
+  editor: ContentEditor<Annotation> | null,
   content: ContentNode,
   { api, context, fingerprints }: ContentSaveOptions,
 ): Promise<ContentSaveOutcome> {
   const bodyAttribute: string | undefined = getMediumAttributeName(context, content);
 
-  if (!bodyAttribute) {
+  if (editor && !bodyAttribute) {
     throw new AppError(`The Content type ${content.classifierRef} has no medium, so its body can't be saved.`);
   }
 
-  const changes: ContentChanges<Annotation> = editor.state.getChanges();
+  const changes: ContentChanges<Annotation> | null = editor?.state.getChanges() ?? null;
+  const body: Record<string, string> = changes && bodyAttribute ? { [bodyAttribute]: changes.body } : {};
 
   // All properties, since the save replaces the stored ones
   const savedContent: ContentNode = {
-    properties: { ...cloneDeep(content.properties), [bodyAttribute]: changes.body },
+    properties: { ...cloneDeep(content.properties), ...body },
     nodeLabels: [...content.nodeLabels],
     classifierRef: content.classifierRef,
     // Read-time counts, kept for the metadata panel; writes ignore them
     meta: content.meta,
   };
 
-  const graph: EditGraph = toContentSaveGraph(context, savedContent, changes.annotations);
+  const graph: EditGraph = toContentSaveGraph(context, savedContent, changes?.annotations ?? []);
 
   stampFingerprints(graph, fingerprints);
 
@@ -83,7 +85,10 @@ export async function saveContent(
 
   Object.entries(result.fingerprints).forEach(([uuid, fingerprint]) => fingerprints.set(uuid, fingerprint));
   takeModifiedAt(context, savedContent, result.stampedAt);
-  editor.commands.applySaved(changes, result);
+
+  if (editor && changes) {
+    editor.commands.applySaved(changes, result);
+  }
 
   return { content: savedContent, stampedAt: result.stampedAt };
 }

@@ -21,6 +21,7 @@ import { useConfigStore } from "../store/config";
 import { getErrorMessage } from "../utils/helper/error";
 import { cloneDeep } from "../utils/helper/helper";
 import { getMediumAttributeName, isVisible } from "../utils/helper/modelHelper";
+import { toAnnotations } from "../utils/helper/readPayload";
 
 /**
  * The Content open in the editor page and everything around its editor that doesn't depend on the medium: loading,
@@ -199,14 +200,14 @@ export function useContentSession(): ContentSession {
     loadError.value = null;
 
     try {
-      const [loadedContent, loadedAnnotations] = await Promise.all([
-        api.getContent(uuid, signal),
-        api.getAnnotations(uuid, {}, signal),
-      ]);
+      const { node, graph } = await api.getNodeWithGraph(uuid, {}, signal);
 
       if (signal.aborted) {
         return;
       }
+
+      const loadedContent = node as ContentNode;
+      const loadedAnnotations: Annotation[] = toAnnotations(graph, uuid);
 
       content.value = loadedContent;
       savedContent.value = cloneDeep(loadedContent);

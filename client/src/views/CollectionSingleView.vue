@@ -31,9 +31,9 @@ onMounted(async () => {
   const { signal } = controller;
 
   try {
-    const [paths, node] = await Promise.all([
+    const [paths, { node }] = await Promise.all([
       api.getHierarchyNodeAncestry(props.uuid, signal),
-      api.getCollection(props.uuid, signal),
+      api.getNodeWithGraph(props.uuid, {}, signal),
     ]);
 
     if (signal.aborted) {
@@ -47,7 +47,7 @@ onMounted(async () => {
     }
 
     ancestryPaths.value = paths;
-    collection.value = node;
+    collection.value = node as CollectionNode;
   } catch (error: unknown) {
     if (signal.aborted) {
       return;

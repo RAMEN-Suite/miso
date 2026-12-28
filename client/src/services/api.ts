@@ -6,7 +6,6 @@ import {
   EntityNode,
   NodeAncestry,
   PaginationResult,
-  Annotation,
   HierarchyNode,
   HierarchyFilters,
   HierarchyScope,
@@ -20,7 +19,7 @@ import { useConfigStore } from "../store/config";
 import { useAppStore } from "../store/app";
 import { toWritePayload } from "../utils/helper/writePayload";
 import type { SearchQuery, WritePayload } from "../schemas/requestFormats.schema";
-import { toAncestryPaths, toAnnotations, toEditGraph, toNode, toNodes } from "../utils/helper/readPayload";
+import { toAncestryPaths, toEditGraph, toNode, toNodes } from "../utils/helper/readPayload";
 import { summarizeDiagnostics, toApiError } from "../utils/helper/error";
 
 /**
@@ -95,72 +94,36 @@ export default class ApiService {
   }
 
   /**
-   * Fetches the annotations of a Content or Collection node as editing graph: the annotations, their nested annotations,
-   * the nodes they refer to and the relations between them, starting with the `HAS_ANNOTATION` relations from the node.
-   * The annotated node itself is only included if an annotation refers to it.
+   * Fetches an anchor node (a Collection or Content) together with the graph around it in one request: the anchor, its
+   * annotations, their nested annotations, the nodes they refer to and the relations between them, starting with the
+   * `HAS_ANNOTATION` relations from the anchor.
    *
-   * @param {string} nodeUuid - The UUID of the annotated node.
+   * @param {string} uuid - The UUID of the anchor node.
    * @param {object} [options] - Optional filters.
    * @param {string[]} [options.shapes] - Only top-level annotations of these annotation shapes (refs). All if omitted.
    * @param {AbortSignal} [signal] - Aborts the request, e.g. when a newer one replaces it.
-   * @returns {Promise<EditGraph>} The graph, everything `unchanged`.
+   * @returns {Promise<{ node: CollectionNode | ContentNode; graph: EditGraph }>} The anchor node (with fingerprint and
+   *   counts) and the editing graph, which contains a separate copy of the anchor; everything `unchanged`.
    */
-  public async getAnnotationGraph(
-    nodeUuid: string,
+  public async getNodeWithGraph(
+    uuid: string,
     options: { shapes?: string[] } = {},
     signal?: AbortSignal,
-  ): Promise<EditGraph> {
-    const params: URLSearchParams = new URLSearchParams({ parent: nodeUuid });
+  ): Promise<{ node: CollectionNode | ContentNode; graph: EditGraph }> {
+    const params: URLSearchParams = new URLSearchParams();
 
     if (options.shapes) {
       params.set("shapes", options.shapes.join(","));
     }
 
-    const response: Response = await this.request(`${this.baseUrl}/annotations?${params.toString()}`, { signal });
+    const query: string = params.size > 0 ? `?${params.toString()}` : "";
+    const response: Response = await this.request(`${this.baseUrl}/elements/${uuid}${query}`, { signal });
 
     const elements: ElementResponse = await response.json();
 
-    this.reportReadDiagnostics(`Annotations of ${nodeUuid}`, elements.diagnostics);
+    this.reportReadDiagnostics(`Element ${uuid}`, elements.diagnostics);
 
-    return toEditGraph(elements);
-  }
-
-  /**
-   * Fetches the annotations of a Content, each with the nodes and relations below it (the format of the text editor).
-   *
-   * @param {string} contentUuid - The UUID of the Content.
-   * @param {object} [options] - Optional filters.
-   * @param {string[]} [options.shapes] - Only annotations of these annotation shapes (refs). All if omitted.
-   * @param {AbortSignal} [signal] - Aborts the request, e.g. when a newer one replaces it.
-   * @returns {Promise<Annotation[]>} The annotations, everything `unchanged`.
-   */
-  public async getAnnotations(
-    contentUuid: string,
-    options: { shapes?: string[] } = {},
-    signal?: AbortSignal,
-  ): Promise<Annotation[]> {
-    const graph: EditGraph = await this.getAnnotationGraph(contentUuid, options, signal);
-
-    return toAnnotations(graph, contentUuid);
-  }
-
-  /**
-   * Fetches a Collection node.
-   *
-   * @param {string} collectionUuid - The UUID of the Collection.
-   * @param {AbortSignal} [signal] - Aborts the request, e.g. when a newer one replaces it.
-   * @returns {Promise<CollectionNode>} The Collection node.
-   */
-  public async getCollection(collectionUuid: string, signal?: AbortSignal): Promise<CollectionNode> {
-    const url: string = `${this.baseUrl}/collections/${collectionUuid}`;
-
-    const response: Response = await this.request(url, { signal });
-
-    const elements: ElementResponse = await response.json();
-
-    this.reportReadDiagnostics(`Collection ${collectionUuid}`, elements.diagnostics);
-
-    return toNode(elements, collectionUuid) as CollectionNode;
+    return { node: toNode(elements, uuid) as CollectionNode | ContentNode, graph: toEditGraph(elements) };
   }
 
   /**
@@ -266,25 +229,6 @@ export default class ApiService {
     const response: Response = await this.request(url);
 
     return await response.json();
-  }
-
-  /**
-   * Fetches a Content node.
-   *
-   * @param {string} contentUuid - The UUID of the Content.
-   * @param {AbortSignal} [signal] - Aborts the request, e.g. when a newer one replaces it.
-   * @returns {Promise<ContentNode>} The Content node.
-   */
-  public async getContent(contentUuid: string, signal?: AbortSignal): Promise<ContentNode> {
-    const url: string = `${this.baseUrl}/contents/${contentUuid}`;
-
-    const response: Response = await this.request(url, { signal });
-
-    const elements: ElementResponse = await response.json();
-
-    this.reportReadDiagnostics(`Content ${contentUuid}`, elements.diagnostics);
-
-    return toNode(elements, contentUuid) as ContentNode;
   }
 
   /**

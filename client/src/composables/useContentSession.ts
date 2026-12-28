@@ -32,7 +32,9 @@ export interface ContentSession {
   content: Ref<ContentNode | null>;
   /** The Content as last loaded or saved, replaced (never changed) by loads and saves */
   savedContent: Ref<ContentNode | null>;
-  /** The editor of the Content's body, set by the medium's component; `null` while there is none */
+  /** The Content's annotations as loaded, for the medium's editor */
+  annotations: Readonly<ShallowRef<Annotation[]>>;
+  /** The editor of the Content's body, set by the medium's component; `null` while there is none, then only the properties are saved */
   editor: ShallowRef<ContentEditor<Annotation> | null>;
   /** The Content's visible properties without its body, edited in the metadata section */
   fields: ComputedRef<ModelAttribute[]>;
@@ -45,11 +47,10 @@ export interface ContentSession {
   /** Back to the last loaded or saved state, the editor's included. */
   cancel(): void;
   /**
-   * Loads the Content and its annotations, replacing the current ones. A newer load aborts this one.
-   *
-   * @returns {Promise<Annotation[] | null>} The annotations, `null` if the load failed (see `loadError`) or was aborted.
+   * Loads the Content and its annotations, replacing the current ones. A newer load aborts this one; a failed one sets
+   * `loadError`.
    */
-  load(uuid: string): Promise<Annotation[] | null>;
+  load(uuid: string): Promise<void>;
   /** Checks and saves the properties and the editor's changes, and reports the result in a toast. */
   save(): Promise<void>;
 }
@@ -84,6 +85,7 @@ export function useContentSession(): ContentSession {
 
   const content = ref<ContentNode | null>(null);
   const savedContent = ref<ContentNode | null>(null);
+  const annotations = shallowRef<Annotation[]>([]);
   const editor = shallowRef<ContentEditor<Annotation> | null>(null);
   const isLoading = ref<boolean>(true);
   const isSaving = ref<boolean>(false);
@@ -187,7 +189,7 @@ export function useContentSession(): ContentSession {
     return [...names].some((name) => JSON.stringify(current[name] ?? null) !== JSON.stringify(saved[name] ?? null));
   }
 
-  async function load(uuid: string): Promise<Annotation[] | null> {
+  async function load(uuid: string): Promise<void> {
     loadController?.abort();
     loadController = new AbortController();
 
@@ -197,34 +199,31 @@ export function useContentSession(): ContentSession {
     loadError.value = null;
 
     try {
-      const [loadedContent, annotations] = await Promise.all([
+      const [loadedContent, loadedAnnotations] = await Promise.all([
         api.getContent(uuid, signal),
         api.getAnnotations(uuid, {}, signal),
       ]);
 
       if (signal.aborted) {
-        return null;
+        return;
       }
 
       content.value = loadedContent;
       savedContent.value = cloneDeep(loadedContent);
+      annotations.value = loadedAnnotations;
       fingerprints.clear();
-      [loadedContent, ...annotations.flatMap((annotation) => [annotation.node, ...annotation.nodes])].forEach((node) => {
+      [loadedContent, ...loadedAnnotations.flatMap((annotation) => [annotation.node, ...annotation.nodes])].forEach((node) => {
         if (node.fingerprint) {
           fingerprints.set(node.properties.uuid, node.fingerprint);
         }
       });
-
-      return annotations;
     } catch (error: unknown) {
       if (signal.aborted) {
-        return null;
+        return;
       }
 
       console.error("Error loading the Content:", error);
       loadError.value = error instanceof Error ? error : new AppError("The text could not be loaded.", { cause: error });
-
-      return null;
     } finally {
       if (!signal.aborted) {
         isLoading.value = false;
@@ -235,13 +234,13 @@ export function useContentSession(): ContentSession {
   async function save(): Promise<void> {
     const current: ContentEditor<Annotation> | null = editor.value;
 
-    if (isSaving.value || saveBlockedReason.value || !current || !content.value) {
+    if (isSaving.value || saveBlockedReason.value || !content.value) {
       return;
     }
 
-    const [problem]: SaveProblem[] = current.state.getSaveProblems();
+    const [problem]: SaveProblem[] = current?.state.getSaveProblems() ?? [];
 
-    if (problem) {
+    if (current && problem) {
       showSaveProblem(current, problem);
       return;
     }
@@ -251,7 +250,7 @@ export function useContentSession(): ContentSession {
     }
 
     isSaving.value = true;
-    current.setEditable(false);
+    current?.setEditable(false);
 
     try {
       const context = getModelContext();
@@ -273,7 +272,7 @@ export function useContentSession(): ContentSession {
       showSaveResult("error", getErrorMessage(error, "The changes could not be saved."));
       console.error("Error saving the Content:", error);
     } finally {
-      current.setEditable(true);
+      current?.setEditable(true);
       isSaving.value = false;
     }
   }
@@ -307,6 +306,7 @@ export function useContentSession(): ContentSession {
   const session: ContentSession = {
     content,
     savedContent,
+    annotations,
     editor,
     fields,
     isLoading: readonly(isLoading),

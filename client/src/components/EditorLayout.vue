@@ -51,6 +51,12 @@ const mainWidth = computed<number>(() => {
 useEventListener("mousedown", handleMouseDown);
 useEventListener("mouseup", handleMouseUp);
 
+/**
+ * Starts resizing a sidebar when its resizer is pressed.
+ *
+ * @param {MouseEvent} event - The mousedown event anywhere on the page.
+ * @returns {void} This function does not return any value.
+ */
 function handleMouseDown(event: MouseEvent): void {
   if (!(event.target as Element).classList.contains("resizer")) {
     return;
@@ -74,6 +80,12 @@ function handleMouseUp(): void {
   window.removeEventListener("mousemove", handleResize);
 }
 
+/**
+ * Sets the width of the sidebar being resized from the pointer position.
+ *
+ * @param {MouseEvent} event - The mousemove event.
+ * @returns {void} This function does not return any value.
+ */
 function handleResize(event: MouseEvent): void {
   if (!activeResizer.value) {
     return;

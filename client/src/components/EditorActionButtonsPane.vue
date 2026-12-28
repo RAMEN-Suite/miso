@@ -8,15 +8,7 @@ defineProps<{
   saveBlockedReason?: string;
 }>();
 
-const emit = defineEmits(["save", "cancel"]);
-
-function handleSave(): void {
-  emit("save");
-}
-
-function handleCancel(): void {
-  emit("cancel");
-}
+const emit = defineEmits<{ save: []; cancel: [] }>();
 </script>
 
 <template>
@@ -26,14 +18,12 @@ function handleCancel(): void {
       :title="saveBlockedReason ?? 'Save changes'"
       :disabled="disabled || !!saveBlockedReason"
       :loading="disabled"
-      @click="handleSave"
+      @click="emit('save')"
       >Save</Button
     >
-    <Button severity="secondary" title="Discard changes" aria-label="Cancel changes" :disabled="disabled" @click="handleCancel">
+    <Button severity="secondary" title="Discard changes" aria-label="Cancel changes" :disabled="disabled" @click="emit('cancel')">
       Cancel
     </Button>
     <slot />
   </div>
 </template>
-
-<style scoped></style>

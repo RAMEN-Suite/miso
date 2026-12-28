@@ -85,6 +85,7 @@ export async function saveContent(
 
   Object.entries(result.fingerprints).forEach(([uuid, fingerprint]) => fingerprints.set(uuid, fingerprint));
   takeModifiedAt(context, savedContent, result.stampedAt);
+
   if (editor && changes) {
     editor.commands.applySaved(changes, result);
   }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from "vue";
 import { useRouter } from "vue-router";
 import Button from "primevue/button";
 import ConfirmDialog from "primevue/confirmdialog";
@@ -35,21 +35,6 @@ const { openStructuralAnnotationEditor } = useEditStructuralAnnotation(textEdito
 const { annotateByShapeRef } = useAnnotateSelection(textEditorScope);
 
 const editorHost = useTemplateRef<HTMLElement>("editorHost");
-
-watch([textEditor, editorHost], ([editor, host]) => {
-  if (editor && host) {
-    editor.mount(host);
-  }
-});
-
-// The session saves, cancels and guards against leaving with this editor
-watch(
-  textEditor,
-  (editor) => {
-    session.editor.value = editor;
-  },
-  { immediate: true },
-);
 
 /**
  * What each kind of parse issue means for the user. Shown in the toast (warnings) and in the parse error dialog
@@ -156,15 +141,23 @@ function showParseIssues(issues: StandoffParseIssue[]): void {
   }
 }
 
+// Created once: the component is re-created for every text
 const parseIssues: StandoffParseIssue[] = loadEditor();
 
-// The confirm dialog has to be rendered first
-onMounted(() => showParseIssues(parseIssues));
+// The session saves, cancels and guards against leaving with this editor
+session.editor.value = textEditor.value;
+
+// The host and the confirm dialog have to be rendered first
+onMounted(() => {
+  if (editorHost.value) {
+    textEditor.value?.mount(editorHost.value);
+  }
+
+  showParseIssues(parseIssues);
+});
 
 onBeforeUnmount(() => {
-  if (session.editor.value === textEditor.value) {
-    session.editor.value = null;
-  }
+  session.editor.value = null;
 });
 </script>
 

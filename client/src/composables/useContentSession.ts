@@ -294,6 +294,13 @@ export function useContentSession(): ContentSession {
     }
   }
 
+  /**
+   * Reports the result of a save in a toast; errors stay longer, so their detail can be read.
+   *
+   * @param {"success" | "error"} result - Whether the save succeeded.
+   * @param {string} [detail] - What went wrong, for errors.
+   * @returns {void} This function does not return any value.
+   */
   function showSaveResult(result: "success" | "error", detail: string = ""): void {
     addToastMessage({
       severity: result,

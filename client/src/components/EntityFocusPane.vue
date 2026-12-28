@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onScopeDispose, ref, watch } from "vue";
+import Button from "primevue/button";
 import { EntityNode } from "../models/types";
 import { useAppStore } from "../store/app";
 import { getErrorMessage } from "../utils/helper/error";
@@ -88,14 +89,28 @@ async function loadEntity(uuid: string | null): Promise<void> {
 <template>
   <div class="entity-focus-pane h-full">
     <LoadingSpinner v-if="isLoading" :size="40" color="grey" />
-    <EntityForm
-      v-else-if="entity"
-      :key="entity.properties.uuid"
-      :entity="entity"
-      class="h-full p-2 overflow-y-auto"
-      @saved="emit('saved', $event)"
-      @deleted="handleDeleted"
-    />
+    <div v-else-if="entity" class="h-full flex flex-col p-2">
+      <div class="buttons flex justify-end">
+        <Button
+          as="a"
+          :href="`/entities/${entity.properties.uuid}`"
+          target="_blank"
+          rel="noopener"
+          severity="secondary"
+          icon="icon-external-link"
+          size="small"
+          title="Open the details in a new tab"
+          aria-label="Open the details in a new tab"
+        />
+      </div>
+      <EntityForm
+        :key="entity.properties.uuid"
+        :entity="entity"
+        class="grow min-h-0 overflow-y-auto"
+        @saved="emit('saved', $event)"
+        @deleted="handleDeleted"
+      />
+    </div>
     <div v-else class="empty-state w-full h-full flex flex-col items-center justify-center gap-2 text-center text-sm">
       <i class="icon-square-dashed-mouse-pointer text-2xl" />
       <small>No entity selected</small>

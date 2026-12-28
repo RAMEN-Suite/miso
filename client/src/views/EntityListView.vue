@@ -1,21 +1,33 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, useTemplateRef } from "vue";
-import { useRouter } from "vue-router";
 import { useDebounceFn, useInfiniteScroll } from "@vueuse/core";
+import { detectPlatform } from "@tanstack/vue-hotkeys";
 import Button from "primevue/button";
+import Menu from "primevue/menu";
+import { MenuItem } from "primevue/menuitem";
 import InputText from "primevue/inputtext";
 import Splitter from "primevue/splitter";
 import SplitterPanel from "primevue/splitterpanel";
-import { EntityNode, NodeTypeOption, PaginationResult } from "../models/types";
+import { EntityNode, ModelAttribute, ModelContext, NodeTypeOption, PaginationResult } from "../models/types";
 import { BASE_NODE_REF } from "../config/ramen";
 import { FETCH_DELAY } from "../config/constants";
+import { SYSTEM_ATTRIBUTE_DISPLAY, SYSTEM_ATTRIBUTES } from "../config/systemAttributes";
 import { useAppStore } from "../store/app";
 import { useConfigStore } from "../store/config";
 import { getErrorMessage } from "../utils/helper/error";
+import { getAttributeConfig, isList } from "../utils/helper/modelHelper";
 import EntityFocusPane from "../components/EntityFocusPane.vue";
 import EntityListItem from "../components/EntityListItem.vue";
 import EntityTypeFilterPopover from "../components/EntityTypeFilterPopover.vue";
 import LoadingSpinner from "../components/LoadingSpinner.vue";
+
+/** A sort option; the main ones (alphabetically and the system attributes) have an icon */
+interface SortOption {
+  label: string;
+  /** The property name, `null` for alphabetically (by the label) */
+  value: string | null;
+  icon?: string;
+}
 
 /** Formats the counts in the footer with the user's thousands separator, like the hierarchy columns */
 const COUNT_FORMAT = new Intl.NumberFormat();
@@ -26,19 +38,21 @@ const PAGE_SIZE: number = 50;
 /** Distance (in px) to the end of the list below which the next page is fetched */
 const NEXT_PAGE_SCROLL_DISTANCE: number = 25;
 
-const router = useRouter();
-
 const { api, addToastMessage } = useAppStore();
-const { getNodeTypeOptions } = useConfigStore();
+const { getAllEntityAttributes, getModelContext, getNodeTypeOptions } = useConfigStore();
 
 const scrollPane = useTemplateRef<HTMLDivElement>("scroll-pane");
 const filterPopover = useTemplateRef<InstanceType<typeof EntityTypeFilterPopover>>("filter-popover");
+const sortMenu = useTemplateRef<InstanceType<typeof Menu>>("sort-menu");
 
 const entityTypes: NodeTypeOption[] = getNodeTypeOptions(BASE_NODE_REF.Entity);
 
 const search = ref<string>("");
 /** Classifier refs of the listed types */
 const selectedTypes = ref<string[]>(entityTypes.map((type) => type.classifierRef));
+/** The property to sort by, `null` for alphabetically */
+const sortField = ref<string | null>(null);
+const sortOrder = ref<"asc" | "desc">("asc");
 
 const entities = ref<EntityNode[]>([]);
 const totalRecords = ref<number>(0);
@@ -55,6 +69,60 @@ const hasMore = computed<boolean>(() => entities.value.length < totalRecords.val
 const countLabel = computed<string>(
   () => `${COUNT_FORMAT.format(entities.value.length)} of ${COUNT_FORMAT.format(totalRecords.value)}`,
 );
+
+/**
+ * The sort options like in the hierarchy columns: alphabetically and the mapped system attributes first, then the other
+ * attributes of all Entity types by name. Lists have no order.
+ */
+const sortOptions = computed<{ main: SortOption[]; others: SortOption[] }>(() => {
+  const context: ModelContext = getModelContext();
+  const properties: ModelAttribute[] = getAllEntityAttributes().filter((property) => !isList(property));
+  const systemOptions: SortOption[] = SYSTEM_ATTRIBUTES.flatMap((role) =>
+    properties
+      .filter((property) => getAttributeConfig(context, property)?.system === role)
+      .map((property) => ({ ...SYSTEM_ATTRIBUTE_DISPLAY[role], value: property.attribute.name })),
+  );
+  const others: SortOption[] = properties
+    .map((property) => property.attribute.name)
+    .filter((name) => !systemOptions.some((option) => option.value === name))
+    .toSorted((a: string, b: string) => a.localeCompare(b))
+    .map((name: string) => ({ label: name, value: name }));
+
+  return {
+    main: [{ label: "Alphabetically", value: null, icon: "icon-arrow-down-a-z" }, ...systemOptions],
+    others,
+  };
+});
+
+const sortMenuItems = computed<MenuItem[]>(() => {
+  const toItem = (option: SortOption): MenuItem => ({
+    label: option.label,
+    leadingIcon: option.icon,
+    selected: sortField.value === option.value,
+    title: option.value === null ? "Sort alphabetically" : `Sort by ${option.label}`,
+    command: () => handleSortFieldChange(option.value),
+  });
+  const { main, others } = sortOptions.value;
+  // Like the "Sort By" menus of macOS: what to sort by first, the direction at the end
+  const orderItems: MenuItem[] = [
+    {
+      label: "Ascending",
+      leadingIcon: "icon-arrow-down-narrow-wide",
+      selected: sortOrder.value === "asc",
+      command: () => handleSortOrderChange("asc"),
+    },
+    {
+      label: "Descending",
+      leadingIcon: "icon-arrow-up-narrow-wide",
+      selected: sortOrder.value === "desc",
+      command: () => handleSortOrderChange("desc"),
+    },
+  ];
+
+  return [...main.map(toItem), ...others.map(toItem), { separator: true }, ...orderItems];
+});
+
+const sortButtonTitle: string = `Sort the list. ${detectPlatform() === "mac" ? "Option" : "Alt"}-click to reverse the order`;
 
 let controller: AbortController | null = null;
 
@@ -90,7 +158,8 @@ async function fetchPage(replace: boolean): Promise<void> {
       {
         classifierRefs: isFilterActive.value ? selectedTypes.value : [BASE_NODE_REF.Entity],
         search: search.value,
-        order: "asc",
+        sort: sortField.value ?? undefined,
+        order: sortOrder.value,
         limit: PAGE_SIZE,
         offset: replace ? 0 : entities.value.length,
       },
@@ -172,13 +241,61 @@ function handleEntitySaved(saved: EntityNode): void {
 }
 
 /**
- * Opens the Entity on its own page.
+ * Opens the sort menu. Alt-click (Option on macOS) reverses the sort order right away instead.
+ *
+ * @param {MouseEvent} event - The click, used for the modifier and to anchor the menu.
+ * @returns {void} This function does not return a value.
+ */
+function handleSortButtonClick(event: MouseEvent): void {
+  if (event.altKey) {
+    handleSortOrderChange(sortOrder.value === "asc" ? "desc" : "asc");
+
+    return;
+  }
+
+  sortMenu.value?.toggle(event);
+}
+
+/**
+ * Switches what the list is sorted by and reloads it.
+ *
+ * @param {string | null} field - The property name, `null` for alphabetically.
+ * @returns {void} This function does not return a value.
+ */
+function handleSortFieldChange(field: string | null): void {
+  if (sortField.value === field) {
+    return;
+  }
+
+  sortField.value = field;
+
+  void fetchPage(true);
+}
+
+/**
+ * Switches the sort order and reloads the list.
+ *
+ * @param {"asc" | "desc"} order - The new order.
+ * @returns {void} This function does not return a value.
+ */
+function handleSortOrderChange(order: "asc" | "desc"): void {
+  if (sortOrder.value === order) {
+    return;
+  }
+
+  sortOrder.value = order;
+
+  void fetchPage(true);
+}
+
+/**
+ * Opens the Entity on its own page in a new tab, like the details button of the focus pane.
  *
  * @param {EntityNode} entity - The Entity.
- * @returns {Promise<void>} Resolves once navigated.
+ * @returns {void} This function does not return a value.
  */
-async function openEntity(entity: EntityNode): Promise<void> {
-  await router.push(`/entities/${entity.properties.uuid}`);
+function openEntity(entity: EntityNode): void {
+  window.open(`/entities/${entity.properties.uuid}`, "_blank", "noopener");
 }
 
 /**
@@ -225,6 +342,26 @@ function removeEntity(uuid: string): void {
             <Button size="small" severity="secondary" text title="Filter by type" class="shrink-0" @click="filterPopover?.toggle">
               <i class="icon-filter" :class="{ 'filter-active': isFilterActive }" />
             </Button>
+            <Button
+              size="small"
+              severity="secondary"
+              text
+              class="shrink-0"
+              :icon="`icon-arrow-${sortOrder === 'asc' ? 'down' : 'up'}-narrow-wide`"
+              :title="sortButtonTitle"
+              :aria-label="sortButtonTitle"
+              aria-haspopup="true"
+              @click="handleSortButtonClick"
+            />
+            <Menu ref="sort-menu" :model="sortMenuItems" popup>
+              <template #item="{ item, props: itemProps }">
+                <a v-bind="itemProps.action" :class="{ 'is-selected': item.selected }" :title="item.title">
+                  <i v-if="item.leadingIcon" v-bind="itemProps.icon" :class="item.leadingIcon" aria-hidden="true"></i>
+                  <span v-bind="itemProps.label">{{ item.label }}</span>
+                  <span v-if="item.selected" class="sr-only">(selected)</span>
+                </a>
+              </template>
+            </Menu>
           </div>
           <EntityTypeFilterPopover
             ref="filter-popover"
@@ -305,6 +442,12 @@ function removeEntity(uuid: string): void {
 
 .filter-active {
   color: var(--p-primary-color);
+}
+
+/* The active sort options get the tinted background of the sidebar's active rows, like in the hierarchy columns */
+.is-selected {
+  border-radius: var(--p-menu-item-border-radius);
+  background-color: color-mix(in srgb, var(--p-primary-color) 15%, transparent);
 }
 
 /* Underline only, like the search field of the hierarchy columns */

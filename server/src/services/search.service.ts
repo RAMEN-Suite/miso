@@ -1,9 +1,9 @@
 import { int } from "neo4j-driver";
 import Neo4jDriver from "../database/neo4j.js";
 import ValidationError from "../errors/validation.error.js";
-import { BaseNodeLabel, ElementResponse, ModelContext, PaginationResult } from "../models/types.js";
+import { BaseNodeLabel, ElementResponse, FilterTarget, ModelContext, PaginationResult } from "../models/types.js";
 import type { SearchQuery } from "../schemas/requestFormats.schema.js";
-import { labelsOfClassifiers } from "../utils/filter.js";
+import { checkTargetField, filterableProperties, labelsOfClassifiers, targetExpression } from "../utils/filter.js";
 import { getBaseNodeRef } from "../utils/modelHelper.js";
 import { BASE_NODE_LABEL_BY_REF } from "../utils/ramen.js";
 import { StoredNodeRecord, storedNodeCypher, toElementResponse } from "../utils/storedGraph.js";
@@ -37,16 +37,18 @@ function searchedBaseLabel(context: ModelContext, classifierRef: string): Exclud
 export default class SearchService {
   /**
    * Searches the nodes of one or several types (refinements included) whose label (Contents: text) contains the search
-   * string, case-insensitive, sorted by it in the requested direction.
+   * string, case-insensitive, sorted by it or by a property in the requested direction. Nodes without a value of the
+   * sort property come last.
    *
-   * @param {SearchQuery} query - The node types, search string, sort direction and offset pagination.
+   * @param {SearchQuery} query - The node types, search string, sort property and direction and offset pagination.
    * @return {Promise<PaginationResult<ElementResponse>>} A page of the matching nodes in the element format (with
    *   fingerprints), in listing order.
    * @throws {ValidationError} If the model doesn't know a node type, it is no Collection, Content or Entity, or the
    *   types belong to different base nodes.
+   * @throws {UnknownFilterFieldError} If the sort property is no attribute of the base node or its refinements.
    */
   public async searchNodes(query: SearchQuery): Promise<PaginationResult<ElementResponse>> {
-    const { classifierRefs, limit, order, offset, search } = query;
+    const { classifierRefs, limit, order, offset, search, sort } = query;
     const context: ModelContext = await ConfigService.getModelContext();
     const baseLabels = new Set<Exclude<BaseNodeLabel, "Annotation"> | undefined>(
       classifierRefs.map((ref: string) => searchedBaseLabel(context, ref)),
@@ -64,6 +66,14 @@ export default class SearchService {
     }
 
     const property: "label" | "text" = SEARCHED_PROPERTY[baseLabel];
+    const sortTarget: FilterTarget = { kind: "property", field: sort ?? property };
+
+    // The property name is interpolated, so a requested one must be an attribute of the model
+    if (sort !== undefined) {
+      checkTargetField(sortTarget, filterableProperties(context, getBaseNodeRef(context, classifierRefs[0]) ?? ""));
+    }
+
+    const sortValue: string = targetExpression(sortTarget);
     // Interpolated since Cypher can't parameterize a sort direction; `order` is only ever `asc` or `desc`
     const direction: "ASC" | "DESC" = order === "desc" ? "DESC" : "ASC";
     const baseQuery: string = `
@@ -72,7 +82,7 @@ export default class SearchService {
     AND any(label IN labels(n) WHERE label IN $nodeLabels)
 
     WITH n
-    ORDER BY n.${property} ${direction}
+    ORDER BY ${sortValue} IS NULL, ${sortValue} ${direction}, n.${property} ${direction}, n.uuid
     `;
 
     const countQuery: string = baseQuery + `RETURN count(n) AS totalRecords`;

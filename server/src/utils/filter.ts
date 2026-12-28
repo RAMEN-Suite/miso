@@ -60,20 +60,25 @@ const ENUM_COMPARATORS: FilterComparator[] = ["equals", "notEquals", "in", "isEm
 const VALUELESS_COMPARATORS: FilterComparator[] = ["isEmpty", "isNotEmpty"];
 
 /**
- * Extracts the node properties that can be used as filter or sort fields: the attributes of the Collection node and
- * of all its refinements. Of several attributes with the same name, the first one decides how it is compared.
+ * Extracts the node properties that can be used as filter or sort fields: the attributes of a base node (by default the
+ * Collection) and of all its refinements. Of several attributes with the same name, the first one decides how it is
+ * compared.
  *
  * Acts as an injection allowlist: Since Cypher cannot parameterize a property name, the name must be
  * injected directly into the query. Nothing outside this map ever reaches {@link targetExpression},
  * so unwanted cypher errors are impossible.
  *
  * @param {ModelContext} context - The model context.
+ * @param {string} [baseNodeRef] - Qualified ref of the base node, the Collection if omitted.
  * @returns {Map<string, ModelAttribute>} Property name -> its attribute, not just the field name.
  */
-export function filterableProperties(context: ModelContext): Map<string, ModelAttribute> {
+export function filterableProperties(
+  context: ModelContext,
+  baseNodeRef: string = BASE_NODE_REF.Collection,
+): Map<string, ModelAttribute> {
   const attributes: ModelAttribute[] = [
-    ...getNodeAttributes(context, BASE_NODE_REF.Collection),
-    ...getRefinements(context, BASE_NODE_REF.Collection).flatMap(({ ref }) => getNodeAttributes(context, ref, true)),
+    ...getNodeAttributes(context, baseNodeRef),
+    ...getRefinements(context, baseNodeRef).flatMap(({ ref }) => getNodeAttributes(context, ref, true)),
   ];
 
   const properties = new Map<string, ModelAttribute>();

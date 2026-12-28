@@ -184,7 +184,7 @@ export const filterRuleSchema = z
 
 /**
  * The query of `GET /search`: the nodes of one or several types (refinements included) whose label (Contents: text)
- * contains the search string, sorted by it, with offset pagination. The values arrive as query strings: only
+ * contains the search string, sorted by it or a property, with offset pagination. The values arrive as query strings: only
  * `classifierRefs` is required, the others get their defaults when missing or invalid.
  */
 export const searchQuerySchema = z.object({
@@ -195,7 +195,9 @@ export const searchQuerySchema = z.object({
     .pipe(z.array(z.string()).min(1, MISSING_CLASSIFIER_REFS_MESSAGE)),
   /** The text the node's label (Contents: text) must contain, case-insensitive */
   search: z.string().catch(""),
-  /** Direction of the sort by the label (Contents: text) */
+  /** Name of the property to sort by; the label (Contents: text) if omitted */
+  sort: z.string().min(1).optional().catch(undefined),
+  /** Direction of the sort */
   order: z.enum(["asc", "desc"]).catch("asc"),
   /** Page size */
   limit: paginationLimitSchema,

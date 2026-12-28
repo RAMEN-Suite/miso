@@ -142,8 +142,8 @@ export default class ApiService {
    * Fetches one page of the nodes of one or several types (refinements included, all of one base node) whose label or
    * text contains the search input.
    *
-   * @param {SearchQuery} query - The node types, search input, sort direction and pagination, sent as query parameters
-   *   (the types comma-separated).
+   * @param {SearchQuery} query - The node types, search input, sort and pagination, sent as query parameters (the types
+   *   comma-separated, unset ones left out).
    * @param {AbortSignal} [signal] - Aborts the request, e.g. when a newer one replaces it.
    * @returns {Promise<PaginationResult<(CollectionNode | EntityNode | ContentNode)[]>>} The page.
    */
@@ -152,10 +152,9 @@ export default class ApiService {
     signal?: AbortSignal,
   ): Promise<PaginationResult<(CollectionNode | EntityNode | ContentNode)[]>> {
     const urlParams: URLSearchParams = new URLSearchParams(
-      Object.entries(query).map(([name, value]): [string, string] => [
-        name,
-        Array.isArray(value) ? value.join(",") : String(value),
-      ]),
+      Object.entries(query)
+        .filter(([, value]) => value !== undefined)
+        .map(([name, value]): [string, string] => [name, Array.isArray(value) ? value.join(",") : String(value)]),
     );
 
     const fetchUrl: string = `${this.baseUrl}/search?${urlParams.toString()}`;

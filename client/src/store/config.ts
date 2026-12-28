@@ -300,6 +300,22 @@ export function useConfigStore() {
   }
 
   /**
+   * Returns the attributes of all Entity types, each name once (the first declaration wins). Used for sorting across
+   * types.
+   *
+   * @returns {ModelAttribute[]} The attributes, without identity attributes like `uuid`.
+   */
+  function getAllEntityAttributes(): ModelAttribute[] {
+    const context: ModelContext = getModelContext();
+    const all: ModelAttribute[] = [
+      ...getNodeAttributes(context, BASE_NODE_REF.Entity),
+      ...getNodeTypeOptions(BASE_NODE_REF.Entity).flatMap(({ classifierRef }) => getNodeAttributes(context, classifierRef, true)),
+    ];
+
+    return all.filter((entry, position) => all.findIndex((other) => other.attribute.name === entry.attribute.name) === position);
+  }
+
+  /**
    * Returns the annotation shape of an annotation, from its `shapeRef`, see {@linkcode TextConfigLookups.getAnnotationShape}.
    *
    * @param {Pick<AnnotationNode, "shapeRef">} annotation - The annotation, also as a node of an edit graph.
@@ -398,6 +414,7 @@ export function useConfigStore() {
   return {
     annotationHasConstraints,
     getAllCollectionAttributes,
+    getAllEntityAttributes,
     getAnnotationExtent: (shape: ModelAnnotationShape) => getTextLookups().getAnnotationExtent(shape),
     getAnnotationRepresentation: (shape: ModelAnnotationShape) => getTextLookups().getAnnotationRepresentation(shape),
     getAnnotationNodeProperties: (annotation: AnnotationNode) => getTextLookups().getAnnotationNodeProperties(annotation),
